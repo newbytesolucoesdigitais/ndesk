@@ -111,6 +111,9 @@ select 'usuarios', count(*) from users;
 select 'csat', count(*) from ticket_satisfaction_ratings;
 select 'artigo', id, ticket_id, md5(body) from ticket_articles order by id;
 select 'avaliacao', id, ticket_id, score_resolution, score_service, md5(coalesce(comment, '')) from ticket_satisfaction_ratings order by id;
+select 'escala', id, user_id, level, active from ticket_distribution_members order by id;
+select 'acao de distribuicao', 'trigger', id, active, md5(perform) from triggers where perform like '%ticket_distribution%' union all select 'acao de distribuicao', 'macro', id, active, md5(perform) from macros where perform like '%ticket_distribution%' order by 2, 3;
+select 'setting', name, md5(state_current) from settings where name like 'csat%' or name = 'ticket_distribution' order by name;
 select 'anexo', s.id, s.filename, f.sha from stores s join store_files f on f.id = s.store_file_id order by s.id;
 select 'colecoes', id, md5(substring(preferences from 'taskbar_collections:.*')) from users where preferences like '%taskbar_collections%' order by id;
 ```

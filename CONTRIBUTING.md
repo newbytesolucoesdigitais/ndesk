@@ -29,8 +29,8 @@ Push to newbyte-stable  →  Build Docker image  →  Push to Docker Hub
                             (tagged: sha-<hash> + latest)
                             NO deployment
 
-Push tag nb.X           →  Build Docker image  →  Push to Docker Hub
-                            (tagged: nb.X + latest)
+Push tag nb.v…           →  Build Docker image  →  Push to Docker Hub
+                            (tagged: nb.v… + latest)
                          →  SSH deploy to prod-ndesk
                             (docker compose pull + up -d)
 ```
@@ -51,7 +51,7 @@ All upstream workflows (`ci.yaml`, `docker-ci.yaml`, `docker-release.yaml`, `pac
 
 ### Version stamping
 
-The `VERSION` file at the repo root is patched during CI to include the release tag. Example: `7.0.0-nb.3`. This shows up in the Zammad admin panel at `/#system/version`.
+The `VERSION` file at the repo root is patched during CI to include the release tag. Example: `7.3.1-nb.v1.8`. This shows up in the Zammad admin panel at `/#system/version`.
 
 ## Making Releases
 
@@ -67,8 +67,8 @@ git push
 ### 2. Deploy when ready
 
 ```bash
-git tag nb.X    # increment X from the last release
-git push origin nb.X
+git tag nb.v1.8    # next version after the last release, always nb.vN[.N...]
+git push origin nb.v1.8
 # CI builds, pushes to Docker Hub, deploys to prod-ndesk
 ```
 
@@ -76,31 +76,23 @@ git push origin nb.X
 
 - Check the GitHub Actions run: https://github.com/newbytesolucoesdigitais/ndesk/actions
 - Check the version in Zammad: https://ndesk.newbyte.net.br/#system/version
-- Should show `7.0.0-nb.X`
+- Should show `7.3.1-nb.v…`
 
 ## Syncing with Upstream
 
-When Zammad releases a new version (e.g. 7.1.0):
+**Do not run `git merge upstream/stable`.** Zammad cuts every `stable` branch from `develop` and then adds commits to
+it, so the ancestor git finds is too old and it takes Zammad's own code for ours. For 7.0.0 → 7.3.1 that meant 299
+conflicts instead of 24. The base of the merge is always **the last Zammad tag already in NDesk**, currently `7.3.1`.
 
-```bash
-git checkout newbyte-stable
+The reasons and the full command sequence are in
+[ADR 0002](docs/adr/0002-sincronizar-com-zammad-pela-ultima-tag-incorporada.md). In short:
 
-# Fetch upstream changes
-git fetch upstream
-
-# Merge the new stable release
-git merge upstream/stable
-
-# Resolve any conflicts in your custom code
-# ...
-
-# Push (triggers CI build)
-git push
-
-# Test the image, then release
-git tag nb.X
-git push origin nb.X
-```
+1. Fetch `origin` first and start from the current `newbyte-stable`. Planning on a stale local copy hides whole features.
+2. Fetch the new Zammad tag and read its `BREAKING_CHANGES.md`.
+3. `git merge-tree --merge-base=<last tag>` and `git commit-tree` with two parents.
+4. Resolve by the `CONFLICT` list, not only by the markers.
+5. Review the diff **against the new Zammad tag**, which should hold only our customizations.
+6. Merge the PR with a merge commit, **never squash**: squashing drops the second parent.
 
 ### What to watch for during upstream sync
 
@@ -108,7 +100,9 @@ git push origin nb.X
 - **Database migrations** — Zammad runs these automatically on container start
 - **Elasticsearch version bumps** — may require a search index rebuild
 - **Breaking changes** — check upstream release notes before merging
-- **`VERSION` file** — will conflict every release; take upstream's version, our CI stamps it
+- **`VERSION` file** — take upstream's version, our CI stamps it
+- **Silent changes** — code of ours that merges without a conflict can still break: renamed error classes and JSON keys, a
+  new storage or bulk API, a stricter CSP. Run every spec the fork owns and go through the customizations on the screen
 
 ### Upstream release notes
 
