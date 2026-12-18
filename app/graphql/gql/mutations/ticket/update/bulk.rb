@@ -30,6 +30,8 @@ module Gql::Mutations
         .execute(selector:, perform:)
 
       convert_to_global_ids(result)
+    rescue ::Ticket::Distribution::ComplexityMissingError, ::Ticket::Distribution::InvalidModeError => e
+      error_response(message: e.message)
     end
 
     private

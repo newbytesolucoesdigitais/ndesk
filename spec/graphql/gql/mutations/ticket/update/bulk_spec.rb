@@ -239,11 +239,28 @@ RSpec.describe Gql::Mutations::Ticket::Update::Bulk, :aggregate_failures, type: 
 
         let(:refusal) { 'Fill in the complexity before handing over.' }
 
+        # The refusal comes as user errors, which the query of the other examples does not select.
+        let(:query) do
+          <<~QUERY
+            mutation ticketUpdateBulk($selector: TicketBulkSelectorInput!, $perform: TicketBulkPerformInput!) {
+              ticketUpdateBulk(selector: $selector, perform: $perform) {
+                async
+                total
+                failedCount
+                inaccessibleTicketIds
+                invalidTicketIds
+                errors {
+                  message
+                }
+              }
+            }
+          QUERY
+        end
+
         let(:variables) do
           {
-            ticketIds: [gql.id(ticket1), gql.id(ticket2)],
-            input:     input_payload,
-            macroId:   gql.id(macro)
+            selector: { entityIds: [gql.id(ticket1), gql.id(ticket2)] },
+            perform:  { input: input_payload, macroId: gql.id(macro) }
           }
         end
 
@@ -252,8 +269,17 @@ RSpec.describe Gql::Mutations::Ticket::Update::Bulk, :aggregate_failures, type: 
           create(:ticket_distribution_member, user: n2_b)
         end
 
+        def with_perform(**changes)
+          variables.merge(perform: variables[:perform].merge(changes))
+        end
+
         def complexity_input(value)
           input_payload.merge(objectAttributeValues: [{ name: 'complexidades', value: }])
+        end
+
+        def expect_refusal(message)
+          expect(gql.result.data[:errors].pluck(:message)).to eq([message])
+          expect(gql.result.data[:total]).to be_nil
         end
 
         def expect_nothing_written
@@ -263,69 +289,47 @@ RSpec.describe Gql::Mutations::Ticket::Update::Bulk, :aggregate_failures, type: 
           expect(EventBuffer.list('transaction')).to be_empty
         end
 
-        def sql_statements(&)
-          statements = []
-          subscriber = ->(_name, _start, _finish, _id, payload) { statements << payload[:sql] }
-
-          ActiveSupport::Notifications.subscribed(subscriber, 'sql.active_record', &)
-
-          statements
-        end
-
         it 'refuses the whole batch before writing anything when a ticket has no complexity' do
           ticket2.update!(complexidades: nil)
           variables
           EventBuffer.reset('transaction')
-          allow(Ticket::Distribution::Lock).to receive(:lock_tickets!).and_call_original
 
           gql.execute(query, variables:)
 
-          expect(gql.result.data).to eq({
-            success: nil,
-            errors:  [{ failedTicket: { id: gql.id(ticket2) }, message: refusal, errorType: Ticket::Distribution::ComplexityMissingError.to_s }],
-          }.with_indifferent_access)
+          expect_refusal(refusal)
           expect_nothing_written
-          expect(Ticket::Distribution::Lock).not_to have_received(:lock_tickets!)
         end
 
         it 'refuses the whole batch before writing anything when the macro has the action saved as invalid' do
           macro.update_columns(perform: { 'distribution.ticket_distribution' => nil })
           variables
           EventBuffer.reset('transaction')
-          allow(Ticket::Distribution::Lock).to receive(:lock_tickets!).and_call_original
 
           gql.execute(query, variables:)
 
-          message = 'The ticket distribution action of this macro is invalid. Ask an administrator to fix the macro.'
-          expect(gql.result.data).to eq({
-            success: nil,
-            errors:  [ticket1, ticket2].map { |t| { failedTicket: { id: gql.id(t) }, message:, errorType: Ticket::Distribution::InvalidModeError.to_s } },
-          }.with_indifferent_access)
+          expect_refusal('The ticket distribution action of this macro is invalid. Ask an administrator to fix the macro.')
           expect_nothing_written
-          expect(Ticket::Distribution::Lock).not_to have_received(:lock_tickets!)
         end
 
-        it 'refuses before writing anything when a ticket lost its complexity by the time of the lock' do
+        it 'refuses only the ticket that lost its complexity after the check of the batch' do
           variables
-          EventBuffer.reset('transaction')
 
-          allow(Ticket::Distribution::Lock).to receive(:lock_tickets!).and_wrap_original do |original, ids|
-            Ticket.where(id: ticket2.id).update_all(complexidades: nil)
-
-            original.call(ids)
+          allow(Ticket::Distribution::MacroGuard).to receive(:tickets_missing_complexity).and_wrap_original do |original, *args, **kwargs|
+            original.call(*args, **kwargs).tap { Ticket.where(id: ticket2.id).update_all(complexidades: nil) }
           end
 
           gql.execute(query, variables:)
 
-          expect(gql.result.data[:success]).to be_nil
-          expect(gql.result.data[:errors].sole).to include(failedTicket: { id: gql.id(ticket2) }, message: refusal)
-          expect_nothing_written
+          expect(gql.result.data).to include(failedCount: 1, invalidTicketIds: [gql.id(ticket2)])
+          expect(ticket1.reload.owner_id).to be_in([n2_a.id, n2_b.id])
+          expect(ticket2.reload).to have_attributes(owner_id: agent.id, title: 'Ticket 2')
+          expect(Ticket::Article.where(ticket_id: ticket2.id)).to be_empty
         end
 
         it 'sends the tickets to different N2, the second one seeing the load of the first' do
           gql.execute(query, variables:)
 
-          expect(gql.result.data).to eq(expected_response)
+          expect(gql.result.data).to include(expected_response)
           expect([ticket1.reload.owner_id, ticket2.reload.owner_id]).to contain_exactly(n2_a.id, n2_b.id)
           expect(Ticket::Article.where(ticket_id: ticket1.id).count).to eq(1)
           expect(Ticket::Article.where(ticket_id: ticket2.id).count).to eq(1)
@@ -335,74 +339,71 @@ RSpec.describe Gql::Mutations::Ticket::Update::Bulk, :aggregate_failures, type: 
           ticket1.update!(complexidades: nil)
           ticket2.update!(complexidades: nil)
 
-          gql.execute(query, variables: variables.merge(input: complexity_input('facil')))
+          gql.execute(query, variables: with_perform(input: complexity_input('facil')))
 
-          expect(gql.result.data).to eq(expected_response)
+          expect(gql.result.data).to include(expected_response)
           expect([ticket1.reload.complexidades, ticket2.reload.complexidades]).to eq(%w[facil facil])
           expect([ticket1.owner_id, ticket2.owner_id]).to contain_exactly(n2_a.id, n2_b.id)
         end
 
         it 'refuses when the input clears the complexity of a ticket that has one' do
-          vars = variables.merge(input: complexity_input(''))
+          vars = with_perform(input: complexity_input(''))
           EventBuffer.reset('transaction')
 
           gql.execute(query, variables: vars)
 
-          expect(gql.result.data[:errors].pluck(:message)).to eq([refusal, refusal])
+          expect_refusal(refusal)
           expect_nothing_written
         end
 
         it 'lets what the macro writes win over the input, as the macro runs after it' do
           writing_macro = create(:macro, perform: distribution_perform.merge('ticket.complexidades' => { 'value' => 'facil' }))
 
-          gql.execute(query, variables: variables.merge(input: complexity_input(''), macroId: gql.id(writing_macro)))
+          gql.execute(query, variables: with_perform(input: complexity_input(''), macroId: gql.id(writing_macro)))
 
-          expect(gql.result.data).to eq(expected_response)
+          expect(gql.result.data).to include(expected_response)
           expect([ticket1.reload.complexidades, ticket2.reload.complexidades]).to eq(%w[facil facil])
         end
 
-        it 'locks the rows in order of id, whatever the input order, then the advisory lock, before the first write' do
-          allow(Ticket::Distribution::Lock).to receive(:acquire!).and_call_original
-          vars = variables.merge(ticketIds: [gql.id(ticket2), gql.id(ticket1)])
-          expect(ticket1.id).to be < ticket2.id
-
-          statements = sql_statements { gql.execute(query, variables: vars) }
-
-          expect(gql.result.data).to eq(expected_response)
-
-          row_lock    = statements.index { |sql| sql.match?(%r{ORDER BY "tickets"\."id" ASC.*FOR UPDATE}) }
-          advisory    = statements.index { |sql| sql.include?('pg_advisory_xact_lock') }
-          first_write = statements.index { |sql| sql.match?(%r{\A\s*(UPDATE|INSERT INTO) }) }
-
-          expect(row_lock).to be_a(Integer)
-          expect(row_lock).to be < advisory
-          expect(row_lock).to be < first_write
-
-          expect(Ticket::Distribution::Lock).to have_received(:acquire!).with(ticket1.id).ordered
-          expect(Ticket::Distribution::Lock).to have_received(:acquire!).with(ticket2.id).ordered
-        end
-
-        it 'does not lock nor ask for the complexity with a macro without the distribution' do
+        it 'does not ask for the complexity with a macro without the distribution' do
           other_macro = create(:macro, perform: { 'ticket.title' => { 'value' => 'changed by the macro' } })
           ticket2.update!(complexidades: nil)
-          allow(Ticket::Distribution::Lock).to receive(:lock_tickets!).and_call_original
 
-          gql.execute(query, variables: variables.merge(macroId: gql.id(other_macro)))
+          gql.execute(query, variables: with_perform(macroId: gql.id(other_macro)))
 
-          expect(gql.result.data).to eq(expected_response)
+          expect(gql.result.data).to include(expected_response)
           expect(ticket2.reload.title).to eq('changed by the macro')
-          expect(Ticket::Distribution::Lock).not_to have_received(:lock_tickets!)
         end
 
-        it 'does not lock nor ask for the complexity without a macro' do
+        it 'does not ask for the complexity without a macro' do
           ticket2.update!(complexidades: nil)
-          allow(Ticket::Distribution::Lock).to receive(:lock_tickets!).and_call_original
 
-          gql.execute(query, variables: variables.except(:macroId))
+          gql.execute(query, variables: variables.merge(perform: { input: input_payload }))
 
-          expect(gql.result.data).to eq(expected_response)
+          expect(gql.result.data).to include(expected_response)
           expect(ticket2.reload.title).to eq('Ticket Bulk Update Mutation Test')
-          expect(Ticket::Distribution::Lock).not_to have_received(:lock_tickets!)
+        end
+
+        context 'when the batch is large enough for the background job', performs_jobs: true do
+          before { stub_const('Service::Ticket::Bulk::DispatchUpdate::BACKGROUND_UPDATE_THRESHOLD', 1) }
+
+          it 'refuses before enqueuing the job' do
+            ticket2.update!(complexidades: nil)
+            variables
+            EventBuffer.reset('transaction')
+
+            expect { gql.execute(query, variables:) }.not_to have_enqueued_job(TicketBulkUpdateJob)
+
+            expect_refusal(refusal)
+            expect_nothing_written
+          end
+
+          it 'distributes the tickets in the job' do
+            perform_enqueued_jobs(only: TicketBulkUpdateJob) { gql.execute(query, variables:) }
+
+            expect(gql.result.data).to include(async: true, total: 2)
+            expect([ticket1.reload.owner_id, ticket2.reload.owner_id]).to contain_exactly(n2_a.id, n2_b.id)
+          end
         end
       end
     end

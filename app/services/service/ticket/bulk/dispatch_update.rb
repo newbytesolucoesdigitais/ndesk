@@ -13,10 +13,28 @@ class Service::Ticket::Bulk::DispatchUpdate < Service::Base
   end
 
   def execute
+    refuse_distribution!
+
     background_update? ? schedule_background_update : perform_update_now
   end
 
   private
+
+  # NDesk (NDESK-70, docs/distribuicao/adr/0003): the distribution macro refuses the whole batch before the first write,
+  # and before a background job exists. Each ticket is written in a transaction of its own, so a refusal in the middle
+  # would leave the batch half applied. What changes after this check is refused by the action, for that ticket only.
+  def refuse_distribution!
+    guard = ::Ticket::Distribution::MacroGuard
+    macro = perform[:macro]
+
+    return if !guard.distributes?(macro)
+    raise ::Ticket::Distribution::InvalidModeError if guard.invalid_mode?(macro)
+
+    missing = guard.tickets_missing_complexity(macro, ::Ticket.where(id: ticket_ids), input: perform[:input])
+
+    # Tickets the agent may not update are reported as inaccessible by the update itself.
+    raise ::Ticket::Distribution::ComplexityMissingError if missing.any? { |ticket| TicketPolicy.new(current_user, ticket).agent_update_access? }
+  end
 
   def ticket_ids
     @ticket_ids ||= Service::Ticket::Bulk::Selector

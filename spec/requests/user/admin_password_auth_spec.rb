@@ -83,7 +83,7 @@ RSpec.describe 'User endpoint', authenticated_as: false, type: :request do
         end
 
         # Password login is enabled by default, so the controller answers 422: the request was not throttled.
-        expect(response).to have_http_status(:unprocessable_entity)
+        expect(response).to have_http_status(:unprocessable_content)
       end
 
       it 'blocks due to source IP address throttling (multiple usernames)' do

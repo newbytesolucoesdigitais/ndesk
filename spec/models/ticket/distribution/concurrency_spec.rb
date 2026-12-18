@@ -278,7 +278,7 @@ RSpec.describe 'Ticket distribution concurrency', :aggregate_failures, type: :mo
     second = in_thread do
       pids << backend_pid
       Ticket::Distribution::Roster.remove!(n1.id)
-    rescue Exceptions::UnprocessableEntity => e
+    rescue Exceptions::UnprocessableContent => e
       e
     end
 
@@ -287,7 +287,7 @@ RSpec.describe 'Ticket distribution concurrency', :aggregate_failures, type: :mo
     release << true
     finish(first, second)
 
-    expect(second.value).to be_a(Exceptions::UnprocessableEntity)
+    expect(second.value).to be_a(Exceptions::UnprocessableContent)
     expect(Ticket::DistributionMember.n1.pluck(:id)).to eq([n1.id])
   end
 end

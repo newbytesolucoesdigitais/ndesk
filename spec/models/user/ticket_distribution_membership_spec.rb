@@ -90,7 +90,7 @@ RSpec.describe User::TicketDistributionMembership, type: :model do
       authenticated_as(create(:agent))
       put "/api/v1/users/#{customer.id}", params: { discord_uid: '123456789012345678' }, as: :json
 
-      expect(response).to have_http_status(:unprocessable_entity)
+      expect(response).to have_http_status(:unprocessable_content)
       expect(customer.reload.discord_uid).to be_nil
     end
   end

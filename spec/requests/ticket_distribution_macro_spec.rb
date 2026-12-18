@@ -49,9 +49,9 @@ RSpec.describe 'Ticket distribution macros', :aggregate_failures, db_strategy: :
 
       expect { put "/api/v1/tickets/#{ticket.id}", params:, as: :json }.not_to change(Ticket::Article, :count)
 
-      expect(response).to have_http_status(:unprocessable_entity)
-      expect(json_response).to include('error_human'          => 'Fill in the complexity before handing over.',
-                                       'unprocessable_entity' => 'ticket_distribution.complexity_missing')
+      expect(response).to have_http_status(:unprocessable_content)
+      expect(json_response).to include('error_human'           => 'Fill in the complexity before handing over.',
+                                       'unprocessable_content' => 'ticket_distribution.complexity_missing')
       expect(ticket.reload.owner_id).to eq(n1.user_id)
       expect(EventBuffer.list('transaction')).to be_empty
     end
@@ -64,9 +64,9 @@ RSpec.describe 'Ticket distribution macros', :aggregate_failures, db_strategy: :
       expect { put "/api/v1/tickets/#{ticket.id}", params: params.merge('macro.id' => invalid.id), as: :json }
         .not_to change(Ticket::Article, :count)
 
-      expect(response).to have_http_status(:unprocessable_entity)
-      expect(json_response).to include('error_human'          => invalid_mode,
-                                       'unprocessable_entity' => 'ticket_distribution.invalid_mode')
+      expect(response).to have_http_status(:unprocessable_content)
+      expect(json_response).to include('error_human'           => invalid_mode,
+                                       'unprocessable_content' => 'ticket_distribution.invalid_mode')
       expect(ticket.reload.owner_id).to eq(n1.user_id)
       expect(EventBuffer.list('transaction')).to be_empty
     end
@@ -92,11 +92,11 @@ RSpec.describe 'Ticket distribution macros', :aggregate_failures, db_strategy: :
       expect { post '/api/v1/tickets/mass_macro', params: { macro_id: macro.id, ticket_ids: [filled.id, ticket.id] }, as: :json }
         .not_to change { article_counts }
 
-      expect(response).to have_http_status(:unprocessable_entity)
-      expect(json_response).to include('error'                => 'Fill in the complexity before handing over.',
-                                       'error_human'          => 'Fill in the complexity before handing over.',
-                                       'unprocessable_entity' => 'ticket_distribution.complexity_missing',
-                                       'ticket_ids'           => [ticket.id])
+      expect(response).to have_http_status(:unprocessable_content)
+      expect(json_response).to include('error'                 => 'Fill in the complexity before handing over.',
+                                       'error_human'           => 'Fill in the complexity before handing over.',
+                                       'unprocessable_content' => 'ticket_distribution.complexity_missing',
+                                       'ticket_ids'            => [ticket.id])
       expect(ticket.reload.owner_id).to eq(n1.user_id)
       expect(filled.reload.owner_id).to eq(n1.user_id)
       expect(n2_a.reload.last_assigned_at).to be_nil
@@ -114,11 +114,11 @@ RSpec.describe 'Ticket distribution macros', :aggregate_failures, db_strategy: :
         expect { post '/api/v1/tickets/mass_macro', params: { macro_id: invalid.id, ticket_ids: [filled.id, ticket.id] }, as: :json }
           .not_to change { article_counts }
 
-        expect(response).to have_http_status(:unprocessable_entity)
-        expect(json_response).to include('error'                => invalid_mode,
-                                         'error_human'          => invalid_mode,
-                                         'unprocessable_entity' => 'ticket_distribution.invalid_mode',
-                                         'ticket_ids'           => [filled.id, ticket.id])
+        expect(response).to have_http_status(:unprocessable_content)
+        expect(json_response).to include('error'                 => invalid_mode,
+                                         'error_human'           => invalid_mode,
+                                         'unprocessable_content' => 'ticket_distribution.invalid_mode',
+                                         'ticket_ids'            => [filled.id, ticket.id])
         expect([ticket.reload.owner_id, filled.reload.owner_id]).to eq([n1.user_id, n1.user_id])
         expect(EventBuffer.list('transaction')).to be_empty
         expect(Ticket::Distribution::Lock).not_to have_received(:lock_tickets!)
@@ -167,10 +167,10 @@ RSpec.describe 'Ticket distribution macros', :aggregate_failures, db_strategy: :
       expect { post '/api/v1/tickets/mass_macro', params: { macro_id: macro.id, ticket_ids: [ticket.id, filled.id] }, as: :json }
         .not_to change { article_counts }
 
-      expect(response).to have_http_status(:unprocessable_entity)
-      expect(json_response).to include('error_human'          => 'Fill in the complexity before handing over.',
-                                       'unprocessable_entity' => 'ticket_distribution.complexity_missing',
-                                       'ticket_ids'           => [filled.id])
+      expect(response).to have_http_status(:unprocessable_content)
+      expect(json_response).to include('error_human'           => 'Fill in the complexity before handing over.',
+                                       'unprocessable_content' => 'ticket_distribution.complexity_missing',
+                                       'ticket_ids'            => [filled.id])
       expect(ticket.reload.owner_id).to eq(n1.user_id)
       expect(filled.reload.owner_id).to eq(n1.user_id)
       expect(n2_a.reload.last_assigned_at).to be_nil
@@ -194,7 +194,7 @@ RSpec.describe 'Ticket distribution macros', :aggregate_failures, db_strategy: :
 
       post '/api/v1/tickets/mass_macro', params: { macro_id: clearing_macro.id, ticket_ids: [filled.id] }, as: :json
 
-      expect(response).to have_http_status(:unprocessable_entity)
+      expect(response).to have_http_status(:unprocessable_content)
       expect(json_response).to include('ticket_ids' => [filled.id])
       expect(filled.reload).to have_attributes(owner_id: n1.user_id, complexidades: 'moderado')
       expect(EventBuffer.list('transaction')).to be_empty

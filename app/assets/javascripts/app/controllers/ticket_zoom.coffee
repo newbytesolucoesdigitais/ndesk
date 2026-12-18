@@ -1250,7 +1250,7 @@ class App.TicketZoom extends App.Controller
           msg:  details.error_human || details.error || error || __('Saving failed.')
 
         # the distribution refusal stays until it is closed, other errors fade out
-        if settings?.responseJSON?.unprocessable_entity in ['ticket_distribution.complexity_missing', 'ticket_distribution.invalid_mode']
+        if settings?.responseJSON?.unprocessable_content in ['ticket_distribution.complexity_missing', 'ticket_distribution.invalid_mode']
           notice.sticky = true
         else
           notice.timeout = 2000

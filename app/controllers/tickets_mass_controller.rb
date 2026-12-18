@@ -80,11 +80,11 @@ class TicketsMassController < ApplicationController
   # the previous tickets, but their events would stay in the EventBuffer and be dispatched by the next request of the thread.
   def render_distribution_refusal(error, tickets)
     render json: {
-      error:                error.message,
-      error_human:          error.message,
-      unprocessable_entity: error.entity,
-      ticket_ids:           tickets.map(&:id),
-    }, status: :unprocessable_entity
+      error:                 error.message,
+      error_human:           error.message,
+      unprocessable_content: error.content,
+      ticket_ids:            tickets.map(&:id),
+    }, status: :unprocessable_content
   end
 
   def execute_transaction(tickets, macro: nil, &)

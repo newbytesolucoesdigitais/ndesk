@@ -43,8 +43,8 @@ RSpec.describe Ticket::Distribution::Load, :aggregate_failures, db_strategy: :re
   end
 
   context 'with custom states and priorities' do
-    let(:melhoria)  { create(:ticket_state, name: 'Melhoria', state_type: Ticket::StateType.find_by(name: 'open')) }
-    let(:sem_prev)  { create(:ticket_priority, name: '4 sem previsão') }
+    let(:melhoria) { create(:ticket_state, name: 'Melhoria', state_type: Ticket::StateType.find_by(name: 'open')) }
+    let(:sem_prev) { create(:ticket_priority, name: '4 sem previsão') }
 
     before do
       create(:ticket, owner: agent, group:, complexidades: 'moderado', state: melhoria)

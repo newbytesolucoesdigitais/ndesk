@@ -52,7 +52,7 @@ RSpec.describe 'Ticket distribution API', :aggregate_failures, db_strategy: :res
       [create(:customer), create(:agent, active: false)].each do |user|
         post '/api/v1/ticket_distribution/members', params: { user_id: user.id, level: 'n2' }, as: :json
 
-        expect(response).to have_http_status(:unprocessable_entity)
+        expect(response).to have_http_status(:unprocessable_content)
         expect(json_response['error']).to eq('Only active agents can be added to the ticket distribution.')
       end
       expect(Ticket::DistributionMember.count).to eq(0)
@@ -62,7 +62,7 @@ RSpec.describe 'Ticket distribution API', :aggregate_failures, db_strategy: :res
       create(:ticket_distribution_member, user: agent)
       post '/api/v1/ticket_distribution/members', params: { user_id: agent.id, level: 'n2' }, as: :json
 
-      expect(response).to have_http_status(:unprocessable_entity)
+      expect(response).to have_http_status(:unprocessable_content)
     end
 
     it 'switches an N2 off' do
@@ -88,7 +88,7 @@ RSpec.describe 'Ticket distribution API', :aggregate_failures, db_strategy: :res
       [{ active: 'qualquer' }, { active: 1 }, {}].each do |params|
         put "/api/v1/ticket_distribution/members/#{member.id}", params:, as: :json
 
-        expect(response).to have_http_status(:unprocessable_entity)
+        expect(response).to have_http_status(:unprocessable_content)
         expect(json_response['error']).to eq('The switch only accepts true or false.')
       end
       expect(member.reload.active).to be(false)
@@ -98,7 +98,7 @@ RSpec.describe 'Ticket distribution API', :aggregate_failures, db_strategy: :res
       member = create(:ticket_distribution_member, :n1, user: agent)
       put "/api/v1/ticket_distribution/members/#{member.id}", params: { active: false }, as: :json
 
-      expect(response).to have_http_status(:unprocessable_entity)
+      expect(response).to have_http_status(:unprocessable_content)
       expect(member.reload.active).to be(true)
     end
 
@@ -106,7 +106,7 @@ RSpec.describe 'Ticket distribution API', :aggregate_failures, db_strategy: :res
       member = create(:ticket_distribution_member, :n1, user: agent)
       delete "/api/v1/ticket_distribution/members/#{member.id}", as: :json
 
-      expect(response).to have_http_status(:unprocessable_entity)
+      expect(response).to have_http_status(:unprocessable_content)
       expect(json_response['error']).to eq('The last N1 agent cannot be removed.')
       expect(Ticket::DistributionMember.exists?(member.id)).to be(true)
     end
@@ -136,7 +136,7 @@ RSpec.describe 'Ticket distribution API', :aggregate_failures, db_strategy: :res
     it 'rejects an invalid complexity attribute' do
       put '/api/v1/ticket_distribution', params: { complexity_attribute: 'title' }, as: :json
 
-      expect(response).to have_http_status(:unprocessable_entity)
+      expect(response).to have_http_status(:unprocessable_content)
     end
 
     it 'saves weights, dispatch group and owner' do
@@ -188,7 +188,7 @@ RSpec.describe 'Ticket distribution API', :aggregate_failures, db_strategy: :res
        { dispatch_group_id: [group.id] }, { weights: { facil: 2 }, ignored_priority_ids: 'x' }].each do |params|
         put '/api/v1/ticket_distribution', params:, as: :json
 
-        expect(response).to have_http_status(:unprocessable_entity), "#{params.inspect} got #{response.status}"
+        expect(response).to have_http_status(:unprocessable_content), "#{params.inspect} got #{response.status}"
         expect(json_response['error']).to eq('The ticket distribution configuration has an invalid format.')
       end
       expect(Setting.get('ticket_distribution')).to eq(before)
@@ -197,7 +197,7 @@ RSpec.describe 'Ticket distribution API', :aggregate_failures, db_strategy: :res
     it 'rejects a body without any known key' do
       put '/api/v1/ticket_distribution', params: { evil: 'x' }, as: :json
 
-      expect(response).to have_http_status(:unprocessable_entity)
+      expect(response).to have_http_status(:unprocessable_content)
     end
 
     it 'does not let an unknown key reach the setting' do
