@@ -21,7 +21,8 @@ adaptação. Cada adaptação começa pelo teste que prova o comportamento do ND
 - Nunca reescrever histórico (`rebase`, `amend`, `reset --hard`, `push --force`). Correção vira commit novo.
 - PR só quando o Cauã pedir. Merge por **merge commit, nunca squash**.
 - **A suíte RSpec começa com `DROP SCHEMA PUBLIC CASCADE` no banco configurado.** Nunca exportar `RAILS_ENV` nem
-  `DATABASE_URL` na sessão. Todo comando que toca banco passa por `teste` ou `upgrade`, definidos na 0.1.
+  `DATABASE_URL` na sessão. Todo comando local de Rails, rake ou RSpec passa por `teste` ou `upgrade`, definidos na 0.1.
+  `psql`, `createdb`, `dropdb` e `pg_dump` levam o nome do banco escrito.
 - `db/schema.rb` é ignorado pelo git: apagar (`rm -f db/schema.rb`) antes de recriar qualquer banco.
 - RSpec sempre com `--tag '~searchindex' --tag '~integration' --tag '~required_envs'`, como no CI.
 - Duas suítes RSpec não rodam ao mesmo tempo no mesmo banco. Lint, Vitest e Brakeman podem rodar em paralelo entre si,
@@ -94,7 +95,8 @@ upgrade bundle exec rails r 'puts ActiveRecord::Base.connection.current_database
 upgrade bundle exec rake zammad:db:init
 ```
 
-- [ ] **0.4 Registrar o antes.** Salvar a consulta em `$UPG/retrato.sql` e rodar depois de criar os dados:
+- [ ] **0.4 Registrar o antes.** Com os dados criados, **encerrar todos os processos do `Procfile.dev`**: o worker ligado
+      pode alterar o banco entre a 0.4 e a 10.3. Depois, salvar a consulta em `$UPG/retrato.sql` e rodar:
 
 ```sql
 select 'tickets', count(*) from tickets;
@@ -402,7 +404,8 @@ Aqui o git não ajuda. Para cada linha: ler o diff do 7.3.1 no arquivo, rodar o 
       `lock!` e o `allow_other_host` do callback, porque o 7.3.1 não traz nenhum dos três. Só a gem `benchmark` sai.
 - [ ] **7.2 Specs próprios:** rodar o mesmo conjunto da linha de base (0.2) mais `spec/db`, `spec/lib/active_record`,
       `spec/lib/sessions` e `spec/controllers`.
-- [ ] **7.3 QUnit das Coleções:** subir com `teste bundle exec rails s` e abrir `/tests_taskbar_collections`; zero falhas.
+- [ ] **7.3 QUnit das Coleções:** subir com `teste bundle exec rails s -p 3100 -P tmp/pids/teste.pid`,
+      abrir `http://localhost:3100/tests_taskbar_collections` e ver zero falhas. Encerrar o servidor em seguida.
 - [ ] **7.4 Traduções próprias:** nenhuma linha na saída.
 
 ```bash
@@ -472,8 +475,18 @@ exit "$falhou"
 PASSO
 ```
 
-- [ ] **10.2 Banco novo:** `rm -f db/schema.rb && dropdb ndesk75_test && createdb ndesk75_test`, depois
-      `teste bundle exec rake zammad:db:init` e a suíte RSpec dividida como no CI, sempre com `teste`.
+- [ ] **10.2 Banco novo.** Só depois de encerrar as suítes das worktrees e qualquer servidor de teste. O `unset` garante que
+      o banco recriado é o mesmo em que a suíte roda:
+
+```bash
+unset NDESK_TEST_DB NDESK_TEST_REDIS
+rm -f db/schema.rb && dropdb --if-exists ndesk75_test && createdb ndesk75_test
+teste bundle exec rails r 'puts ActiveRecord::Base.connection.current_database'   # ndesk75_test
+teste bundle exec rake zammad:db:init
+```
+
+      Em seguida, a suíte RSpec dividida como no CI, sempre com `teste`.
+
 - [ ] **10.3 Caminho de upgrade.** Com o código novo, sobre o `ndesk75_upgrade`. Só migrations: o `db:seed` é ignorado em
       banco com usuários, então tudo o que uma instalação existente precisa tem de vir delas.
 
@@ -490,8 +503,9 @@ diff "$UPG/antes.txt" "$UPG/depois-dados.txt" && echo "dados iguais"
 PASSO
 ```
 
-      Diferença no `diff` só passa se uma migration do 7.3.1 a explicar, com o nome dela registrado. Depois, abrir a tela e
-      conferir: áudio toca, anexo baixa, Avaliação CSAT, citação e Coleção aparecem. Não substitui o ensaio do QA.
+      Diferença no `diff` só passa se uma migration do 7.3.1 a explicar, com o nome dela registrado. Só então subir os
+      processos do `Procfile.dev` com `upgrade`, já no código novo, e conferir na tela: áudio toca, anexo baixa, Avaliação
+      CSAT, citação e Coleção aparecem. Não substitui o ensaio do QA.
 
 - [ ] **10.4 Inventário:**
 
@@ -521,8 +535,16 @@ registrada, não escondida.
   - [ ] janela anunciada e responsável pelos tickets "Unprocessable email" definido
 - [ ] **11.4 Release:** PR por merge commit, conferir os dois pais no histórico, tag `nb.v…` (número com o Cauã), deploy.
 - [ ] **11.5 Depois do deploy:** painel do admin mostra `7.3.1-nb.v…` (o build acrescenta `-<sha>.docker` no fim),
-      `rake zammad:searchindex:rebuild`, login em aba anônima, áudio, NDesk dentro do NChat,
+      reindexar no container de produção (comando abaixo), login em aba anônima, áudio, NDesk dentro do NChat,
       e-mail de entrada e saída, fila `delayed_jobs` baixando.
+
+```bash
+# no servidor, em /opt/zammad; aqui não se usa "teste" nem "upgrade"
+docker compose --env-file .env --env-file .env.release -f docker-compose.yml \
+  -f scenarios/add-cloudflare-tunnel.yml -f scenarios/apply-resource-limits.yml \
+  exec zammad-railsserver bundle exec rake zammad:searchindex:rebuild
+```
+
 - [ ] **11.6 Se der errado:** corrigir para frente. Restaurar o backup só pela regra da seção 7 do spec.
 
 ## Dependências
@@ -561,3 +583,7 @@ adaptações foram mantidas.
 | 2. Checkout novo não rodava | 0.1: `config/database.yml`, pasta de trabalho fixa e versão do pnpm |
 | 3. Blocos terminavam com sucesso apesar de falha | 2.2 e 10.1 devolvem erro no bloco inteiro |
 | Pendência: SSO por proxy fora da matriz | Incluído na matriz de integrações do spec |
+
+**Terceira versão:** pronto com ajustes, **nenhum bloqueio para começar**. Todos os achados anteriores fechados. Ajustes
+feitos: encerrar e religar os processos locais entre as fases (0.4, 7.3 e 10.3), recriar sempre o mesmo banco em que a
+suíte roda (10.2) e deixar claro que a reindexação é no container de produção (11.5).
