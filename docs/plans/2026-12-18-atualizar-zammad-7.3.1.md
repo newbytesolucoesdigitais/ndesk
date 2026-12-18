@@ -20,6 +20,8 @@ adaptação. Cada adaptação começa pelo teste que prova o comportamento do ND
 - UI: o trabalho é na UI clássica. Nos apps Vue, só a regra de resposta por telefone e os logos.
 - Nunca reescrever histórico (`rebase`, `amend`, `reset --hard`, `push --force`). Correção vira commit novo.
 - PR só quando o Cauã pedir. Merge por **merge commit, nunca squash**.
+- **A suíte RSpec começa com `DROP SCHEMA PUBLIC CASCADE` no banco configurado.** Nunca exportar `RAILS_ENV` nem
+  `DATABASE_URL` na sessão. Todo comando que toca banco passa por `teste` ou `upgrade`, definidos na 0.1.
 - `db/schema.rb` é ignorado pelo git: apagar (`rm -f db/schema.rb`) antes de recriar qualquer banco.
 - RSpec sempre com `--tag '~searchindex' --tag '~integration' --tag '~required_envs'`, como no CI.
 - Duas suítes RSpec não rodam ao mesmo tempo no mesmo banco. Lint, Vitest e Brakeman podem rodar em paralelo entre si,
@@ -42,7 +44,7 @@ adaptação. Cada adaptação começa pelo teste que prova o comportamento do ND
 
 ### Tarefa 0: ambiente e linha de base
 
-- [ ] **0.1 Ferramentas.** O Ruby padrão da máquina é 4.0.6; usar o 3.4.13 do rbenv.
+- [ ] **0.1 Ferramentas, pasta de trabalho e bancos separados.** O Ruby padrão da máquina é 4.0.6; usar o 3.4.13.
 
 ```bash
 rbenv shell 3.4.13 && ruby -v          # 3.4.13
@@ -50,30 +52,49 @@ gem install bundler:2.6.9
 node -v                                # 24 ou maior
 psql -d postgres -c 'select version()' # 17.x
 redis-cli ping                         # PONG
+cp -n config/database/database.yml config/database.yml   # ignorado pelo git; sem ele o app não sobe
+
+export UPG="$HOME/ndesk-75"; mkdir -p "$UPG"             # artefatos da task; manter até o release
+cat > "$UPG/env.sh" <<'ENV'
+export UPG="$HOME/ndesk-75"
+# Cada comando recebe o próprio banco. Nada fica exportado na sessão.
+teste() {
+  env RAILS_ENV=test DATABASE_URL="postgresql:///${NDESK_TEST_DB:-ndesk75_test}" \
+    REDIS_URL="redis://localhost:6379/${NDESK_TEST_REDIS:-1}" "$@"
+}
+upgrade() { env RAILS_ENV=development DATABASE_URL=postgresql:///ndesk75_upgrade "$@"; }
+ENV
+. "$UPG/env.sh"                        # repetir em todo terminal novo
 ```
+
+O pnpm segue a versão do `package.json`: `pnpm -v` dentro do repo tem de mostrar **10.29.1** antes do merge e
+**12.17.0** depois. Se mostrar outra, usar `npx pnpm@<versão>`.
 
 - [ ] **0.2 Linha de base no código atual** (`newbyte-stable`), para saber o que já falhava antes:
 
 ```bash
 bundle install && pnpm install --frozen-lockfile
-rm -f db/schema.rb
-RAILS_ENV=test bundle exec rake db:drop db:create zammad:db:init
-RAILS_ENV=test bundle exec rspec --tag '~searchindex' --tag '~integration' --tag '~required_envs' \
+rm -f db/schema.rb && createdb ndesk75_test
+teste bundle exec rails r 'puts ActiveRecord::Base.connection.current_database'   # ndesk75_test
+teste bundle exec rake zammad:db:init
+teste bundle exec rspec --tag '~searchindex' --tag '~integration' --tag '~required_envs' \
   spec/requests/csat_*_spec.rb spec/requests/ticket_satisfaction_*_spec.rb spec/services/service/csat \
   spec/models/ticket/satisfaction_rating_spec.rb spec/policies/ticket/satisfaction_rating_policy_spec.rb \
   spec/requests/frame_ancestors_spec.rb spec/requests/ticket/article_attachments_spec.rb \
   spec/requests/user spec/requests/external_credentials_spec.rb spec/config
 ```
 
-- [ ] **0.3 Banco de upgrade.** Ainda no código atual, criar o banco `zammad_upgrade` e, pela interface, os dados de
-      exemplo: dois tickets, um anexo, um áudio, uma Avaliação CSAT, uma citação e uma Coleção. Ele serve para a 10.3.
+- [ ] **0.3 Banco de upgrade.** Ainda no código atual, criar o banco, subir os processos do `Procfile.dev` com `upgrade` na
+      frente e criar pela interface: dois tickets, um anexo, um áudio, uma Avaliação CSAT, uma citação e uma Coleção. Ele
+      serve para a 10.3.
 
 ```bash
-export RAILS_ENV=development DATABASE_URL=postgresql:///zammad_upgrade
-rm -f db/schema.rb && bundle exec rake db:create zammad:db:init
+rm -f db/schema.rb && createdb ndesk75_upgrade
+upgrade bundle exec rails r 'puts ActiveRecord::Base.connection.current_database'   # ndesk75_upgrade
+upgrade bundle exec rake zammad:db:init
 ```
 
-- [ ] **0.4 Registrar o antes.** Salvar a consulta em `$TMPDIR/retrato.sql` e rodar depois de criar os dados:
+- [ ] **0.4 Registrar o antes.** Salvar a consulta em `$UPG/retrato.sql` e rodar depois de criar os dados:
 
 ```sql
 select 'tickets', count(*) from tickets;
@@ -87,8 +108,9 @@ select 'colecoes', id, md5(substring(preferences from 'taskbar_collections:.*'))
 ```
 
 ```bash
-psql -X -At -v ON_ERROR_STOP=1 zammad_upgrade -f "$TMPDIR/retrato.sql" > "$TMPDIR/antes.txt"
-psql -X -At zammad_upgrade -c 'select version from schema_migrations order by 1' > "$TMPDIR/migrations-antes.txt"
+psql -X -At -v ON_ERROR_STOP=1 ndesk75_upgrade -f "$UPG/retrato.sql" > "$UPG/antes.txt"
+psql -X -At ndesk75_upgrade -c 'select version from schema_migrations order by 1' > "$UPG/migrations-antes.txt"
+pg_dump -Fc ndesk75_upgrade > "$UPG/upgrade-antes.dump"   # se o banco se perder: pg_restore -d ndesk75_upgrade
 ```
 
 **Pronto quando:** a linha de base está registrada no PR/handoff, com as falhas preexistentes nomeadas.
@@ -115,11 +137,11 @@ git merge-base --is-ancestor origin/newbyte-stable origin/puppimcaua-debug/chore
 BASE=$(git rev-parse 'ab53d4894e^{commit}')
 P1=$(git rev-parse 'origin/puppimcaua-debug/chore-create-plane-task^{commit}')
 P2=$(git rev-parse 'zammad-7.3.1^{commit}')
-rc=0; git merge-tree --write-tree --messages --merge-base="$BASE" "$P1" "$P2" > "$TMPDIR/merge.txt" || rc=$?
+rc=0; git merge-tree --write-tree --messages --merge-base="$BASE" "$P1" "$P2" > "$UPG/merge.txt" || rc=$?
 [ "$rc" -eq 1 ] || { echo "PARE: esperado 1 (há conflitos), veio $rc"; exit 1; }
-grep '^CONFLICT' "$TMPDIR/merge.txt"
-[ "$(grep -c '^CONFLICT' "$TMPDIR/merge.txt")" -eq 24 ] || { echo "PARE: não são 24 conflitos"; exit 1; }
-TREE=$(head -1 "$TMPDIR/merge.txt")
+grep '^CONFLICT' "$UPG/merge.txt"
+[ "$(grep -c '^CONFLICT' "$UPG/merge.txt")" -eq 24 ] || { echo "PARE: não são 24 conflitos"; exit 1; }
+TREE=$(head -1 "$UPG/merge.txt")
 COMMIT=$(git commit-tree "$TREE" -p "$P1" -p "$P2" -m 'chore(upgrade): incorpora o Zammad 7.3.1 (NDESK-75)')
 git switch -c chore/zammad-7.3.1 "$COMMIT"
 [ "$(git log -1 --format=%P)" = "$P1 $P2" ] && echo "pais ok"
@@ -163,24 +185,30 @@ git checkout zammad-7.3.1 -- Gemfile Gemfile.lock
 git diff --quiet zammad-7.3.1 -- Gemfile Gemfile.lock && echo "gems iguais ao 7.3.1"
 ```
 
-- [ ] **2.2 Conferir que nada sobrou:**
+- [ ] **2.2 Conferir que nada sobrou.** O bloco termina com erro se qualquer item falhar:
 
 ```bash
-git grep -nE '^(<<<<<<<|=======|>>>>>>>)( |$)' -- ':!*.md' ':!*.po' ; test ! -e .devcontainer/with-selenium/devcontainer.json
-python3 -m json.tool config/brakeman.ignore > /dev/null || echo "FALHOU: brakeman.ignore"
+bash -uo pipefail <<'PASSO'
+falhou=0; erro() { echo "FALHOU: $1"; falhou=1; }
+git grep -nE '^(<<<<<<< |>>>>>>> |=======$)'; rc=$?
+[ "$rc" -eq 1 ] || erro "marcador de conflito ou erro do git grep (saída $rc; o esperado é 1, nenhum)"
+[ ! -e .devcontainer/with-selenium/devcontainer.json ] || erro "with-selenium ainda existe"
+python3 -m json.tool config/brakeman.ignore > /dev/null || erro "brakeman.ignore"
 # um arquivo por vez: "ruby -c a b" só confere o primeiro
 for f in db/seeds/settings.rb config/application.rb config/initializers/*.rb app/controllers/ticket_articles_controller.rb \
   spec/requests/external_credentials_spec.rb spec/models/system_report_spec.rb; do
-  ruby -c "$f" > /dev/null || echo "FALHOU: $f"
+  ruby -c "$f" > /dev/null || erro "$f"
 done
+[ "$falhou" -eq 0 ] && echo "tudo certo"; exit "$falhou"
+PASSO
 ```
 
 - [ ] **2.3 Instalar e subir:**
 
 ```bash
 bundle install && pnpm install --frozen-lockfile
-RAILS_ENV=test bundle exec rails zeitwerk:check
-RAILS_ENV=test bundle exec rails assets:precompile     # pega erro de CoffeeScript e SCSS
+teste bundle exec rails zeitwerk:check
+teste bundle exec rails assets:precompile     # pega erro de CoffeeScript e SCSS
 ```
 
 - [ ] **2.4 Commit:** `chore(upgrade): resolve os conflitos com o Zammad 7.3.1 (NDESK-75)`
@@ -241,7 +269,7 @@ O 7.3.1 envia anexos em streaming e ignora `Range`. Sem ele o player não avanç
 
 O trecho é lido em memória, como já acontece hoje. Streaming parcial fica para quando houver necessidade medida.
 
-- [ ] **3.3 Verificar:** `rspec spec/requests/ticket/article_attachments_spec.rb spec/requests/attachments_controller_spec.rb`
+- [ ] **3.3 Verificar:** `teste bundle exec rspec spec/requests/ticket/article_attachments_spec.rb spec/requests/attachments_controller_spec.rb`
 - [ ] **3.4 Commit:** `fix(upgrade): mantém Range nos anexos para o player de áudio (NDESK-75)`
 
 ---
@@ -271,7 +299,7 @@ O trecho é lido em memória, como já acontece hoje. Streaming parcial fica par
   policy.style_src       :self, :unsafe_inline
 ```
 
-- [ ] **4.3 Verificar:** `rspec spec/requests/frame_ancestors_spec.rb spec/config/framework_defaults_spec.rb`
+- [ ] **4.3 Verificar:** `teste bundle exec rspec spec/requests/frame_ancestors_spec.rb spec/config/framework_defaults_spec.rb`
 - [ ] **4.4 Commit:** `fix(upgrade): mantém iframe do NChat e prévia de áudio na CSP do 7.3.1 (NDESK-75)`
 
 ---
@@ -300,7 +328,7 @@ Em `public_endpoint.rb`, trocar `req.params[field]` por `RackAttackSetup.field_v
 - [ ] **5.3 Ajustar os specs do 7.3.1** de `setup_field_throttling`: eles usam `instance_double(Rack::Request)` sem `env`.
       Trocar por `Rack::Request.new(Rack::MockRequest.env_for(...))`. Cobrir também o endpoint novo
       `two_factor_initiate_authentication` com corpo JSON.
-- [ ] **5.4 Verificar:** `rspec spec/lib/rack_attack_setup_spec.rb spec/lib/rack_attack_setup spec/requests/user`
+- [ ] **5.4 Verificar:** `teste bundle exec rspec spec/lib/rack_attack_setup_spec.rb spec/lib/rack_attack_setup spec/requests/user`
 - [ ] **5.5 Commit:** `fix(upgrade): throttle continua lendo corpo JSON no RackAttackSetup (NDESK-75)`
 
 ---
@@ -374,12 +402,12 @@ Aqui o git não ajuda. Para cada linha: ler o diff do 7.3.1 no arquivo, rodar o 
       `lock!` e o `allow_other_host` do callback, porque o 7.3.1 não traz nenhum dos três. Só a gem `benchmark` sai.
 - [ ] **7.2 Specs próprios:** rodar o mesmo conjunto da linha de base (0.2) mais `spec/db`, `spec/lib/active_record`,
       `spec/lib/sessions` e `spec/controllers`.
-- [ ] **7.3 QUnit das Coleções:** abrir `/tests_taskbar_collections` com o servidor em `test`; zero falhas.
+- [ ] **7.3 QUnit das Coleções:** subir com `teste bundle exec rails s` e abrir `/tests_taskbar_collections`; zero falhas.
 - [ ] **7.4 Traduções próprias:** nenhuma linha na saída.
 
 ```bash
-git show origin/newbyte-stable:i18n/zammad.pt-br.po > "$TMPDIR/po-antes"; git show ab53d4894e:i18n/zammad.pt-br.po > "$TMPDIR/po-base"
-python3 - "$TMPDIR/po-base" "$TMPDIR/po-antes" i18n/zammad.pt-br.po <<'PY'
+git show origin/newbyte-stable:i18n/zammad.pt-br.po > "$UPG/po-antes"; git show ab53d4894e:i18n/zammad.pt-br.po > "$UPG/po-base"
+python3 - "$UPG/po-base" "$UPG/po-antes" i18n/zammad.pt-br.po <<'PY'
 import re, sys
 def ler(p):
     return dict(re.findall(r'^msgid ((?:".*"\n)+)msgstr ((?:".*"(?:\n|$))+)', open(p, encoding='utf-8').read(), re.M))
@@ -427,30 +455,39 @@ PY
 
 ### Tarefa 10: verificação completa
 
-- [ ] **10.1 Lint e segurança em paralelo** (não dependem um do outro nem do banco), conferindo o status de cada um:
+- [ ] **10.1 Lint, segurança e Vitest.** Os quatro primeiros rodam em paralelo, porque não dependem um do outro nem do
+      banco. O Vitest já usa todos os núcleos, então vem depois. O bloco termina com erro se qualquer um falhar:
 
 ```bash
 bash -uo pipefail <<'PASSO'
-nomes=(); pids=()
-roda() { local n="$1"; shift; "$@" > "$TMPDIR/$n.log" 2>&1 & nomes+=("$n"); pids+=("$!"); }
+falhou=0; nomes=(); pids=()
+roda() { local n="$1"; shift; "$@" > "$UPG/$n.log" 2>&1 & nomes+=("$n"); pids+=("$!"); }
+confere() { if [ "$1" -eq 0 ]; then echo "ok $2"; else echo "FALHOU $2: ver $UPG/$2.log"; falhou=1; fi; }
 roda ts pnpm lint:ts; roda js pnpm lint:js; roda css pnpm lint:css; roda brakeman bundle exec brakeman -q
-falhou=0
-for i in "${!pids[@]}"; do wait "${pids[$i]}" && echo "ok ${nomes[$i]}" || { echo "FALHOU ${nomes[$i]}"; falhou=1; }; done
-exit $falhou
+for i in "${!pids[@]}"; do wait "${pids[$i]}"; confere $? "${nomes[$i]}"; done
+pnpm vitest run --project unit > "$UPG/vitest.log" 2>&1; confere $? vitest
+git diff -z --name-only --diff-filter=d zammad-7.3.1 -- '*.rb' | xargs -0 bundle exec rubocop > "$UPG/rubocop.log" 2>&1
+confere $? rubocop
+exit "$falhou"
 PASSO
-pnpm vitest run --project unit
-bundle exec rubocop $(git diff --name-only --diff-filter=d zammad-7.3.1 -- '*.rb')
 ```
 
-- [ ] **10.2 Banco novo:** `rm -f db/schema.rb`, recriar o banco de teste e rodar a suíte RSpec dividida como no CI.
-- [ ] **10.3 Caminho de upgrade.** Com o código novo, sobre o `zammad_upgrade`. Só migrations: o `db:seed` é ignorado em
+- [ ] **10.2 Banco novo:** `rm -f db/schema.rb && dropdb ndesk75_test && createdb ndesk75_test`, depois
+      `teste bundle exec rake zammad:db:init` e a suíte RSpec dividida como no CI, sempre com `teste`.
+- [ ] **10.3 Caminho de upgrade.** Com o código novo, sobre o `ndesk75_upgrade`. Só migrations: o `db:seed` é ignorado em
       banco com usuários, então tudo o que uma instalação existente precisa tem de vir delas.
 
 ```bash
-export RAILS_ENV=development DATABASE_URL=postgresql:///zammad_upgrade
-rm -f db/schema.rb && bundle exec rake db:migrate
-bundle exec rails r 'ActiveRecord::Migration.check_all_pending!; %w[csat_integration packages_token http_type].each { |n| Setting.find_by!(name: n) }'
-psql -X -At -v ON_ERROR_STOP=1 zammad_upgrade -f "$TMPDIR/retrato.sql" | diff "$TMPDIR/antes.txt" - && echo "dados iguais"
+bash -euo pipefail <<'PASSO'
+. "$UPG/env.sh"
+psql -X -At -v ON_ERROR_STOP=1 ndesk75_upgrade -f "$UPG/retrato.sql" | diff "$UPG/antes.txt" - \
+  || { echo "PARE: o banco mudou desde a 0.4; restaurar o upgrade-antes.dump"; exit 1; }
+rm -f db/schema.rb
+upgrade bundle exec rake db:migrate
+upgrade bundle exec rails r 'ActiveRecord::Migration.check_all_pending!; %w[csat_integration packages_token http_type].each { |n| Setting.find_by!(name: n) }'
+psql -X -At -v ON_ERROR_STOP=1 ndesk75_upgrade -f "$UPG/retrato.sql" > "$UPG/depois-dados.txt"
+diff "$UPG/antes.txt" "$UPG/depois-dados.txt" && echo "dados iguais"
+PASSO
 ```
 
       Diferença no `diff` só passa se uma migration do 7.3.1 a explicar, com o nome dela registrado. Depois, abrir a tela e
@@ -459,9 +496,9 @@ psql -X -At -v ON_ERROR_STOP=1 zammad_upgrade -f "$TMPDIR/retrato.sql" | diff "$
 - [ ] **10.4 Inventário:**
 
 ```bash
-git diff --name-only --no-renames zammad-7.3.1 HEAD | sort > "$TMPDIR/depois"
-git diff --name-only --no-renames ab53d4894e origin/newbyte-stable | sort > "$TMPDIR/antes"
-diff "$TMPDIR/antes" "$TMPDIR/depois"     # cada diferença justificada na PR
+git diff --name-only --no-renames zammad-7.3.1 HEAD | sort > "$UPG/depois"
+git diff --name-only --no-renames ab53d4894e origin/newbyte-stable | sort > "$UPG/antes"
+diff "$UPG/antes" "$UPG/depois"     # cada diferença justificada na PR
 ```
 
 - [ ] **10.5 Tela:** percorrer a tabela da Tarefa 7 na UI clássica, em `/desktop` e em `/mobile`, sem erro no console.
@@ -496,11 +533,12 @@ registrada, não escondida.
 ```
 
 As tarefas 3 a 6 mexem em arquivos diferentes e podem ser feitas em paralelo, em worktrees separadas, desde que cada uma
-use o próprio banco de teste. As tarefas 8 e 9 podem começar junto com elas.
+use o próprio banco e o próprio Redis: `export NDESK_TEST_DB=ndesk75_test_audio NDESK_TEST_REDIS=2`, com `createdb` antes.
+As tarefas 8 e 9 podem começar junto com elas.
 
-## Revisão do plano (GPT-6 Astra, 2026-12-18)
+## Revisões do plano (GPT-6 Astra, 2026-12-18)
 
-Veredito sobre a primeira versão: não pronto, com 7 achados. Todos conferidos no código, todos procedem e foram corrigidos.
+**Primeira versão:** não pronto, com 7 achados. Todos conferidos no código, todos procedem e foram corrigidos.
 
 | Achado | Correção |
 |---|---|
@@ -513,3 +551,13 @@ Veredito sobre a primeira versão: não pronto, com 7 achados. Todos conferidos 
 | 7. Comandos que pareciam passar sem conferir | 1.2, 2.2 e 10.1 param ou acusam a falha |
 
 Também entrou a versão em execução do Elasticsearch no levantamento, que ele apontou como pendência.
+
+**Segunda versão:** não pronto, com 5 dos 7 fechados, 2 parciais e 3 achados novos. Estratégia de merge e as quatro
+adaptações foram mantidas.
+
+| Achado | Correção |
+|---|---|
+| 1. O banco de upgrade vazava para os testes, que o apagariam | 0.1: `teste` e `upgrade` isolam o banco por comando. 0.4 guarda um dump e a 10.3 confere o banco antes de migrar |
+| 2. Checkout novo não rodava | 0.1: `config/database.yml`, pasta de trabalho fixa e versão do pnpm |
+| 3. Blocos terminavam com sucesso apesar de falha | 2.2 e 10.1 devolvem erro no bloco inteiro |
+| Pendência: SSO por proxy fora da matriz | Incluído na matriz de integrações do spec |

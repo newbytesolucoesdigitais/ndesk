@@ -145,7 +145,8 @@ alguém com acesso SSH ao servidor. Só vale se terminar em `RESULTADO: COMPLETO
 - [ ] Matriz de integrações (usado, não usado ou pendente, com responsável) para os contratos que mudam:
       `DELETE /organizations`, `PUT /settings`, settings lidos por admin delegado, busca como cliente,
       `PUT /online_notifications`, `POST /links/add`, verificação de cadastro sem login automático, feed iCal local,
-      datas fora de 1 a 9999 e `import_mode` (passa a bloquear quem não tem `admin.maintenance`)
+      datas fora de 1 a 9999, `import_mode` (passa a bloquear quem não tem `admin.maintenance`) e SSO por proxy
+      (`auth_sso`: o 7.3 recusa login quando os headers trazem usuários diferentes)
 - [ ] Tamanho do banco e espaço em disco
 
 ### Etapa 1: Merge
