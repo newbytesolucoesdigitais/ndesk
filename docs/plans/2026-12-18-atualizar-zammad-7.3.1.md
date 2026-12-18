@@ -450,7 +450,8 @@ Aqui o git não ajuda. Para cada linha: ler o diff do 7.3.1 no arquivo, rodar o 
 - [ ] **7.3 QUnit da tela clássica:** abrir `http://localhost:3100/tests_<arquivo>` para `taskbar_collections`,
       `article_audio_player`, `ticket_macro` e `form_ticket_perform_action`, esperando zero falhas. Três cuidados:
   - **Banco de teste, em inglês.** No de desenvolvimento, o português dá falha falsa e os testes gravam Abas de mentira.
-  - **Atendente logado** para `taskbar` e `form`, como faz `spec/system/js/q_unit_spec.rb`.
+  - **Atendente logado** para `taskbar` e `form`, como faz `spec/system/js/q_unit_spec.rb`, e **sem Abas salvas**: as que
+    uma rodada deixa no banco fazem a seguinte falhar.
   - **`RAILS_ENV=development`** apontado para o banco de teste. O ambiente de teste serve o JavaScript pré-compilado,
     que pode ser anterior à correção.
 
