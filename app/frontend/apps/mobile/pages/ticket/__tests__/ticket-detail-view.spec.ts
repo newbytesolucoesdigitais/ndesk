@@ -944,11 +944,13 @@ describe('ticket add/edit reply article', () => {
     const form = getNode('form-ticket-edit')
     await form?.settled
 
-    form?.find('articleType', 'name')?.input('email')
-    await form?.settled
+    // NDesk: phone is the only type an agent has, so there is no other one to pick here.
+    expect(form?.find('articleType', 'name')?.value).toBe('phone')
 
     await view.events.type(view.getByLabelText('Text'), 'Testing')
 
+    // The typed text reaches the form with a delay, and only then the reply counts as changed.
+    await vi.waitFor(() => expect(view.getByRole('button', { name: 'Done' })).toBeEnabled())
     await view.events.click(view.getByRole('button', { name: 'Done' }))
 
     await view.events.click(await view.findByRole('button', { name: 'Edit reply' }))
@@ -957,7 +959,8 @@ describe('ticket add/edit reply article', () => {
 
     await form?.settled
 
-    expect(form?.find('articleType', 'name')?.value).toBe('email')
+    expect(form?.find('articleType', 'name')?.value).toBe('phone')
+    expect(view.getByLabelText('Text')).toHaveValue('Testing')
   })
 })
 
