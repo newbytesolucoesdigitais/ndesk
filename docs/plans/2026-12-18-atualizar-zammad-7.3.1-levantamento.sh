@@ -58,8 +58,13 @@ configuracao_nginx() {
   [ -n "$alvo" ] || { echo "container zammad-nginx não encontrado"; return 1; }
   # Ausente significa $scheme, que atrás do tunnel é http.
   variavel "$alvo" NGINX_SERVER_SCHEME 'https?|\$scheme' || return 1
-  linhas="$(docker exec "$alvo" sh -c 'grep -rhoE "X-Forwarded-(Proto|Scheme|Ssl) +[^;]+" /etc/nginx/ | sort | uniq -c')" || return 1
-  printf '%s\n' "$linhas" | while read -r vezes cabecalho valor; do
+  # Sem pipe dentro do container: lá o erro do grep se perderia. Nenhuma ocorrência também é falha.
+  linhas="$(docker exec "$alvo" grep -rhoE 'X-Forwarded-(Proto|Scheme|Ssl) +[^;]+' /etc/nginx/)" || {
+    echo "não foi possível ler os cabeçalhos X-Forwarded-* do nginx"
+    return 1
+  }
+  [ -n "$linhas" ] || { echo "nenhum cabeçalho X-Forwarded-* no nginx"; return 1; }
+  printf '%s\n' "$linhas" | sort | uniq -c | while read -r vezes cabecalho valor; do
     case "$valor" in
       http | https | '$scheme' | '""') echo "nginx: $cabecalho $valor (${vezes}x)" ;;
       *) echo "nginx: $cabecalho com formato inesperado (valor oculto)" ;;
@@ -76,6 +81,17 @@ configuracao_app() {
     variavel "$alvo" RAILS_TRUSTED_PROXIES '[][0-9a-fA-F.:/", a-z-]+'
 }
 
+# A versão em execução, não a da tag da imagem. O 7.3.1 exige de 8.15 até antes do 10.
+elasticsearch() {
+  local alvo resposta versao
+  alvo="$(container zammad-elasticsearch)"
+  [ -n "$alvo" ] || { echo "container zammad-elasticsearch não encontrado"; return 1; }
+  resposta="$(docker exec "$alvo" curl -fsS --max-time 10 http://localhost:9200/)" || return 1
+  versao="$(printf '%s' "$resposta" | sed -nE 's/.*"number" *: *"([0-9]+\.[0-9]+\.[0-9]+)".*/\1/p' | head -1)"
+  [ -n "$versao" ] || { echo "versão não reconhecida na resposta"; return 1; }
+  echo "versão: $versao"
+}
+
 sql() {
   local saida
   saida="$(docker exec -i \
@@ -88,6 +104,7 @@ passo "host" host
 passo "versões e containers" versoes
 passo "configuração do nginx em execução" configuracao_nginx
 passo "configuração do app em execução" configuracao_app
+passo "elasticsearch em execução" elasticsearch
 
 PG="$(container zammad-postgresql)"
 if [ -z "$PG" ]; then
