@@ -62,6 +62,48 @@ window.onload = function() {
     assert.strictEqual(view.el.find('.js-audio-el')[0], audio, 'still the same audio element')
   })
 
+  QUnit.test('open article details follow the changed accounted time', function(assert) {
+    var done = assert.async()
+    App.Config.set('time_accounting_types', true)
+    App.TicketTimeAccountingType.refresh([{ id: 7, name: 'A rather long activity type that needs more than one line', active: true }])
+
+    var view = build(1)
+    view.el.width(320)
+
+    var clip    = view.el.find('.article-meta-clip.bottom')
+    var details = view.el.find('.article-content-meta.bottom')
+    var fits    = function() { return Math.abs(clip.height() - details.outerHeight()) <= 1 }
+
+    view.item.toggleMeta({
+      target: view.el.find('.textBubble').get(0), preventDefault: function() {}, stopPropagation: function() {},
+    })
+
+    var waited = 0
+    var timer  = setInterval(function() {
+      waited += 50
+      if ((!details.outerHeight() || !fits()) && waited < 5000) return
+      clearInterval(timer)
+
+      assert.ok(view.el.hasClass('state--folde-out'), 'details are open')
+      assert.ok(fits(), 'opened with the height of the content')
+      var heightBefore = clip.height()
+
+      view.item.updateTimeAccountings([{ ticket_article_id: 1, time_unit: '15.0', type_id: 7 }])
+      assert.ok(/rather long activity type/.test(details.text()), 'activity type shown')
+      assert.ok(clip.height() > heightBefore, 'grows with the new lines')
+      assert.ok(fits(), 'nothing is cut off')
+
+      view.item.updateTimeAccountings([{ ticket_article_id: 1, time_unit: '15.0' }])
+      assert.ok(fits(), 'follows a removed activity type')
+
+      view.item.updateTimeAccountings([])
+      assert.equal(Math.round(clip.height()), Math.round(heightBefore), 'no empty space left behind')
+
+      App.Config.set('time_accounting_types', false)
+      done()
+    }, 50)
+  })
+
   QUnit.test('an article without audio still shows the accounted time', function(assert) {
     var view = build(2)
     view.item.updateTimeAccountings([{ ticket_article_id: 2, time_unit: '7.0' }])

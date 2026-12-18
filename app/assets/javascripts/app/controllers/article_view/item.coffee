@@ -99,13 +99,23 @@ class App.ArticleViewItem extends App.ControllerObserver
     row = @$('.js-channelRow')
     row.find('.js-accountedTime').remove()
     row.toggleClass('article-meta-row--columns', showAccountedTime)
-    return if !showAccountedTime
 
-    row.append(App.view('ticket_zoom/article_view_accounted_time')(
-      time_unit:     @renderedTimeUnit
-      displayUnit:   @timeAccountingDisplayUnit()
-      activity_type: @renderedActivityType
-    ))
+    if showAccountedTime
+      row.append(App.view('ticket_zoom/article_view_accounted_time')(
+        time_unit:     @renderedTimeUnit
+        displayUnit:   @timeAccountingDisplayUnit()
+        activity_type: @renderedActivityType
+      ))
+
+    @resizeOpenMeta()
+
+  # Open details keep the height they were opened with, so it has to follow the changed content.
+  resizeOpenMeta: =>
+    return if !@el.hasClass('state--folde-out')
+
+    @$('.article-meta-clip.bottom')
+      .velocity('stop')
+      .css('height', @$('.article-content-meta.bottom').outerHeight())
 
   render: (article) =>
     @renderedTimeUnit     = @getArticleTimeUnit(article.id)
