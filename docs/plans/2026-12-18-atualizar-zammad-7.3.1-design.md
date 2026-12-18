@@ -6,6 +6,10 @@
 - **Base:** `newbyte-stable` @ `cdeafd6d32` (Zammad 7.0.0 + customizações New Byte)
 - **Alvo:** Zammad `7.3.1` (`4da8472dda`, 2026-12-02), a release mais recente em 2026-12-18
 
+> **Atualização na execução (2026-12-18).** Os números da seção 2 foram medidos sem a distribuição de atendimentos
+> (NDESK-70), que entrou na `newbyte-stable` no mesmo dia, antes do planejamento. Com ela são 36 conflitos. A estratégia e
+> as decisões não mudam; o inventário da seção 3 ganhou uma linha.
+
 ## 1. Objetivo
 
 Levar o NDesk ao Zammad 7.3.1 sem perder nada do que foi construído no fork, e deixar um processo de
@@ -59,6 +63,7 @@ exigiria QA e deploy extras.
 | Resposta só por telefone (UI clássica) | Médio | As travas em `email_reply.coffee` e `note.coffee` sobrevivem ao merge, mas o upstream mudou bastante o arquivo |
 | Resposta só por telefone (apps Vue) | **Alto** | O celular é redirecionado para `/mobile`; em `/desktop` a regra mudou para `useArticleReply.ts` e some sem reaplicação |
 | Throttle de login e senha (NDESK-45) | **Alto** | Reescrito em `RackAttackSetup`; o upstream não lê corpo JSON |
+| Distribuição de atendimentos N1/N2 (NDESK-70) | **Alto** | 12 conflitos em macro, trigger e validação; no app Vue, o lote passou a gravar ticket por ticket |
 | Quote-reply estilo WhatsApp | Médio | `email_reply.coffee`, `article_new.coffee` e o sanitizador mudaram bastante |
 | CSAT (Nota de Resolução e Nota de Atendimento, API, popup) | Médio | Conflito em `settings.rb`; `tickets_controller` e `ticket.rb` mudaram |
 | Compositor fixo ao rolar, com minimizar e reabertura automática | Médio | Vive em `article_new.coffee` e `zammad.scss`, que mudaram dos dois lados |

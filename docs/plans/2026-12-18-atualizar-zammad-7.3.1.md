@@ -13,6 +13,11 @@ adaptação. Cada adaptação começa pelo teste que prova o comportamento do ND
 
 **Stack do alvo:** Ruby 3.4.13, Rails 8.1.4.1, Rack 3.2.8, Node 24 ou maior, pnpm 12.17.0, Vite 8, Vitest 5, PostgreSQL 17.
 
+> **Atualização na execução (2026-12-18).** A trava da Tarefa 1 parou o merge: a distribuição de atendimentos (NDESK-70,
+> PR #29) tinha entrado na `newbyte-stable` às 10h58 do mesmo dia, e o planejamento usou uma cópia local desatualizada.
+> Ela faz parte de "manter tudo", então entrou no escopo. Os conflitos passam de 24 para **36**, e surge a Tarefa 6-B. As
+> revisões do Astra são anteriores a isso.
+
 ## Restrições globais
 
 - Versão travada no **7.3.1**. Até o release, só hotfix entra na `newbyte-stable`.
@@ -33,7 +38,8 @@ adaptação. Cada adaptação começa pelo teste que prova o comportamento do ND
 
 | Tarefa | Arquivos principais |
 |---|---|
-| 2 | Os 24 da lista de conflitos |
+| 2 | Os 36 da lista de conflitos |
+| 6-B | `bulk.rb` (mutation), `dispatch_update.rb`, specs da distribuição |
 | 3 | `app/controllers/application_controller/has_download.rb`, `spec/requests/ticket/article_attachments_spec.rb` |
 | 4 | `config/initializers/content_security_policy.rb`, `config/application.rb`, `spec/requests/frame_ancestors_spec.rb` |
 | 5 | `lib/rack_attack_setup.rb`, `lib/rack_attack_setup/public_endpoint.rb` e specs |
@@ -142,7 +148,7 @@ P2=$(git rev-parse 'zammad-7.3.1^{commit}')
 rc=0; git merge-tree --write-tree --messages --merge-base="$BASE" "$P1" "$P2" > "$UPG/merge.txt" || rc=$?
 [ "$rc" -eq 1 ] || { echo "PARE: esperado 1 (há conflitos), veio $rc"; exit 1; }
 grep '^CONFLICT' "$UPG/merge.txt"
-[ "$(grep -c '^CONFLICT' "$UPG/merge.txt")" -eq 24 ] || { echo "PARE: não são 24 conflitos"; exit 1; }
+[ "$(grep -c '^CONFLICT' "$UPG/merge.txt")" -eq 36 ] || { echo "PARE: não são 36 conflitos"; exit 1; }
 TREE=$(head -1 "$UPG/merge.txt")
 COMMIT=$(git commit-tree "$TREE" -p "$P1" -p "$P2" -m 'chore(upgrade): incorpora o Zammad 7.3.1 (NDESK-75)')
 git switch -c chore/zammad-7.3.1 "$COMMIT"
@@ -150,11 +156,11 @@ git switch -c chore/zammad-7.3.1 "$COMMIT"
 PASSO
 ```
 
-**Pronto quando:** há 24 conflitos, nem mais nem menos, e os dois pais conferem. Número diferente: parar e investigar.
+**Pronto quando:** há 36 conflitos, nem mais nem menos, e os dois pais conferem. Número diferente: parar e investigar.
 
 ---
 
-### Tarefa 2: resolver os 24 conflitos
+### Tarefa 2: resolver os 36 conflitos
 
 Guiar-se pela lista `CONFLICT`, não só pelos marcadores: um dos conflitos não tem marcador.
 
@@ -179,6 +185,15 @@ Guiar-se pela lista `CONFLICT`, não só pelos marcadores: um dos conflitos não
 | `ArticleReply.vue` e `ArticleReply.spec.ts` | Versão do 7.3.1; regra na Tarefa 6 |
 | `ticket-create-user.spec.ts` | Versão do 7.3.1 |
 | `ticket-detail-view-edit.spec.ts`, `ticket-detail-view-time-accounting.spec.ts`, `ArticleBubbleActionList.spec.ts` | Versão do 7.3.1 agora; ajuste na 6.3 |
+| `notify.coffee` | Os dois: `sticky` (ou `timeout: false`) deixa o aviso aberto e com botão de fechar; senão `data.timeout ? 3800` |
+| `_application_action.coffee` | Os dois grupos, distribuição e checklist. No laço, `paramValue` do 7.3.1 com a nossa proteção para dado fora do formato |
+| `macro.coffee`, `trigger.coffee` | Linha do 7.3.1 com `ticket_distribution: true` |
+| `ticket.coffee` (modelo) | Lista do 7.3.1 com `'distribution'` |
+| `perform_changes.rb` | As duas ações na lista; a distribuição é tratada antes do filtro novo |
+| `verify_perform_rules_validator.rb` | Todas as chaves, todas as verificações e todos os métodos dos dois lados |
+| `bulk.rb` (mutation) | Versão do 7.3.1 agora; a recusa do lote volta na Tarefa 6-B |
+| `i18n/zammad.pot` | Versão do 7.3.1 e regenerar com `rails generate zammad:translation_catalog` |
+| `form_ticket_perform_action.js`, `ticket_macro.js`, `user_spec.rb` | Os dois blocos, cada um fechado |
 
 - [ ] **2.1 Gems.** Tirando a linha duplicada de `benchmark`, o nosso `Gemfile` fica igual ao do 7.3.1:
 
@@ -383,6 +398,24 @@ lista só tem telefone. Com a regra por papel, ele volta a responder.
 
 ---
 
+### Tarefa 6-B: distribuição de atendimentos (NDESK-70)
+
+Na UI clássica a recusa da macro em lote (`tickets_mass_controller.rb`) mergeia limpa. No GraphQL, usado pelo app Vue, o
+7.3.1 trocou a transação única por uma por ticket e, a partir de 20 tickets, por um job em segundo plano. Sem adaptação,
+um lote com tickets sem Complexidade seria aplicado em parte, contra a ADR 0003 da distribuição.
+
+- [ ] **6-B.1 Testes primeiro**, em `spec/graphql/gql/mutations/ticket/update/bulk_spec.rb`, no contrato novo (`selector` e
+      `perform`): um ticket sem Complexidade recusa o lote inteiro, sem gravar nenhum e **sem enfileirar** o job; modo
+      inválido também; Complexidade vinda da macro ou do `input` é aceita; macro sem distribuição não muda.
+- [ ] **6-B.2 Implementar** a conferência com `MacroGuard` em `DispatchUpdate`, antes de escolher entre agora e segundo
+      plano. A trava do lote não é necessária: cada ticket tem a própria transação, na ordem linha e depois trava
+      consultiva. Se a Complexidade for apagada no meio do caminho, a própria ação recusa aquele ticket.
+- [ ] **6-B.3 Trocar** `:unprocessable_entity` por `:unprocessable_content` no que for nosso.
+- [ ] **6-B.4 Verificar:** todos os specs de `docs/plans/2026-10-20-distribuicao-atendimentos.md`, inclusive concorrência.
+- [ ] **6-B.5 Commit:** `fix(upgrade): recusa da distribuição no lote do 7.3.1 (NDESK-75)`
+
+---
+
 ### Tarefa 7: customizações que mergeiam sem conflito
 
 Aqui o git não ajuda. Para cada linha: ler o diff do 7.3.1 no arquivo, rodar o teste e conferir na tela.
@@ -395,6 +428,7 @@ Aqui o git não ajuda. Para cada linha: ler o diff do 7.3.1 no arquivo, rodar o 
 | Player | `article_view/item.coffee` re-renderiza quando muda o tempo contabilizado | Player não reinicia nem duplica; velocidade e volume continuam |
 | Compositor fixo | `closeTextarea` recebe o evento e anuncia abertura | Minimizar, reabrir ao chegar no fim, não cobrir o botão de enviar |
 | Coleções da Taskbar | `singleton.coffee` pula Abas sem controller e não inicia sem sessão | Criar, renomear, F5, logout e login; Aba aberta no `/desktop` não quebra a lista |
+| Distribuição de atendimentos | `can_assets.rb` filtra por autorização; `user.rb` e `ticket_zoom.coffee` mudaram | Tela do admin, macro de análise prévia com e sem Complexidade, macro em lote, reabertura, exclusão de usuário da Escala |
 | CSAT | `tickets_controller`, `ticket.rb`, `assets.rb` | Popup, duas notas, API e payload do ticket |
 | Busca com campo vazio | `Service::Search` virou `.execute(...)` no mesmo trecho | Busca vazia devolve lista vazia, sem erro, na tela e em `GET /api/v1/search` |
 | Temas e logos | `zammad.scss` e `icons.svg` | Claro e escuro, Chrome, Firefox e Safari |
