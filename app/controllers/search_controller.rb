@@ -54,11 +54,11 @@ class SearchController < ApplicationController
       query = params[:query].try(:permit!)&.to_h || params[:query]
 
       if query.blank?
-        return Service::Search::Result.new({}, [])
+        Service::Search::Result[{}, []]
+      else
+        Service::Search
+          .execute(current_user:, query:, objects: search_result_objects, options: search_result_options)
       end
-
-      Service::Search
-        .execute(current_user:, query:, objects: search_result_objects, options: search_result_options)
     end
   end
 
