@@ -476,6 +476,18 @@ export const useTicketEditForm = (
     ],
   }
 
+  // NDesk: agents only reply by phone, but a shared draft or a stored reply can bring another type. The desktop field
+  //   accepts any value and hides itself with a single type, so the text would leave through a channel nobody sees.
+  const replaceUnavailableArticleType = (formNode?: FormKitNode) => {
+    const articleTypeNode = formNode?.find('articleType', 'name')
+    const [availableType] = ticketArticleTypes.value
+
+    if (!availableType || !articleTypeNode?.value) return
+    if (ticketArticleTypeValueLookup.value[articleTypeNode.value as string]) return
+
+    articleTypeNode.input(availableType.value, false)
+  }
+
   const articleTypeChangeHandler = () => {
     const executeTypeChangeHandler = (
       execution: FormHandlerExecution,
@@ -494,12 +506,19 @@ export const useTicketEditForm = (
       const { formNode, changedField, formUpdaterData } = data
       const { schemaData } = reactivity
 
+      // The stored values of an opened ticket are in the form by now.
+      if (execution === FormHandlerExecution.InitialSettled) {
+        replaceUnavailableArticleType(formNode)
+        return
+      }
+
       if (
         execution === FormHandlerExecution.Initial &&
         formUpdaterData?.fields.articleType?.value
       ) {
         currentArticleType.value =
-          ticketArticleTypeValueLookup.value[formUpdaterData.fields.articleType.value]
+          ticketArticleTypeValueLookup.value[formUpdaterData.fields.articleType.value] ??
+          ticketArticleTypes.value[0]
       }
 
       if (
@@ -515,18 +534,28 @@ export const useTicketEditForm = (
 
       if (!changedField?.newValue) return
       const newType = ticketArticleTypeValueLookup.value[changedField?.newValue as string]
-      if (!newType) return
+
+      if (!newType) return replaceUnavailableArticleType(formNode)
 
       if (!formNode.context?._open) {
         newType.onSelected?.(ticket.value, form.value)
       }
       currentArticleType.value = newType
 
-      formNode.find('internal')?.input(newType.internal, false)
+      // The text keeps the visibility it was stored with: an internal note must not become public with the new type.
+      const replacesUnavailableType =
+        !!changedField.oldValue &&
+        !ticketArticleTypeValueLookup.value[changedField.oldValue as string]
+
+      if (!replacesUnavailableType) formNode.find('internal')?.input(newType.internal, false)
     }
 
     return {
-      execution: [FormHandlerExecution.Initial, FormHandlerExecution.FieldChange],
+      execution: [
+        FormHandlerExecution.Initial,
+        FormHandlerExecution.InitialSettled,
+        FormHandlerExecution.FieldChange,
+      ],
       callback: handleArticleType,
     }
   }

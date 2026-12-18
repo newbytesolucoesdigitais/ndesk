@@ -946,6 +946,7 @@ describe('ticket add/edit reply article', () => {
 
     // NDesk: phone is the only type an agent has, so there is no other one to pick here.
     expect(form?.find('articleType', 'name')?.value).toBe('phone')
+    expect(form?.find('internal', 'name')?.value).toBe(false)
 
     await view.events.type(view.getByLabelText('Text'), 'Testing')
 
