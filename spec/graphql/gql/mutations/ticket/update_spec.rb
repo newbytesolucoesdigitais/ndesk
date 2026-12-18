@@ -229,6 +229,37 @@ RSpec.describe Gql::Mutations::Ticket::Update, :aggregate_failures, type: :graph
         end
       end
 
+      context 'with a ticket distribution macro', db_strategy: :reset do
+        include_context 'with ticket distribution complexity'
+
+        let(:ticket)    { create(:ticket, group:, customer:, owner: agent) }
+        let(:macro)     { create(:macro, perform: { 'distribution.ticket_distribution' => { 'value' => 'handover' } }) }
+        let(:variables) { { ticketId: gql.id(ticket), input: input_payload, meta: { macroId: gql.id(macro) } } }
+
+        before { create(:ticket_distribution_member, user: create(:agent, groups: [group])) }
+
+        it 'returns the message of the refusal and keeps the owner when the complexity is missing' do
+          gql.execute(query, variables:)
+
+          expect(gql.result.error_message).to eq('Fill in the complexity before handing over.')
+          expect(ticket.reload.owner_id).to eq(agent.id)
+        end
+
+        it 'returns the message of the refusal and writes nothing when the macro has the action saved as invalid' do
+          macro.update_columns(perform: { 'distribution.ticket_distribution' => nil })
+          ticket.update!(complexidades: 'moderado')
+          original_title = ticket.title
+          vars = variables.merge(input: input_payload.merge(article: { body: 'dummy', type: 'note' }))
+          EventBuffer.reset('transaction')
+
+          expect { gql.execute(query, variables: vars) }.not_to change(Ticket::Article, :count)
+
+          expect(gql.result.error_message).to eq('The ticket distribution action of this macro is invalid. Ask an administrator to fix the macro.')
+          expect(ticket.reload).to have_attributes(owner_id: agent.id, title: original_title)
+          expect(EventBuffer.list('transaction')).to be_empty
+        end
+      end
+
       context 'when moving the ticket into a group with only :change permission' do
         let(:group) { create(:group) }
 

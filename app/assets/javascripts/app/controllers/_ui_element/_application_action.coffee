@@ -8,6 +8,10 @@ UI Element options:
 
 - Allows to send notifications (default: false)
 
+**attribute.ticket_distribution**
+
+- Allows to hand tickets over through the ticket distribution (default: false)
+
 **attribute.ticket_delete**
 
 - Allows to delete the ticket (default: false)
@@ -63,6 +67,10 @@ class App.UiElement.ApplicationAction
       groups.ai =
         name: __('AI')
         model: 'AI'
+
+    if attribute.ticket_distribution
+      groups.distribution =
+        name: __('Ticket Distribution')
 
     # merge config
     elements = {}
@@ -126,6 +134,20 @@ class App.UiElement.ApplicationAction
         translate: true
         options:
           delete: 'Delete'
+
+    # add ticket distribution action
+    if attribute.ticket_distribution
+      elements['distribution.ticket_distribution'] =
+        name: 'ticket_distribution'
+        display: __('Ticket Distribution')
+        tag: 'select'
+        null: false
+        translate: true
+        options: [
+          { value: 'entry', name: __('Entry (N1)') },
+          { value: 'handover', name: __('Hand over to N2') },
+          { value: 'reopening', name: __('Reopening') },
+        ]
 
     # add sender type selection as a ticket attribute
     if attribute.sender_type
@@ -256,6 +278,10 @@ class App.UiElement.ApplicationAction
     else
 
       for groupAndAttribute, meta of params[attribute.name]
+        # Stored data can be out of shape (e.g. null); the row is built with empty meta instead of failing. The
+        # distribution action still sees its stored key in buildValue and opens with the empty option.
+        meta = {} if !_.isObject(meta)
+
         # Skip unknown attributes.
         continue if attribute.skip_unknown_attributes and !_.includes(_.keys(elements), groupAndAttribute)
 
@@ -471,6 +497,12 @@ class App.UiElement.ApplicationAction
       config.multiple = false
       config.default = undefined
       config.nulloption = config.null
+
+      # A stored distribution action without a valid mode must not preselect one; the admin has to choose.
+      if groupAndAttribute is 'distribution.ticket_distribution' && _.has(attribute.value, groupAndAttribute)
+        if !_.includes(_.map(config.options, 'value'), config.value)
+          config.nulloption = true
+          config.value = ''
       if config.tag is 'multiselect' || config.tag is 'multi_tree_select'
         config.multiple = true
       if config.tag is 'checkbox'
