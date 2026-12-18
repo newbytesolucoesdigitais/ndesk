@@ -69,7 +69,10 @@ teste() {
   env RAILS_ENV=test DATABASE_URL="postgresql:///${NDESK_TEST_DB:-ndesk75_test}" \
     REDIS_URL="redis://localhost:6379/${NDESK_TEST_REDIS:-1}" "$@"
 }
-upgrade() { env RAILS_ENV=development DATABASE_URL=postgresql:///ndesk75_upgrade "$@"; }
+# Redis próprio também aqui: duas versões do app no mesmo Redis derrubam uma à outra (chave de versão).
+upgrade() {
+  env RAILS_ENV=development DATABASE_URL=postgresql:///ndesk75_upgrade REDIS_URL=redis://localhost:6379/3 "$@"
+}
 ENV
 . "$UPG/env.sh"                        # repetir em todo terminal novo
 ```
@@ -116,6 +119,7 @@ select 'acao de distribuicao', 'trigger', id, active, md5(perform) from triggers
 select 'setting', name, md5(state_current) from settings where name like 'csat%' or name = 'ticket_distribution' order by name;
 select 'anexo', s.id, s.filename, f.sha from stores s join store_files f on f.id = s.store_file_id order by s.id;
 select 'colecoes', id, md5(substring(preferences from 'taskbar_collections:.*')) from users where preferences like '%taskbar_collections%' order by id;
+select 'aba', id, user_id, key, app, prio from taskbars order by id;
 ```
 
 ```bash
@@ -442,7 +446,8 @@ Aqui o git não ajuda. Para cada linha: ler o diff do 7.3.1 no arquivo, rodar o 
 - [ ] **7.2 Specs próprios:** rodar o mesmo conjunto da linha de base (0.2) mais `spec/db`, `spec/lib/active_record`,
       `spec/lib/sessions` e `spec/controllers`.
 - [ ] **7.3 QUnit das Coleções:** subir com `teste bundle exec rails s -p 3100 -P tmp/pids/teste.pid`,
-      abrir `http://localhost:3100/tests_taskbar_collections` e ver zero falhas. Encerrar o servidor em seguida.
+      abrir `http://localhost:3100/tests_taskbar_collections` e ver zero falhas. Rodar **sem login**: com sessão
+      aberta, os testes gravam Abas de mentira no banco. Encerrar o servidor em seguida.
 - [ ] **7.4 Traduções próprias:** nenhuma linha na saída.
 
 ```bash
