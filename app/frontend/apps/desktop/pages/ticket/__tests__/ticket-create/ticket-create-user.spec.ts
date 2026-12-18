@@ -75,9 +75,6 @@ describe('ticket create view - user create action', () => {
 
     const emailField = await within(flyout).findByLabelText('Email')
 
-<<<<<<< be41b66e96267be9c35eda540e25cdde30b0b1b9
-    await view.events.debounced(() => view.events.type(emailField, 'foo@customer.com'))
-=======
     // The flyout form autofocuses its first input ("First name") asynchronously
     // after it has settled. If we start typing before that, the autofocus steals
     // the focus mid-typing and the remaining keystrokes are lost (userEvent types
@@ -86,7 +83,6 @@ describe('ticket create view - user create action', () => {
     await waitFor(() => expect(within(flyout).getByLabelText('First name')).toHaveFocus())
 
     await view.events.type(emailField, 'foo@customer.com')
->>>>>>> 4da8472dda2ec0fc509b9be51b7c2981b09c3e9b
 
     // Wait for a form updater call carrying the typed email value.
     // This ensures FormKit has committed the input (20 ms async delay) before
@@ -167,9 +163,6 @@ describe('ticket create view - user create action', () => {
 
     const emailField = await within(flyout).findByLabelText('Email')
 
-<<<<<<< be41b66e96267be9c35eda540e25cdde30b0b1b9
-    await view.events.debounced(() => view.events.type(emailField, 'foo@customer.com'))
-=======
     // The flyout form autofocuses its first input ("First name") asynchronously
     // after it has settled. If we start typing before that, the autofocus steals
     // the focus mid-typing and the remaining keystrokes are lost (userEvent types
@@ -178,7 +171,6 @@ describe('ticket create view - user create action', () => {
     await waitFor(() => expect(within(flyout).getByLabelText('First name')).toHaveFocus())
 
     await view.events.type(emailField, 'foo@customer.com')
->>>>>>> 4da8472dda2ec0fc509b9be51b7c2981b09c3e9b
 
     let afterEmailFormUpdaterCallCount: number
 

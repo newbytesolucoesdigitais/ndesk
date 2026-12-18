@@ -7066,7 +7066,6 @@ Setting.create_if_not_exists(
 )
 
 Setting.create_if_not_exists(
-<<<<<<< be41b66e96267be9c35eda540e25cdde30b0b1b9
   title:       __('Enable CSAT'),
   name:        'csat_integration',
   area:        'Ticket::CSAT',
@@ -7164,7 +7163,8 @@ Setting.create_if_not_exists(
   },
   frontend:    false,
 )
-=======
+
+Setting.create_if_not_exists(
   title:       __('Packages Token'),
   name:        'packages_token',
   area:        'Core',
@@ -7203,4 +7203,3 @@ Setting.create_if_not_exists(
   },
   frontend:    true
 )
->>>>>>> 4da8472dda2ec0fc509b9be51b7c2981b09c3e9b

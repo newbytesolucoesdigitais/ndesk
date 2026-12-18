@@ -14,11 +14,8 @@ module Ticket::PerformChanges
                                      :notification_webhook,
                                      :article_note,
                                      :ai_agent,
-<<<<<<< be41b66e96267be9c35eda540e25cdde30b0b1b9
+                                     :checklist_add_from_template,
                                      :ticket_distribution
-=======
-                                     :checklist_add_from_template
->>>>>>> 4da8472dda2ec0fc509b9be51b7c2981b09c3e9b
   end
 
   def pre_execute(perform_changes_data)
@@ -34,13 +31,8 @@ module Ticket::PerformChanges
   end
 
   def additional_object_action(object_name, object_key, action_value, _prepared_actions)
-<<<<<<< be41b66e96267be9c35eda540e25cdde30b0b1b9
     return { name: :ticket_distribution, value: action_value } if object_name == 'distribution' && object_key == 'ticket_distribution'
-    return if object_name != 'article'
-    return if %w[note].exclude?(object_key)
-=======
     return if %w[article.note checklist.add_from_template].exclude?("#{object_name}.#{object_key}")
->>>>>>> 4da8472dda2ec0fc509b9be51b7c2981b09c3e9b
 
     { name: :"#{object_name}_#{object_key}", value: action_value }
   end

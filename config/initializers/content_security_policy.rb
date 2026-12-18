@@ -41,20 +41,6 @@ Rails.application.config.content_security_policy do |policy| # rubocop:disable M
 
   policy.base_uri :self, base_uri
 
-<<<<<<< be41b66e96267be9c35eda540e25cdde30b0b1b9
-  policy.default_src :self, :ws, :wss, 'https://images.zammad.com'
-  policy.font_src    :self, :data
-  policy.img_src     '*', :data, :blob
-  policy.object_src  :none
-  policy.script_src  :self, :unsafe_eval
-  policy.style_src   :self, :unsafe_inline
-  policy.frame_src   'www.youtube.com', 'player.vimeo.com'
-  policy.media_src   :self, :blob
-
-  # NDESK-60: os Aplicativos do NChat emolduram o NDesk em iframe. Origem exata: https, sem wildcard.
-  # Allowlist e trade-offs em docs/adr/0001-nchat-embed-frame-ancestors.md.
-  policy.frame_ancestors :self, 'https://chat.newbyte.net.br', 'https://nchat.newbyte.net.br'
-=======
   # Allow embedding videos from the built-in providers (YouTube, Vimeo) and from
   # any self-hosted media server the admin has whitelisted. Evaluated per request
   # so newly whitelisted servers take effect without a restart. Returns the list
@@ -66,13 +52,16 @@ Rails.application.config.content_security_policy do |policy| # rubocop:disable M
   policy.default_src     :self
   policy.connect_src     :self, :ws, :wss, 'https://images.zammad.com'
   policy.font_src        :self, :data
-  policy.frame_ancestors :self
+  # NDESK-60: os Aplicativos do NChat emolduram o NDesk em iframe. Origem exata: https, sem wildcard.
+  # Allowlist e trade-offs em docs/adr/0001-nchat-embed-frame-ancestors.md.
+  policy.frame_ancestors :self, 'https://chat.newbyte.net.br', 'https://nchat.newbyte.net.br'
   policy.frame_src       frame_src
   policy.img_src         '*', :data, :blob
+  # NDesk: prévia do áudio gravado, antes do envio.
+  policy.media_src       :self, :blob
   policy.object_src      :none
   policy.script_src      :self, :unsafe_eval
   policy.style_src       :self, :unsafe_inline
->>>>>>> 4da8472dda2ec0fc509b9be51b7c2981b09c3e9b
 
   if Rails.env.development?
     websocket_uris = proc do

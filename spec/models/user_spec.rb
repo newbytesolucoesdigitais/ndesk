@@ -1658,13 +1658,10 @@ RSpec.describe User, type: :model do
       public_link                = create(:public_link, created_by: user)
       user_two_factor_preference = create(:user_two_factor_preference, :authenticator_app, user: user)
       user_overview_sorting      = create(:'user/overview_sorting', user: user)
-<<<<<<< be41b66e96267be9c35eda540e25cdde30b0b1b9
       distribution_member        = create(:ticket_distribution_member, user: user)
-=======
       recent_close               = create(:recent_close, user: user)
       ai_usage                   = create(:ai_analytics_usage, user: user)
       audit_log                  = create(:audit_log, user: user, auditable: user)
->>>>>>> 4da8472dda2ec0fc509b9be51b7c2981b09c3e9b
       expect(overview.reload.user_ids).to eq([user.id])
 
       # create a chat agent for admin user (id=1) before agent user
@@ -1716,15 +1713,12 @@ RSpec.describe User, type: :model do
       expect { chat_message2.reload }.to raise_exception(ActiveRecord::RecordNotFound)
       expect { user_two_factor_preference.reload }.to raise_exception(ActiveRecord::RecordNotFound)
       expect { user_overview_sorting.reload }.to raise_exception(ActiveRecord::RecordNotFound)
-<<<<<<< be41b66e96267be9c35eda540e25cdde30b0b1b9
       expect { distribution_member.reload }.to raise_exception(ActiveRecord::RecordNotFound)
-=======
       expect { recent_close.reload }.to raise_exception(ActiveRecord::RecordNotFound)
       expect { ai_usage.reload }.to raise_exception(ActiveRecord::RecordNotFound)
 
       # audit logs are kept untouched to preserve the history of deleted users
       expect(audit_log.reload.user_id).to eq(user.id)
->>>>>>> 4da8472dda2ec0fc509b9be51b7c2981b09c3e9b
 
       # move ownership objects
       expect { group.reload }.to change(group, :created_by_id).to(1)

@@ -40,51 +40,6 @@ const emit = defineEmits<{
   'discard-form': []
 }>()
 
-<<<<<<< be41b66e96267be9c35eda540e25cdde30b0b1b9
-const currentTicketArticleType = computed(() => {
-  if (props.isTicketCustomer) return 'web'
-  if (props.createArticleType && ['phone', 'web'].includes(props.createArticleType)) {
-    return 'email'
-  }
-
-  return props.createArticleType
-})
-
-const allowedArticleTypes = computed(() => {
-  return ['phone']
-})
-
-const availableArticleTypes = computed(() => {
-  const availableArticleTypes = props.ticketArticleTypes.filter((type) =>
-    allowedArticleTypes.value.includes(type.value),
-  )
-
-  const hasEmail = availableArticleTypes.some((type) => type.value === 'email')
-
-  let primaryTicketArticleType = currentTicketArticleType.value
-  if (availableArticleTypes.length === 2) {
-    primaryTicketArticleType = props.createArticleType
-  }
-
-  return availableArticleTypes.map((type) => {
-    return {
-      articleType: type.value,
-      label:
-        primaryTicketArticleType === type.value && hasEmail ? __('Add reply') : type.buttonLabel,
-      icon: type.icon,
-      variant:
-        primaryTicketArticleType === type.value ||
-        (type.value === 'phone' && !hasEmail && availableArticleTypes.length === 2)
-          ? 'primary'
-          : 'secondary',
-      performReply: (() =>
-        type.performReply?.(props.ticket)) as AppSpecificTicketArticleType['performReply'],
-    }
-  })
-})
-
-=======
->>>>>>> 4da8472dda2ec0fc509b9be51b7c2981b09c3e9b
 const pinned = defineModel<boolean>('pinned')
 
 const showCustomerReplyForm = () => {

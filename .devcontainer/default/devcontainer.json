@@ -39,9 +39,6 @@
     }
   ],
   "containerEnv": {},
-<<<<<<< be41b66e96267be9c35eda540e25cdde30b0b1b9
-  "forwardPorts": [3000, 3001, 3036, 6042],
-=======
   "forwardPorts": [
     3000,
     3036,
@@ -62,7 +59,6 @@
       "label": "Elasticsearch HTTP API"
     }
   },
->>>>>>> 4da8472dda2ec0fc509b9be51b7c2981b09c3e9b
   "postCreateCommand": "/workspaces/${localWorkspaceFolderBasename}/.devcontainer/post_create.sh",
   "postStartCommand": "git config --global --add safe.directory /workspaces/${localWorkspaceFolderBasename}"
 }

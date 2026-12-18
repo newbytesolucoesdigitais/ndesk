@@ -865,13 +865,6 @@ QUnit.test( "ticket_perform_action allows to load data from external data source
   assert.deepEqual(params, test_params, 'form param check')
 });
 
-<<<<<<< be41b66e96267be9c35eda540e25cdde30b0b1b9
-QUnit.test( "ticket_perform_action distribution action", assert => {
-  $('#forms').append('<hr><h1>ticket_perform_action distribution</h1><form id="form_distribution"></form><form id="form_no_distribution"></form>')
-
-  var el = $('#form_distribution')
-
-=======
 QUnit.test( "ticket_perform_action check checklist template action", assert => {
   var checklistSetting = App.Config.get('checklist')
   App.Config.set('checklist', true)
@@ -890,29 +883,11 @@ QUnit.test( "ticket_perform_action check checklist template action", assert => {
       }
     }
   }
->>>>>>> 4da8472dda2ec0fc509b9be51b7c2981b09c3e9b
   new App.ControllerForm({
     el:        el,
     model:     {
       configure_attributes: [
         {
-<<<<<<< be41b66e96267be9c35eda540e25cdde30b0b1b9
-          name:                'ticket_perform_action_distribution',
-          display:             'TicketPerformActionDistribution',
-          tag:                 'ticket_perform_action',
-          null:                true,
-          ticket_distribution: true,
-        },
-      ]
-    },
-    params: {
-      ticket_perform_action_distribution: {
-        'distribution.ticket_distribution': {
-          value: 'handover'
-        }
-      }
-    },
-=======
           name:      'ticket_perform_action10',
           display:   'TicketPerformAction10',
           tag:       'ticket_perform_action',
@@ -970,42 +945,10 @@ QUnit.test( "ticket_perform_action check checklist template action without avail
       ]
     },
     params: defaults,
->>>>>>> 4da8472dda2ec0fc509b9be51b7c2981b09c3e9b
     autofocus: true
   })
 
   var params = App.ControllerForm.params(el)
-<<<<<<< be41b66e96267be9c35eda540e25cdde30b0b1b9
-  assert.deepEqual(params, {
-    ticket_perform_action_distribution: {
-      'distribution.ticket_distribution': {
-        value: 'handover'
-      }
-    }
-  }, 'form param check')
-
-  assert.equal(el.find('.js-attributeSelector option[value="distribution.ticket_distribution"]').length, 1, 'option present with flag')
-  assert.deepEqual(
-    el.find('.js-value select option').map(function() { return $(this).attr('value') }).get(),
-    ['entry', 'handover', 'reopening'],
-    'modes'
-  )
-
-  var elWithout = $('#form_no_distribution')
-
-  new App.ControllerForm({
-    el:        elWithout,
-    model:     {
-      configure_attributes: [
-        {
-          name:    'ticket_perform_action_no_distribution',
-          display: 'TicketPerformActionNoDistribution',
-          tag:     'ticket_perform_action',
-          null:    true,
-        },
-      ]
-    },
-=======
   var test_params = {
     'ticket_perform_action11': {
       'checklist.add_from_template': {
@@ -1082,14 +1025,10 @@ QUnit.test( "ticket_perform_action hides checklist template action when the elem
         { name: 'ticket_perform_action13', display: 'TicketPerformAction13', tag: 'ticket_perform_action', null: true },
       ]
     },
->>>>>>> 4da8472dda2ec0fc509b9be51b7c2981b09c3e9b
     params: {},
     autofocus: true
   })
 
-<<<<<<< be41b66e96267be9c35eda540e25cdde30b0b1b9
-  assert.equal(elWithout.find('.js-attributeSelector option[value="distribution.ticket_distribution"]').length, 0, 'option absent without flag')
-=======
   assert.notOk(el.find('.js-attributeSelector option[value="checklist.add_from_template"]').length, 'form hides the checklist action when the element does not enable it')
 
   App.Config.set('checklist', checklistSetting)
@@ -1153,5 +1092,69 @@ QUnit.test( "ticket_perform_action check checklist template action with a stored
   assert.deepEqual(App.ControllerForm.params(el), { form17: { 'checklist.add_from_template': { checklist_template_id: '' } } }, 'form submits an empty template for the deleted one')
 
   App.Config.set('checklist', checklistSetting)
->>>>>>> 4da8472dda2ec0fc509b9be51b7c2981b09c3e9b
+});
+
+QUnit.test( "ticket_perform_action distribution action", assert => {
+  $('#forms').append('<hr><h1>ticket_perform_action distribution</h1><form id="form_distribution"></form><form id="form_no_distribution"></form>')
+
+  var el = $('#form_distribution')
+
+  new App.ControllerForm({
+    el:        el,
+    model:     {
+      configure_attributes: [
+        {
+          name:                'ticket_perform_action_distribution',
+          display:             'TicketPerformActionDistribution',
+          tag:                 'ticket_perform_action',
+          null:                true,
+          ticket_distribution: true,
+        },
+      ]
+    },
+    params: {
+      ticket_perform_action_distribution: {
+        'distribution.ticket_distribution': {
+          value: 'handover'
+        }
+      }
+    },
+    autofocus: true
+  })
+
+  var params = App.ControllerForm.params(el)
+  assert.deepEqual(params, {
+    ticket_perform_action_distribution: {
+      'distribution.ticket_distribution': {
+        value: 'handover'
+      }
+    }
+  }, 'form param check')
+
+  assert.equal(el.find('.js-attributeSelector option[value="distribution.ticket_distribution"]').length, 1, 'option present with flag')
+  assert.deepEqual(
+    el.find('.js-value select option').map(function() { return $(this).attr('value') }).get(),
+    ['entry', 'handover', 'reopening'],
+    'modes'
+  )
+
+  var elWithout = $('#form_no_distribution')
+
+  new App.ControllerForm({
+    el:        elWithout,
+    model:     {
+      configure_attributes: [
+        {
+          name:    'ticket_perform_action_no_distribution',
+          display: 'TicketPerformActionNoDistribution',
+          tag:     'ticket_perform_action',
+          null:    true,
+        },
+      ]
+    },
+    params: {},
+    autofocus: true
+  })
+
+  assert.equal(elWithout.find('.js-attributeSelector option[value="distribution.ticket_distribution"]').length, 0, 'option absent without flag')
 });

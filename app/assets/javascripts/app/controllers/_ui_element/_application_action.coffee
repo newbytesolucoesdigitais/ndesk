@@ -68,15 +68,13 @@ class App.UiElement.ApplicationAction
         name: __('AI')
         model: 'AI'
 
-<<<<<<< be41b66e96267be9c35eda540e25cdde30b0b1b9
     if attribute.ticket_distribution
       groups.distribution =
         name: __('Ticket Distribution')
-=======
+
     if attribute.checklist
       groups.checklist =
         name: __('Checklists')
->>>>>>> 4da8472dda2ec0fc509b9be51b7c2981b09c3e9b
 
     # merge config
     elements = {}
@@ -288,17 +286,10 @@ class App.UiElement.ApplicationAction
 
     else
 
-<<<<<<< be41b66e96267be9c35eda540e25cdde30b0b1b9
-      for groupAndAttribute, meta of params[attribute.name]
+      for groupAndAttribute, meta of paramValue
         # Stored data can be out of shape (e.g. null); the row is built with empty meta instead of failing. The
         # distribution action still sees its stored key in buildValue and opens with the empty option.
         meta = {} if !_.isObject(meta)
-
-        # Skip unknown attributes.
-        continue if attribute.skip_unknown_attributes and !_.includes(_.keys(elements), groupAndAttribute)
-=======
-      for groupAndAttribute, meta of paramValue
->>>>>>> 4da8472dda2ec0fc509b9be51b7c2981b09c3e9b
 
         # build and append
         element = @placeholder(item, attribute, params, groups, elements)

@@ -2,11 +2,7 @@
 # check=error=true
 
 ARG RUBY_VERSION=3.4.13
-<<<<<<< be41b66e96267be9c35eda540e25cdde30b0b1b9
-ARG NODE_VERSION=22
-=======
 ARG NODE_VERSION=24
->>>>>>> 4da8472dda2ec0fc509b9be51b7c2981b09c3e9b
 
 FROM docker.io/library/ruby:$RUBY_VERSION-slim-trixie AS base
 

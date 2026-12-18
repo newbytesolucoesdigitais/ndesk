@@ -186,15 +186,11 @@ describe('Ticket detail view', () => {
 
       await getNode('form-ticket-edit-1')?.settled
 
-<<<<<<< be41b66e96267be9c35eda540e25cdde30b0b1b9
-      await view.events.click(await view.findByRole('button', { name: 'Add phone call' }))
-=======
       const floatingToolbar = view.getByRole('toolbar', { name: 'Ticket actions' })
 
       await view.events.click(
         await within(floatingToolbar).findByRole('button', { name: 'Add internal note' }),
       )
->>>>>>> 4da8472dda2ec0fc509b9be51b7c2981b09c3e9b
 
       const editor = await view.findByRole('textbox', { name: 'Text' })
       await view.events.type(editor, 'Foo note')

@@ -1,7 +1,7 @@
 // Copyright (C) 2012-2026 Zammad Foundation, https://zammad-foundation.org/
 
 import { getNode } from '@formkit/core'
-import { waitFor, within } from '@testing-library/vue'
+import { getByLabelText, getByRole, waitFor, within } from '@testing-library/vue'
 import { expect } from 'vitest'
 
 import { visitView } from '#tests/support/components/visitView.ts'
@@ -9,6 +9,10 @@ import { mockApplicationConfig } from '#tests/support/mock-applicationConfig.ts'
 import { mockPermissions } from '#tests/support/mock-permissions.ts'
 import { waitForNextTick } from '#tests/support/utils.ts'
 
+import {
+  mockAutocompleteSearchRecipientQuery,
+  waitForAutocompleteSearchRecipientQueryCalls,
+} from '#shared/components/Form/fields/FieldRecipient/graphql/queries/autocompleteSearch/recipient.mocks.ts'
 import { mockFormUpdaterQuery } from '#shared/components/Form/graphql/queries/formUpdater.mocks.ts'
 import {
   mockTicketUpdateMutation,
@@ -203,7 +207,11 @@ describe('Ticket detail view', () => {
   })
 
   describe('Article actions', () => {
-    it('does not show internal note button for agents', async () => {
+    it('adds an internal note', async () => {
+      mockApplicationConfig({
+        ui_ticket_zoom_article_note_new_internal: true,
+      })
+
       mockTicketQuery({
         ticket: createDummyTicket({
           articleType: 'phone',
@@ -214,26 +222,101 @@ describe('Ticket detail view', () => {
         }),
       })
 
+      mockTicketArticlesQuery({
+        articles: {
+          totalCount: 1,
+          edges: [
+            {
+              node: createDummyArticle({
+                articleType: 'phone',
+                internal: false,
+              }),
+            },
+          ],
+        },
+      })
+
       mockFormUpdaterQuery({
         formUpdater: {
           fields: {
-            group_id: { options: [{ value: 1, label: 'Users' }] },
-            owner_id: { options: [{ value: 3, label: 'Test Admin Agent' }] },
-            state_id: { options: [{ value: 2, label: 'open' }] },
-            pending_time: { show: false },
-            priority_id: { options: [{ value: 2, label: '2 normal' }] },
+            group_id: {
+              options: [
+                {
+                  value: 1,
+                  label: 'Users',
+                },
+                {
+                  value: 2,
+                  label: 'test group',
+                },
+              ],
+            },
+            owner_id: {
+              options: [
+                {
+                  value: 3,
+                  label: 'Test Admin Agent',
+                },
+              ],
+            },
+            state_id: {
+              options: [
+                {
+                  value: 4,
+                  label: 'closed',
+                },
+                {
+                  value: 2,
+                  label: 'open',
+                },
+                {
+                  value: 6,
+                  label: 'pending close',
+                },
+                {
+                  value: 3,
+                  label: 'pending reminder',
+                },
+              ],
+            },
+            pending_time: {
+              show: false,
+            },
+            priority_id: {
+              options: [
+                {
+                  value: 1,
+                  label: '1 low',
+                },
+                {
+                  value: 2,
+                  label: '2 normal',
+                },
+                {
+                  value: 3,
+                  label: '3 high',
+                },
+              ],
+            },
           },
-          flags: { newArticlePresent: false },
+          flags: {
+            newArticlePresent: false,
+          },
         },
       })
 
       const view = await visitView('/tickets/1')
 
+      await view.events.click(await view.findByRole('button', { name: 'Add internal note' }))
+
+      const complementary = await view.findByRole('complementary', {
+        name: 'Reply',
+      })
+
+      expect(getByRole(complementary, 'heading', { level: 2, name: 'Reply' })).toBeInTheDocument()
+
       await getNode('form-ticket-edit-1')?.settled
 
-<<<<<<< be41b66e96267be9c35eda540e25cdde30b0b1b9
-      expect(view.queryByRole('button', { name: 'Add internal note' })).not.toBeInTheDocument()
-=======
       expect(getByLabelText(complementary, 'Visibility')).toBeChecked()
 
       expect(view.getByTestId('article-reply-internal-indicator')).toHaveClass('bg-stripes')
@@ -258,10 +341,9 @@ describe('Ticket detail view', () => {
           }),
         }),
       )
->>>>>>> 4da8472dda2ec0fc509b9be51b7c2981b09c3e9b
     })
 
-    it('does not show email reply button for agents', async () => {
+    it('replies to an article', async () => {
       mockTicketQuery({
         ticket: createDummyTicket({
           group: {
@@ -296,9 +378,46 @@ describe('Ticket detail view', () => {
       mockFormUpdaterQuery({
         formUpdater: {
           fields: {
-            group_id: { options: [{ value: 1, label: 'Users' }] },
-            owner_id: { options: [{ value: 3, label: 'Test Admin Agent' }] },
-            state_id: { options: [{ value: 2, label: 'open' }] },
+            group_id: {
+              options: [
+                {
+                  value: 1,
+                  label: 'Users',
+                },
+                {
+                  value: 2,
+                  label: 'test group',
+                },
+              ],
+            },
+            owner_id: {
+              options: [
+                {
+                  value: 3,
+                  label: 'Test Admin Agent',
+                },
+              ],
+            },
+            state_id: {
+              options: [
+                {
+                  value: 4,
+                  label: 'closed',
+                },
+                {
+                  value: 2,
+                  label: 'open',
+                },
+                {
+                  value: 6,
+                  label: 'pending close',
+                },
+                {
+                  value: 3,
+                  label: 'pending reminder',
+                },
+              ],
+            },
             pending_time: {
               show: false,
             },
@@ -329,12 +448,25 @@ describe('Ticket detail view', () => {
 
       const articles = await view.findAllByRole('article')
 
-      expect(within(articles[0]).queryByRole('button', { name: 'Reply' })).not.toBeInTheDocument()
+      await view.events.click(await within(articles[0]).findByRole('button', { name: 'Reply' }))
+
+      await view.events.type(await view.findByRole('textbox', { name: 'Text' }), 'Foo email')
+
+      await getNode('form-ticket-edit-1')?.settled
+
+      await view.events.click(view.getByRole('button', { name: 'Update' }))
+
+      const calls = await waitForTicketUpdateMutationCalls()
+
+      expect(calls?.at(-1)?.variables).toEqual(
+        expect.objectContaining({
+          input: expect.objectContaining({
+            article: expect.objectContaining({ body: 'Foo email' }),
+          }),
+        }),
+      )
     })
 
-<<<<<<< be41b66e96267be9c35eda540e25cdde30b0b1b9
-    it('does not show email forward button for agents', async () => {
-=======
     it('hides CC behind an "Add CC" link until revealed', async () => {
       mockTicketQuery({
         ticket: createDummyTicket({
@@ -405,7 +537,6 @@ describe('Ticket detail view', () => {
     })
 
     it('forwards to an article', async () => {
->>>>>>> 4da8472dda2ec0fc509b9be51b7c2981b09c3e9b
       mockTicketQuery({
         ticket: createDummyTicket({
           group: {
@@ -516,7 +647,41 @@ describe('Ticket detail view', () => {
         }),
       )
 
-      expect(view.queryByRole('button', { name: 'Forward' })).not.toBeInTheDocument()
+      await view.events.click(
+        await view.findByRole('button', {
+          name: 'Forward',
+        }),
+      )
+
+      const to = view.getByLabelText('To')
+
+      await view.events.click(to)
+
+      mockAutocompleteSearchRecipientQuery({
+        autocompleteSearchRecipient: [],
+      })
+
+      await view.events.type(within(to).getByRole('searchbox'), 'nicole.braun@zammad.org')
+
+      await waitForAutocompleteSearchRecipientQueryCalls()
+
+      await view.events.click(view.getByRole('button', { name: 'add new email address' }))
+
+      await getNode('form-ticket-edit-1')?.settled
+
+      await view.events.click(await view.findByRole('button', { name: 'Update' }))
+
+      const calls = await waitForTicketUpdateMutationCalls()
+
+      expect(calls?.at(-1)?.variables).toEqual(
+        expect.objectContaining({
+          input: expect.objectContaining({
+            article: expect.objectContaining({
+              body: expect.stringContaining('---Begin forwarded message:---'),
+            }),
+          }),
+        }),
+      )
     })
 
     it('discards unsaved changes', async () => {
@@ -806,11 +971,7 @@ describe('Ticket detail view', () => {
       const toolbar = view.getByRole('toolbar', { name: 'Ticket actions' })
 
       // Discard changes inside the reply form
-<<<<<<< be41b66e96267be9c35eda540e25cdde30b0b1b9
-      await view.events.click(view.getByRole('button', { name: 'Add phone call' }))
-=======
       await view.events.click(within(toolbar).getByRole('button', { name: 'Add internal note' }))
->>>>>>> 4da8472dda2ec0fc509b9be51b7c2981b09c3e9b
 
       await waitFor(() => expect(view.queryByRole('textbox', { name: 'Text' })).toBeInTheDocument())
 
@@ -832,11 +993,7 @@ describe('Ticket detail view', () => {
         ).not.toBeInTheDocument()
       })
 
-<<<<<<< be41b66e96267be9c35eda540e25cdde30b0b1b9
-      await view.events.click(view.getByRole('button', { name: 'Add phone call' }))
-=======
       await view.events.click(within(toolbar).getByRole('button', { name: 'Add internal note' }))
->>>>>>> 4da8472dda2ec0fc509b9be51b7c2981b09c3e9b
 
       await view.events.click(view.getByRole('button', { name: 'Discard unsaved reply' }))
 
@@ -962,7 +1119,26 @@ describe('Ticket detail view', () => {
 
       const articles = await view.findAllByRole('article')
 
-      expect(within(articles[0]).queryByRole('button', { name: 'Reply' })).not.toBeInTheDocument()
+      await view.events.click(await within(articles[0]).findByRole('button', { name: 'Reply' }))
+
+      await view.events.type(
+        await view.findByRole('textbox', { name: 'Text' }),
+        'Reply. Check attachment.',
+      )
+
+      await getNode('form-ticket-edit-1')?.settled
+
+      await view.events.click(view.getByRole('button', { name: 'Update' }))
+
+      const dialog = await view.findByRole('dialog', {
+        name: 'Confirmation',
+      })
+      expect(dialog).toBeInTheDocument()
+
+      const dialogView = within(dialog)
+      expect(
+        dialogView.getByText('Did you plan to include attachments with this message?'),
+      ).toBeInTheDocument()
     })
   })
 

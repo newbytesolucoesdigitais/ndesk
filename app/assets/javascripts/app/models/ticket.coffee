@@ -198,13 +198,8 @@ class App.Ticket extends App.Model
         for articleKey, aricleValue of content
           params.article[articleKey] = aricleValue
 
-<<<<<<< be41b66e96267be9c35eda540e25cdde30b0b1b9
-      # perform AI agent, notification or distribution changes later
-      else if attributes[0] is 'ai' or attributes[0] is 'notification' or attributes[0] is 'distribution'
-=======
-      # perform AI agent, notification or checklist changes later
-      else if ['ai', 'notification', 'checklist'].includes(attributes[0])
->>>>>>> 4da8472dda2ec0fc509b9be51b7c2981b09c3e9b
+      # perform AI agent, notification, checklist or distribution changes later
+      else if ['ai', 'notification', 'checklist', 'distribution'].includes(attributes[0])
         params.ticket['macro.perform_changes'] ||= []
         params.ticket['macro.perform_changes'].push "#{attributes[0]}.#{attributes[1]}"
 

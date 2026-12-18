@@ -1331,17 +1331,6 @@ msgstr ""
 msgid "Add all values"
 msgstr ""
 
-<<<<<<< be41b66e96267be9c35eda540e25cdde30b0b1b9
-#: app/assets/javascripts/app/views/ticket_distribution/index.jst.eco:48
-msgid "Add an agent to N1…"
-msgstr ""
-
-#: app/assets/javascripts/app/views/ticket_distribution/index.jst.eco:105
-msgid "Add an agent to N2…"
-msgstr ""
-
-#: app/assets/javascripts/app/views/channel/form.jst.eco:112
-=======
 #: app/frontend/apps/desktop/pages/knowledge-base/components/KnowledgeBaseBrowse/KnowledgeBaseAddAnswerCard.vue:23
 #: app/frontend/apps/desktop/pages/knowledge-base/components/KnowledgeBaseBrowse/KnowledgeBaseCategoryCard.vue:89
 #: app/frontend/apps/desktop/pages/knowledge-base/views/KnowledgeBaseBrowse.vue:674
@@ -1349,7 +1338,6 @@ msgid "Add answer"
 msgstr ""
 
 #: app/assets/javascripts/app/views/channel/form.jst.eco:194
->>>>>>> 4da8472dda2ec0fc509b9be51b7c2981b09c3e9b
 msgid "Add attachment option to upload."
 msgstr ""
 
@@ -3971,10 +3959,6 @@ msgstr ""
 msgid "Closed Tickets"
 msgstr ""
 
-#: app/assets/javascripts/app/views/ticket_distribution/index.jst.eco:185
-msgid "Closed and merged tickets never count."
-msgstr ""
-
 #: app/frontend/apps/desktop/pages/organization/components/OrganizationRelatedTickets.vue:29
 #: app/frontend/apps/desktop/pages/ticket/components/TicketSidebar/TicketSidebarCustomer/TicketSidebarCustomerContent.vue:109
 #: app/frontend/apps/desktop/pages/user/components/UserRelatedCustomerTickets.vue:31
@@ -4063,10 +4047,6 @@ msgstr ""
 msgid "Completed Tasks"
 msgstr ""
 
-#: app/assets/javascripts/app/views/ticket_distribution/index.jst.eco:164
-msgid "Complexity attribute"
-msgstr ""
-
 #: public/assets/chat/views/chat.eco:24
 msgid "Compose your message…"
 msgstr ""
@@ -4108,14 +4088,7 @@ msgstr ""
 msgid "Configuration of performance settings via environment variables."
 msgstr ""
 
-<<<<<<< be41b66e96267be9c35eda540e25cdde30b0b1b9
-#: db/seeds/settings.rb:6251
-msgid "Configuration of the N1/N2 ticket distribution."
-msgstr ""
-
-=======
 #: app/assets/javascripts/app/controllers/package.coffee:153
->>>>>>> 4da8472dda2ec0fc509b9be51b7c2981b09c3e9b
 #: app/assets/javascripts/app/views/integration/exchange.jst.eco:25
 #: app/assets/javascripts/app/views/integration/ldap.jst.eco:6
 #: app/assets/javascripts/app/views/package.jst.eco:7
@@ -6561,11 +6534,6 @@ msgstr ""
 msgid "Discard your unsaved changes."
 msgstr ""
 
-#: app/assets/javascripts/app/views/ticket_distribution/index.jst.eco:64
-#: db/seeds/object_manager_attributes.rb:1921
-msgid "Discord ID"
-msgstr ""
-
 #: lib/excel_sheet/ai/analytics/with_usage.rb:44
 msgid "Dislikes count"
 msgstr ""
@@ -6573,10 +6541,6 @@ msgstr ""
 #: app/frontend/apps/desktop/pages/ticket/components/TicketDetailView/ArticleBubble/ArticleBubbleActionList.vue:54
 #: app/frontend/shared/components/CommonAlert/CommonAlert.vue:61
 msgid "Dismiss alert"
-msgstr ""
-
-#: app/assets/javascripts/app/views/ticket_distribution/index.jst.eco:118
-msgid "Dispatches and campaigns"
 msgstr ""
 
 #: app/assets/javascripts/app/models/object_manager_attribute.coffee:7
@@ -6600,19 +6564,7 @@ msgstr ""
 msgid "Display name"
 msgstr ""
 
-<<<<<<< be41b66e96267be9c35eda540e25cdde30b0b1b9
-#: db/seeds/triggers.rb:121
-msgid "Distribuição — Entrada"
-msgstr ""
-
-#: db/seeds/triggers.rb:132
-msgid "Distribuição — Reabertura"
-msgstr ""
-
-#: app/frontend/apps/desktop/pages/personal-setting/views/PersonalSettingNewBetaUi.vue:88
-=======
 #: app/frontend/apps/desktop/pages/personal-setting/views/PersonalSettingNewBetaUi.vue:96
->>>>>>> 4da8472dda2ec0fc509b9be51b7c2981b09c3e9b
 msgid "Do not ask automatically for feedback on the BETA UI"
 msgstr ""
 
@@ -6885,15 +6837,7 @@ msgstr ""
 msgid "Dynamic fields are not that common in Zammad, as it takes a different approach to ticket attributes. Zammad also uses tags in addition to custom fields to classify tickets. This difference can create a new philosophy of your ticket attributes/tags compared to your current use of dynamic fields in OTRS."
 msgstr ""
 
-<<<<<<< be41b66e96267be9c35eda540e25cdde30b0b1b9
-#: app/models/ticket/distribution/config.rb:72
-msgid "Each weight must be an integer greater than or equal to 0."
-msgstr ""
-
-#: app/assets/javascripts/app/models/user.coffee:334
-=======
 #: app/assets/javascripts/app/models/user.coffee:346
->>>>>>> 4da8472dda2ec0fc509b9be51b7c2981b09c3e9b
 msgid "Easter holiday"
 msgstr ""
 
@@ -7769,10 +7713,6 @@ msgstr ""
 msgid "Entity counts of database objects (e.g. ticket count, user count, etc.)"
 msgstr ""
 
-#: app/assets/javascripts/app/controllers/_ui_element/_application_action.coffee:147
-msgid "Entry (N1)"
-msgstr ""
-
 #: app/assets/javascripts/app/controllers/_application_controller/_modal_generic_error_modal.coffee:6
 #: app/assets/javascripts/app/controllers/_profile/out_of_office.coffee:165
 #: app/assets/javascripts/app/controllers/_settings/area_proxy.coffee:51
@@ -7864,10 +7804,6 @@ msgstr ""
 
 #: app/assets/javascripts/app/models/knowledge_base.coffee:283
 msgid "Every category in your knowledge base should be given a unique icon for maximum visual clarity. Each set below provides a wide range of icons to choose from, but beware: You can't mix and match different icons from different sets. Switching the set later resets all category icons to the default icon of the new set, so choose carefully!"
-msgstr ""
-
-#: app/assets/javascripts/app/views/ticket_distribution/index.jst.eco:18
-msgid "Every new ticket lands here. With more than one person, the one who has gone the longest without receiving gets it."
 msgstr ""
 
 #: app/assets/javascripts/app/models/trigger.coffee
@@ -8211,10 +8147,6 @@ msgstr ""
 #: app/assets/javascripts/app/views/settings/storage_provider.jst.eco:5
 #: db/seeds/settings.rb:440
 msgid "Filesystem"
-msgstr ""
-
-#: app/models/ticket/distribution/complexity_missing_error.rb:8
-msgid "Fill in the complexity before handing over."
 msgstr ""
 
 #: app/assets/javascripts/app/controllers/_channel/email.coffee:16
@@ -9063,15 +8995,7 @@ msgstr ""
 msgid "HTTP type"
 msgstr ""
 
-<<<<<<< be41b66e96267be9c35eda540e25cdde30b0b1b9
-#: app/assets/javascripts/app/controllers/_ui_element/_application_action.coffee:148
-msgid "Hand over to N2"
-msgstr ""
-
-#: db/seeds/schedulers.rb:214
-=======
 #: db/seeds/schedulers.rb:232
->>>>>>> 4da8472dda2ec0fc509b9be51b7c2981b09c3e9b
 msgid "Handle data privacy tasks."
 msgstr ""
 
@@ -9406,10 +9330,6 @@ msgstr ""
 msgid "How many of your tickets have been re-opened after being marked “closed”?"
 msgstr ""
 
-#: app/assets/javascripts/app/views/ticket_distribution/index.jst.eco:159
-msgid "How the load is counted"
-msgstr ""
-
 #: app/controllers/first_steps_controller.rb:74
 msgid "How to use it"
 msgstr ""
@@ -9484,10 +9404,6 @@ msgstr ""
 
 #: app/frontend/apps/desktop/pages/ticket/components/TicketSidebar/TicketSidebarExternalReferences/TicketSidebarIdoit/IdoitFlyout/IdoitObjectList.vue:33
 msgid "Idoit objects"
-msgstr ""
-
-#: app/assets/javascripts/app/views/ticket_distribution/index.jst.eco:109
-msgid "If a handover happened now, it would go to %s"
 msgstr ""
 
 #: app/assets/javascripts/app/controllers/_integration/ldap.coffee:6
@@ -9728,19 +9644,6 @@ msgstr ""
 msgid "In order to be able to influence the desired behavior in this regard, you can influence the order of the LDAP sources via drag & drop."
 msgstr ""
 
-<<<<<<< be41b66e96267be9c35eda540e25cdde30b0b1b9
-#: app/assets/javascripts/app/controllers/ticket_distribution.coffee:154
-#: app/assets/javascripts/app/views/ticket_distribution/index.jst.eco:59
-msgid "In rotation"
-msgstr ""
-
-#: app/frontend/apps/desktop/pages/personal-setting/views/PersonalSettingOutOfOffice.vue:73
-msgid "Inactive"
-msgstr ""
-
-#: app/assets/javascripts/app/controllers/ticket_distribution.coffee:159
-msgid "Inactive user"
-=======
 #: app/models/ai/agent/type/ticket_text_extractor.rb:128
 msgid "In the trigger context, the last article will always be the one that activated the trigger."
 msgstr ""
@@ -9752,7 +9655,6 @@ msgstr ""
 #: app/assets/javascripts/app/controllers/organization.coffee:20
 #: app/assets/javascripts/app/controllers/user.coffee:34
 msgid "Inactive only"
->>>>>>> 4da8472dda2ec0fc509b9be51b7c2981b09c3e9b
 msgstr ""
 
 #: app/assets/javascripts/app/views/channel/email_account_overview.jst.eco:60
@@ -10697,15 +10599,7 @@ msgstr ""
 msgid "Last created at of database objects (e.g. when was the last trigger created)"
 msgstr ""
 
-<<<<<<< be41b66e96267be9c35eda540e25cdde30b0b1b9
-#: app/assets/javascripts/app/views/ticket_distribution/index.jst.eco:63
-msgid "Last handover"
-msgstr ""
-
-#: app/assets/javascripts/app/controllers/_ui_element/object_selector.coffee:224
-=======
 #: app/assets/javascripts/app/controllers/_ui_element/object_selector.coffee:232
->>>>>>> 4da8472dda2ec0fc509b9be51b7c2981b09c3e9b
 msgid "Last login"
 msgstr ""
 
@@ -10736,13 +10630,8 @@ msgstr ""
 msgid "Last sync at:"
 msgstr ""
 
-<<<<<<< be41b66e96267be9c35eda540e25cdde30b0b1b9
-#: app/assets/javascripts/app/views/ticket_distribution/index.jst.eco:28
-msgid "Last ticket received"
-=======
 #: app/frontend/apps/desktop/pages/knowledge-base/components/KnowledgeBaseAnswer/KnowledgeBaseAnswerSidebar/KnowledgeBaseAnswerSidebarContent.vue:62
 msgid "Last updated"
->>>>>>> 4da8472dda2ec0fc509b9be51b7c2981b09c3e9b
 msgstr ""
 
 #: app/assets/javascripts/app/views/profile/token_access.jst.eco:20
@@ -10806,10 +10695,6 @@ msgstr ""
 #: app/assets/javascripts/app/views/profile/appearance.jst.eco:26
 #: app/frontend/apps/desktop/pages/personal-setting/views/PersonalSettingAppearance.vue:44
 msgid "Light"
-msgstr ""
-
-#: app/assets/javascripts/app/views/ticket_distribution/index.jst.eco:119
-msgid "Like every ticket, it enters through N1. On handover, it goes to the responsible agent instead of the N2 rotation."
 msgstr ""
 
 #: lib/excel_sheet/ai/analytics/with_usage.rb:43
@@ -11020,15 +10905,10 @@ msgstr ""
 msgid "Load"
 msgstr ""
 
-<<<<<<< be41b66e96267be9c35eda540e25cdde30b0b1b9
-#: app/assets/javascripts/app/views/ticket_distribution/index.jst.eco:61
-msgid "Load (points)"
-=======
 #: app/frontend/apps/desktop/pages/ticket/components/TicketDetailView/ArticleMore.vue:27
 #: app/frontend/apps/mobile/pages/ticket/components/TicketDetailView/ArticleSeparatorMore.vue:18
 #: app/frontend/apps/mobile/pages/ticket/components/TicketList/TicketList.vue:132
 msgid "Load %s more"
->>>>>>> 4da8472dda2ec0fc509b9be51b7c2981b09c3e9b
 msgstr ""
 
 #: app/frontend/shared/form/i18n/locales.ts:61
@@ -11463,15 +11343,7 @@ msgstr ""
 msgid "Manage text modules of your system."
 msgstr ""
 
-<<<<<<< be41b66e96267be9c35eda540e25cdde30b0b1b9
-#: db/seeds/permissions.rb:556
-msgid "Manage the N1/N2 ticket distribution."
-msgstr ""
-
-#: db/seeds/permissions.rb:222
-=======
 #: db/seeds/permissions.rb:228
->>>>>>> 4da8472dda2ec0fc509b9be51b7c2981b09c3e9b
 msgid "Manage ticket auto assignment settings of your system."
 msgstr ""
 
@@ -12126,18 +11998,6 @@ msgstr ""
 msgid "My tickets in process"
 msgstr ""
 
-#: app/models/ticket/distribution/roster.rb:18
-msgid "N1 agents have no switch."
-msgstr ""
-
-#: app/assets/javascripts/app/views/ticket_distribution/index.jst.eco:17
-msgid "N1 · Entry"
-msgstr ""
-
-#: app/assets/javascripts/app/views/ticket_distribution/index.jst.eco:52
-msgid "N2 · Handover"
-msgstr ""
-
 #: app/assets/javascripts/app/controllers/_integration/nagios.coffee:3
 msgid "Nagios"
 msgstr ""
@@ -12290,10 +12150,6 @@ msgstr ""
 
 #: app/assets/javascripts/app/controllers/_manage/system.coffee:15
 msgid "Network"
-msgstr ""
-
-#: app/assets/javascripts/app/views/ticket_distribution/index.jst.eco:40
-msgid "Never"
 msgstr ""
 
 #: app/frontend/apps/desktop/components/BetaUi/FeedbackDialog/FeedbackDialog.vue:66
@@ -12671,10 +12527,6 @@ msgstr ""
 msgid "No Facebook app configured!"
 msgstr ""
 
-#: app/assets/javascripts/app/views/ticket_distribution/index.jst.eco:96
-msgid "No ID"
-msgstr ""
-
 #: lib/external_credential/microsoft365.rb:9
 msgid "No Microsoft 365 app configured!"
 msgstr ""
@@ -12683,23 +12535,7 @@ msgstr ""
 msgid "No Microsoft Graph app configured!"
 msgstr ""
 
-<<<<<<< be41b66e96267be9c35eda540e25cdde30b0b1b9
-#: app/models/ticket/distribution/notice.rb:25
-msgid "No N1 agent can own tickets of this group."
-msgstr ""
-
-#: app/assets/javascripts/app/views/ticket_distribution/index.jst.eco:21
-msgid "No N1 agent registered"
-msgstr ""
-
-#: app/assets/javascripts/app/views/ticket_distribution/index.jst.eco:111
-msgid "No N2 agent in the rotation right now."
-msgstr ""
-
-#: db/seeds/settings.rb:577
-=======
 #: db/seeds/settings.rb:643
->>>>>>> 4da8472dda2ec0fc509b9be51b7c2981b09c3e9b
 msgid "No Proxy"
 msgstr ""
 
@@ -12712,10 +12548,6 @@ msgstr ""
 
 #: app/assets/javascripts/app/controllers/_plugin/translation_support.coffee:37
 msgid "No Thanks!"
-msgstr ""
-
-#: app/assets/javascripts/app/controllers/ticket_distribution.coffee:161
-msgid "No access to: %s"
 msgstr ""
 
 #: app/frontend/shared/entities/ticket-article/action/plugins/whatsapp.ts:112
@@ -13098,10 +12930,6 @@ msgstr ""
 msgid "Not allowed to access this task."
 msgstr ""
 
-#: app/assets/javascripts/app/controllers/ticket_distribution.coffee:160
-msgid "Not an agent (no ticket.agent permission)"
-msgstr ""
-
 #: app/assets/javascripts/app/views/object_manager/screens.jst.eco:29
 msgid "Not applicable to: merging, emails, form, Facebook, Telegram, SMS"
 msgstr ""
@@ -13435,10 +13263,6 @@ msgstr ""
 msgid "Offline"
 msgstr ""
 
-#: app/assets/javascripts/app/controllers/ticket_distribution.coffee:153
-msgid "Offline · still in rotation"
-msgstr ""
-
 #: app/assets/javascripts/app/controllers/knowledge_base/delete_action.coffee:40
 msgid "Ok"
 msgstr ""
@@ -13522,17 +13346,8 @@ msgstr ""
 msgid "Only Signing"
 msgstr ""
 
-<<<<<<< be41b66e96267be9c35eda540e25cdde30b0b1b9
-#: app/models/ticket/distribution/roster.rb:9
-msgid "Only active agents can be added to the ticket distribution."
-msgstr ""
-
-#: app/models/user/ticket_distribution_membership.rb:32
-msgid "Only agents can have a Discord ID."
-=======
 #: app/assets/javascripts/app/views/ai/knowledge_base_features.jst.eco:44
 msgid "Only answers reaching this relevance score are included in the list of suggestions."
->>>>>>> 4da8472dda2ec0fc509b9be51b7c2981b09c3e9b
 msgstr ""
 
 #: app/assets/javascripts/app/models/overview.coffee:11
@@ -13939,10 +13754,6 @@ msgstr ""
 
 #: app/frontend/apps/desktop/pages/personal-setting/views/PersonalSettingOutOfOffice.vue:144
 msgid "Out of office settings have been saved successfully"
-msgstr ""
-
-#: app/assets/javascripts/app/controllers/ticket_distribution.coffee:152
-msgid "Out of office until %s"
 msgstr ""
 
 #: app/assets/javascripts/app/views/channel/email_account_overview.jst.eco:99
@@ -14609,10 +14420,6 @@ msgstr ""
 msgid "Please wait…"
 msgstr ""
 
-#: app/assets/javascripts/app/views/ticket_distribution/index.jst.eco:178
-msgid "Points per value"
-msgstr ""
-
 #: app/assets/javascripts/app/controllers/_channel/email.coffee:421
 #: app/assets/javascripts/app/controllers/getting_started/channel_email.coffee:85
 #: app/assets/javascripts/app/controllers/getting_started/email_notification.coffee:70
@@ -14778,10 +14585,6 @@ msgstr ""
 #: app/assets/javascripts/app/models/public_link.coffee:11
 #: app/assets/javascripts/app/models/user_overview_sorting.coffee:8
 msgid "Prio"
-msgstr ""
-
-#: app/assets/javascripts/app/views/ticket_distribution/index.jst.eco:189
-msgid "Priorities that do not count"
 msgstr ""
 
 #: app/assets/javascripts/app/controllers/_application_controller/form.coffee:225
@@ -15130,10 +14933,6 @@ msgstr ""
 
 #: app/frontend/shared/entities/ticket/composables/useTicketCreateArticleType.ts:15
 msgid "Received call: %s"
-msgstr ""
-
-#: app/assets/javascripts/app/views/ticket_distribution/index.jst.eco:53
-msgid "Receives the tickets of the preliminary analysis macro. It goes to the lowest load; on a tie, to the one who has gone the longest without receiving. Offline keeps receiving; out of office and the switch off take the agent out of the rotation."
 msgstr ""
 
 #: app/assets/javascripts/app/views/agent_ticket_merge.jst.eco:5
@@ -15534,15 +15333,7 @@ msgstr ""
 msgid "Reopened"
 msgstr ""
 
-<<<<<<< be41b66e96267be9c35eda540e25cdde30b0b1b9
-#: app/assets/javascripts/app/controllers/_ui_element/_application_action.coffee:149
-msgid "Reopening"
-msgstr ""
-
-#: app/assets/javascripts/app/views/dashboard/stats/ticket_reopen.jst.eco:3
-=======
 #: app/assets/javascripts/app/controllers/_dashboard/stats/ticket_reopen.coffee:18
->>>>>>> 4da8472dda2ec0fc509b9be51b7c2981b09c3e9b
 msgid "Reopening rate"
 msgstr ""
 
@@ -15775,10 +15566,6 @@ msgstr ""
 
 #: app/assets/javascripts/app/views/widget/http_log_show.jst.eco:20
 msgid "Response"
-msgstr ""
-
-#: app/assets/javascripts/app/views/ticket_distribution/index.jst.eco:138
-msgid "Responsible"
 msgstr ""
 
 #: app/assets/javascripts/app/views/monitoring.jst.eco:56
@@ -17580,13 +17367,8 @@ msgstr ""
 msgid "Site"
 msgstr ""
 
-<<<<<<< be41b66e96267be9c35eda540e25cdde30b0b1b9
-#: app/assets/javascripts/app/views/ticket_distribution/index.jst.eco:60
-msgid "Situation"
-=======
 #: app/assets/javascripts/app/views/channel/form.jst.eco:56
 msgid "Site key"
->>>>>>> 4da8472dda2ec0fc509b9be51b7c2981b09c3e9b
 msgstr ""
 
 #: app/assets/javascripts/app/controllers/_channel/email_archive.coffee:9
@@ -17887,15 +17669,7 @@ msgstr ""
 msgid "State icon"
 msgstr ""
 
-<<<<<<< be41b66e96267be9c35eda540e25cdde30b0b1b9
-#: app/assets/javascripts/app/views/ticket_distribution/index.jst.eco:184
-msgid "States that do not count"
-msgstr ""
-
-#: db/seeds/settings.rb:5466
-=======
 #: db/seeds/settings.rb:5873
->>>>>>> 4da8472dda2ec0fc509b9be51b7c2981b09c3e9b
 msgid "Stats Backend"
 msgstr ""
 
@@ -18192,15 +17966,7 @@ msgstr ""
 msgid "Switch to old interface"
 msgstr ""
 
-<<<<<<< be41b66e96267be9c35eda540e25cdde30b0b1b9
-#: app/assets/javascripts/app/controllers/ticket_distribution.coffee:151
-msgid "Switched off"
-msgstr ""
-
-#: db/seeds/schedulers.rb:133
-=======
 #: db/seeds/schedulers.rb:142
->>>>>>> 4da8472dda2ec0fc509b9be51b7c2981b09c3e9b
 msgid "Sync calendars with iCal feeds."
 msgstr ""
 
@@ -18896,19 +18662,7 @@ msgstr ""
 msgid "The chosen unit will be used for display only and will not affect stored values."
 msgstr ""
 
-<<<<<<< be41b66e96267be9c35eda540e25cdde30b0b1b9
-#: app/assets/javascripts/app/views/ticket_distribution/index.jst.eco:12
-msgid "The complexity attribute is not available: handovers are refused until another one is selected."
-msgstr ""
-
-#: app/models/ticket/distribution/config.rb:58
-msgid "The complexity attribute must be an active select attribute of tickets."
-msgstr ""
-
-#: app/assets/javascripts/app/controllers/_plugin/maintenance.coffee:96
-=======
 #: app/assets/javascripts/app/controllers/_plugin/maintenance.coffee:115
->>>>>>> 4da8472dda2ec0fc509b9be51b7c2981b09c3e9b
 msgid "The configuration of Zammad has changed, please reload your browser."
 msgstr ""
 
@@ -19228,17 +18982,12 @@ msgstr ""
 msgid "The language could not be updated."
 msgstr ""
 
-<<<<<<< be41b66e96267be9c35eda540e25cdde30b0b1b9
-#: app/models/ticket/distribution/roster.rb:29
-msgid "The last N1 agent cannot be removed."
-=======
 #: app/frontend/apps/desktop/pages/knowledge-base/components/KnowledgeBaseFeedFlyout/KnowledgeBaseFeedFlyout.vue:156
 msgid "The latest internal answers in the whole knowledge base."
 msgstr ""
 
 #: app/frontend/apps/desktop/pages/knowledge-base/components/KnowledgeBaseFeedFlyout/KnowledgeBaseFeedFlyout.vue:166
 msgid "The latest internal answers of the current category and its sub-categories."
->>>>>>> 4da8472dda2ec0fc509b9be51b7c2981b09c3e9b
 msgstr ""
 
 #: app/models/setting/validation/saml/security.rb:44
@@ -19729,19 +19478,11 @@ msgstr ""
 msgid "The selected date is invalid."
 msgstr ""
 
-<<<<<<< be41b66e96267be9c35eda540e25cdde30b0b1b9
-#: app/models/ticket/distribution/config.rb:88
-msgid "The selected record does not exist."
-msgstr ""
-
-#: app/services/service/system/import/apply_configuration_base.rb:40
-=======
 #: app/services/service/knowledge_base/base.rb:32
 msgid "The selected language does not belong to this knowledge base."
 msgstr ""
 
 #: app/services/service/system/import/apply_configuration_base.rb:38
->>>>>>> 4da8472dda2ec0fc509b9be51b7c2981b09c3e9b
 msgid "The server presented a certificate that could not be verified."
 msgstr ""
 
@@ -19820,10 +19561,6 @@ msgstr ""
 msgid "The structure is a JSON object that defines the result format to be returned by the AI agent."
 msgstr ""
 
-<<<<<<< be41b66e96267be9c35eda540e25cdde30b0b1b9
-#: app/assets/javascripts/app/views/ticket_distribution/index.jst.eco:160
-msgid "The sum of the points of the open tickets of the agent. A ticket without complexity counts as 0."
-=======
 #: app/assets/javascripts/app/views/link/kb_answer.jst.eco:40
 #: app/assets/javascripts/app/views/ticket_zoom/knowledge_base_ai_draft_modal.jst.eco:22
 #: app/jobs/ticket_ai_related_knowledge_base_answers_embed_job.rb:27
@@ -19833,7 +19570,6 @@ msgstr ""
 #: app/frontend/apps/desktop/pages/ticket/components/TicketSidebar/TicketSidebarInformation/TicketSidebarInformationContent/TicketRelatedKnowledge/TicketKnowledgeBaseAiDraftFlyout.vue:95
 #: app/frontend/apps/desktop/pages/ticket/components/TicketSidebar/TicketSidebarInformation/TicketSidebarInformationContent/TicketRelatedKnowledge/TicketKnowledgeBaseAiSuggested.vue:49
 msgid "The suggestions could not be generated. Please try again later or contact your administrator."
->>>>>>> 4da8472dda2ec0fc509b9be51b7c2981b09c3e9b
 msgstr ""
 
 #: app/assets/javascripts/app/views/ticket_zoom/sidebar_ticket_summary.jst.eco:5
@@ -19845,17 +19581,12 @@ msgstr ""
 msgid "The supplied password revalidation token is invalid."
 msgstr ""
 
-<<<<<<< be41b66e96267be9c35eda540e25cdde30b0b1b9
-#: app/controllers/ticket_distribution_controller.rb:46
-msgid "The switch only accepts true or false."
-=======
 #: app/assets/javascripts/app/views/ai/missing_embedding_provider_alert.jst.eco:2
 msgid "The system currently has no default provider for semantic search. Please define a suitable provider before using this feature."
 msgstr ""
 
 #: app/services/service/ai/vectordb/create_table.rb:14
 msgid "The system currently has no selected AI provider for embeddings."
->>>>>>> 4da8472dda2ec0fc509b9be51b7c2981b09c3e9b
 msgstr ""
 
 #: app/assets/javascripts/app/views/system_report.jst.eco:6
@@ -19913,22 +19644,6 @@ msgstr ""
 
 #: app/services/service/ticket/update/validator/checklist_completed.rb:17
 msgid "The ticket checklist is incomplete."
-msgstr ""
-
-#: lib/validations/verify_perform_rules_validator.rb:70
-msgid "The ticket distribution action can only be used in macros and triggers."
-msgstr ""
-
-#: app/models/ticket/distribution/invalid_mode_error.rb:9
-msgid "The ticket distribution action of this macro is invalid. Ask an administrator to fix the macro."
-msgstr ""
-
-#: app/controllers/ticket_distribution_controller.rb:57
-msgid "The ticket distribution configuration has an invalid format."
-msgstr ""
-
-#: app/assets/javascripts/app/controllers/ticket_distribution.coffee:141
-msgid "The ticket distribution could not be updated."
 msgstr ""
 
 #: app/services/service/ticket/update/validator/time_accounting.rb:19
@@ -20623,13 +20338,6 @@ msgstr ""
 msgid "This permission level is not available based on the current roles permissions."
 msgstr ""
 
-<<<<<<< be41b66e96267be9c35eda540e25cdde30b0b1b9
-#: app/assets/javascripts/app/views/ticket_distribution/index.jst.eco:113
-msgid "This preview does not consider the group of the ticket or the dispatches and campaigns."
-msgstr ""
-
-#: app/services/service/execute_locked_block.rb:44
-=======
 #: app/controllers/ai/provider_connections_controller.rb:38
 #: app/services/service/ai/provider_connection/resolve_embedding_metadata.rb:37
 msgid "This provider does not support embeddings."
@@ -20640,7 +20348,6 @@ msgid "This provider does not support model listing."
 msgstr ""
 
 #: app/services/service/execute_locked_block.rb:43
->>>>>>> 4da8472dda2ec0fc509b9be51b7c2981b09c3e9b
 msgid "This resource cannot be locked, because it has already been locked by another process."
 msgstr ""
 
@@ -20849,18 +20556,7 @@ msgstr ""
 msgid "Ticket Customer"
 msgstr ""
 
-<<<<<<< be41b66e96267be9c35eda540e25cdde30b0b1b9
-#: app/assets/javascripts/app/controllers/_ui_element/_application_action.coffee:73
-#: app/assets/javascripts/app/controllers/ticket_distribution.coffee:3
-#: app/assets/javascripts/app/views/ticket_distribution/index.jst.eco:3
-#: db/seeds/permissions.rb:555
-msgid "Ticket Distribution"
-msgstr ""
-
-#: db/seeds/permissions.rb:227
-=======
 #: db/seeds/permissions.rb:233
->>>>>>> 4da8472dda2ec0fc509b9be51b7c2981b09c3e9b
 msgid "Ticket Duplicate Detection"
 msgstr ""
 
@@ -21027,14 +20723,7 @@ msgstr ""
 msgid "Ticket customer updated successfully."
 msgstr ""
 
-<<<<<<< be41b66e96267be9c35eda540e25cdde30b0b1b9
-#: db/seeds/settings.rb:6248
-msgid "Ticket distribution"
-msgstr ""
-
-=======
 #: app/assets/javascripts/app/controllers/_application_controller/_modal_generic_history.coffee:55
->>>>>>> 4da8472dda2ec0fc509b9be51b7c2981b09c3e9b
 #: app/assets/javascripts/app/controllers/_profile/notification.coffee:71
 #: app/assets/javascripts/app/controllers/_ui_element/notification_matrix.coffee:13
 #: app/frontend/apps/desktop/components/CommonHistoryFlyout/event-actions/notified.ts:12
@@ -21199,15 +20888,7 @@ msgstr ""
 msgid "Ticket |%s| was merged into another ticket"
 msgstr ""
 
-<<<<<<< be41b66e96267be9c35eda540e25cdde30b0b1b9
-#: app/assets/javascripts/app/models/ticket.coffee:119
-msgid "Ticket |%s| was not handed over: no N2 agent in the rotation"
-msgstr ""
-
-#: app/assets/javascripts/app/models/ticket.coffee:117
-=======
 #: app/assets/javascripts/app/models/ticket.coffee:120
->>>>>>> 4da8472dda2ec0fc509b9be51b7c2981b09c3e9b
 #: app/frontend/shared/composables/activity-message/activityMessageBuilder/builders/ticket.ts:29
 #: app/models/online_notification/push_payload.rb:21
 msgid "Ticket |%s| will escalate soon!"
@@ -21270,10 +20951,6 @@ msgstr ""
 
 #: app/assets/javascripts/app/views/widget/ticket_stats.jst.eco:3
 msgid "Tickets of User"
-msgstr ""
-
-#: app/assets/javascripts/app/views/ticket_distribution/index.jst.eco:62
-msgid "Tickets that count"
 msgstr ""
 
 #: app/frontend/apps/mobile/pages/search/plugins/ticket.ts:10
@@ -21983,10 +21660,6 @@ msgstr ""
 #: app/assets/javascripts/app/views/channel/email_account_overview.jst.eco:23
 #: app/assets/javascripts/app/views/channel_account/list.jst.eco:16
 msgid "Unassigned email addresses, assign them to a channel or delete them."
-msgstr ""
-
-#: app/assets/javascripts/app/views/ticket_distribution/index.jst.eco:128
-msgid "Unavailable (ID %s)"
 msgstr ""
 
 #: app/assets/javascripts/app/views/ticket_zoom/sidebar_checklist/show_row.jst.eco:26
@@ -23195,10 +22868,6 @@ msgstr ""
 
 #: app/assets/javascripts/app/controllers/_channel/chat.coffee:49
 msgid "Where to append the chat to."
-msgstr ""
-
-#: app/assets/javascripts/app/views/ticket_distribution/index.jst.eco:8
-msgid "Who receives the new tickets (N1), who receives the handovers (N2) and how the load of each one is counted."
 msgstr ""
 
 #: app/assets/javascripts/app/views/channel/chat.jst.eco:209
@@ -25629,47 +25298,4 @@ msgstr ""
 
 #: app/assets/javascripts/app/controllers/_dashboard/stats/ticket_waiting_time.coffee:68
 msgid "∅ Waiting time today"
-msgstr ""
-
-msgid "Rate this ticket"
-msgstr ""
-
-msgid "How do you rate the resolution of your problem?"
-msgstr ""
-
-msgid "How do you rate the service?"
-msgstr ""
-
-#: app/models/ticket/distribution/notice.rb:9
-msgid "Not handed over: no N2 agent in the rotation."
-msgstr ""
-
-msgid "Not now"
-msgstr ""
-
-msgid "Thanks for your feedback!"
-msgstr ""
-
-msgid "Please rate both fields."
-msgstr ""
-
-msgid "Please add a comment."
-msgstr ""
-
-msgid "Could not save your rating."
-msgstr ""
-
-msgid "%s stars"
-msgstr ""
-
-msgid "CSAT is not enabled"
-msgstr ""
-
-msgid "Only the ticket customer can rate"
-msgstr ""
-
-msgid "Ticket is not finalized"
-msgstr ""
-
-msgid "This ticket was already rated"
 msgstr ""

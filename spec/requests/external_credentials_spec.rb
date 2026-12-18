@@ -86,7 +86,6 @@ RSpec.describe 'External Credentials', type: :request do
       end
     end
 
-<<<<<<< be41b66e96267be9c35eda540e25cdde30b0b1b9
     describe 'redirect targets (Rails 8.1: path-relative guard + allow_other_host)' do
       before { Setting.set('http_type', 'https') }
 
@@ -137,7 +136,10 @@ RSpec.describe 'External Credentials', type: :request do
 
           expect(response).to have_http_status(:found)
           expect(response.headers['Location']).to eq("https://#{fqdn}/#channels/google/#{channel.id}")
-=======
+        end
+      end
+    end
+
     context 'for Microsoft 365 in online service mode with a multi_tenant_app credential (PKCE)' do
       let(:client_id)     { 'pkce_client' }
       let(:client_secret) { 'pkce_secret' }
@@ -154,7 +156,6 @@ RSpec.describe 'External Credentials', type: :request do
           expect(response).to have_http_status(:redirect)
           expect(response.location).to include('code_challenge=', '&code_challenge_method=S256')
           expect(session[:code_verifier]).to be_present
->>>>>>> 4da8472dda2ec0fc509b9be51b7c2981b09c3e9b
         end
       end
     end

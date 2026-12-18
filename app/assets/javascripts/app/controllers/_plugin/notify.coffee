@@ -82,25 +82,23 @@ class App.Notify extends App.Controller
     if link
       translatedMessage = '<a href="' + link + '">' + translatedMessage + '</a>'
 
+    # NDesk: a sticky notification stays until the person closes it.
+    timeout = if data.sticky then false else data.timeout
+
     closeWith = ['click']
-    closeWith.push('button') if data.timeout is false
+    closeWith.push('button') if timeout is false
 
     notification = $('#notify').noty(
       text:      translatedMessage
       type:      data.type
       template:  App.view('notify')
         type: data.type
-        timeout: data.timeout
+        timeout: timeout
       animation:
         open:    'animated fadeInDown'
         close:   'animated fadeOutDown'
-<<<<<<< be41b66e96267be9c35eda540e25cdde30b0b1b9
-      timeout:   if data.sticky then false else (data.timeout || 3800)
-      closeWith: ['click']
-=======
-      timeout:   data.timeout ? 3800
+      timeout:   timeout ? 3800
       closeWith: closeWith
->>>>>>> 4da8472dda2ec0fc509b9be51b7c2981b09c3e9b
     )
 
     # A function link is resolved again on click, so a toast that stays open follows the user

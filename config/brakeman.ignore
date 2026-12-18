@@ -137,7 +137,6 @@
       "note": ""
     },
     {
-<<<<<<< be41b66e96267be9c35eda540e25cdde30b0b1b9
       "warning_type": "Redirect",
       "warning_code": 18,
       "fingerprint": "e6a0c13f4145196e5282cb79f8cd96888a27e6aa4bf58ba72d54d5dd1fe28223",
@@ -159,7 +158,8 @@
         601
       ],
       "note": "Same finding as the already ignored one in #link_account (line 39). The String returned by ExternalCredential.link_account is always built by the first-party backend from the instance's own Setting http_type/fqdn (lib/external_credential/exchange.rb, lib/external_credential/microsoft_base.rb), never from request parameters. allow_other_host: true is the original intent of this line; it only started reaching redirect_to after NDESK-45 fixed the argument, which is what surfaced this warning. Covered by spec/requests/external_credentials_spec.rb."
-=======
+    },
+    {
       "warning_type": "SQL Injection",
       "warning_code": 0,
       "fingerprint": "340c6ea40c9694c0dffe06a63d5ebda106985eebbd1bf5f24ef546c7eb73a0e5",
@@ -181,7 +181,6 @@
         89
       ],
       "note": "Ordering SQL assembled from constants only: .publication_timestamp_sql returns one of two hard-coded strings, and .preferred_translation_sql binds the locale ids through sanitize_sql_array. The sorting mode selects a branch, it is never interpolated."
->>>>>>> 4da8472dda2ec0fc509b9be51b7c2981b09c3e9b
     },
     {
       "warning_type": "Denial of Service",

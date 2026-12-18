@@ -104,19 +104,12 @@ describe('ArticleBubbleActionList', () => {
   it('shows top level actions without hover', () => {
     const wrapper = renderArticleBubbleActionList()
 
-<<<<<<< be41b66e96267be9c35eda540e25cdde30b0b1b9
-    expect(wrapper.queryByTestId('top-level-article-action-container')).not.toBeInTheDocument()
-=======
     expect(wrapper.getByTestId('top-level-article-action-container')).toBeVisible()
->>>>>>> 4da8472dda2ec0fc509b9be51b7c2981b09c3e9b
   })
 
-  it('has no reply action for email articles', async () => {
+  it('has reply action', async () => {
     const wrapper = renderArticleBubbleActionList()
 
-<<<<<<< be41b66e96267be9c35eda540e25cdde30b0b1b9
-    expect(wrapper.queryByRole('button', { name: 'Reply' })).not.toBeInTheDocument()
-=======
     expect(wrapper.getByRole('button', { name: 'Follow up' })).toBeInTheDocument()
   })
 
@@ -191,17 +184,18 @@ describe('ArticleBubbleActionList', () => {
 
     expect(wrapper.getByRole('button', { name: 'Reply' })).toBeInTheDocument()
     expect(wrapper.queryByRole('button', { name: 'Follow up' })).not.toBeInTheDocument()
->>>>>>> 4da8472dda2ec0fc509b9be51b7c2981b09c3e9b
   })
 
-  it('shows no email popover actions', async () => {
+  it('shows all popover actions', async () => {
     const wrapper = renderArticleBubbleActionList()
 
-    expect(wrapper.queryByRole('menuitem', { name: 'Forward' })).not.toBeInTheDocument()
-    expect(
-      wrapper.queryByRole('menuitem', { name: 'Download original email' }),
-    ).not.toBeInTheDocument()
-    expect(wrapper.queryByRole('menuitem', { name: 'Download raw email' })).not.toBeInTheDocument()
+    await wrapper.events.click(wrapper.getByRole('button', { name: 'Action menu button' }))
+
+    const items = wrapper.getAllByRole('menuitem')
+    expect(items.length).toBeGreaterThanOrEqual(3)
+    expect(wrapper.getByRole('menuitem', { name: 'Forward' })).toBeInTheDocument()
+    expect(wrapper.getByRole('menuitem', { name: 'Download original email' })).toBeInTheDocument()
+    expect(wrapper.getByRole('menuitem', { name: 'Download raw email' })).toBeInTheDocument()
   })
 
   it('does not show reply all when single recipient', async () => {
@@ -210,13 +204,18 @@ describe('ArticleBubbleActionList', () => {
     expect(wrapper.queryByRole('button', { name: 'Reply all' })).not.toBeInTheDocument()
   })
 
-  it('shows no popover actions when original email unavailable', async () => {
+  it('shows two popover actions when original email unavailable', async () => {
     const wrapper = renderArticleBubbleActionList({
       articleOverrides: { attachmentsWithoutInline: [] },
     })
 
-    expect(wrapper.queryByRole('menuitem', { name: 'Forward' })).not.toBeInTheDocument()
-    expect(wrapper.queryByRole('menuitem', { name: 'Download raw email' })).not.toBeInTheDocument()
+    await wrapper.events.click(wrapper.getByRole('button', { name: 'Action menu button' }))
+
+    const items = wrapper.getAllByRole('menuitem')
+
+    expect(items.length).toBeGreaterThanOrEqual(2)
+    expect(wrapper.getByRole('menuitem', { name: 'Forward' })).toBeInTheDocument()
+    expect(wrapper.getByRole('menuitem', { name: 'Download raw email' })).toBeInTheDocument()
     expect(
       wrapper.queryByRole('menuitem', { name: 'Download original email' }),
     ).not.toBeInTheDocument()
@@ -225,11 +224,7 @@ describe('ArticleBubbleActionList', () => {
   it('renders right-position actions with reversed order class', () => {
     const wrapper = renderArticleBubbleActionList({ position: 'right' })
 
-<<<<<<< be41b66e96267be9c35eda540e25cdde30b0b1b9
-    expect(wrapper.queryByTestId('top-level-article-action-container')).not.toBeInTheDocument()
-=======
     expect(wrapper.getByTestId('top-level-article-action-container')).toHaveClass('order-first')
->>>>>>> 4da8472dda2ec0fc509b9be51b7c2981b09c3e9b
   })
 
   it('keeps the read-only actions when the ticket is not editable', async () => {

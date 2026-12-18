@@ -19,7 +19,6 @@ end
 
 module Zammad
   class Application < Rails::Application
-<<<<<<< be41b66e96267be9c35eda540e25cdde30b0b1b9
     # Adopted 8.1 framework defaults (NDESK-45): each of the seven changes has its
     # own example in spec/config/framework_defaults_spec.rb.
     config.load_defaults 8.1
@@ -28,10 +27,6 @@ module Zammad
     # de allowlist e contradiria a política. Tem de vir DEPOIS do load_defaults, que substitui o hash
     # inteiro de default_headers (um delete antes dele é desfeito em silêncio).
     config.action_dispatch.default_headers.delete('X-Frame-Options')
-=======
-    # Initialize configuration defaults for originally generated Rails version.
-    config.load_defaults 8.1
->>>>>>> 4da8472dda2ec0fc509b9be51b7c2981b09c3e9b
 
     Rails.autoloaders.each do |autoloader|
       autoloader.ignore            "#{config.root}/app/frontend"

@@ -12,15 +12,11 @@ RSpec.describe SystemReport, current_user_id: 1, type: :model do
 
     describe 'settings plugin' do
       let(:non_confidential_settings) do
-<<<<<<< be41b66e96267be9c35eda540e25cdde30b0b1b9
-        [
+        [ # rubocop:disable Metrics/CollectionLiteralLength
           'ticket_distribution',
           'csat_integration',
           'csat_comment',
           'csat_closed_state_types',
-=======
-        [ # rubocop:disable Metrics/CollectionLiteralLength
->>>>>>> 4da8472dda2ec0fc509b9be51b7c2981b09c3e9b
           'ui_ticket_priority_icons',
           'kb_multi_lingual_support',
           'kb_active',

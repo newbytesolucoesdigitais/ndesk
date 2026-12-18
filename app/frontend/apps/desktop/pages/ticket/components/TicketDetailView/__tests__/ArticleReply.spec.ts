@@ -84,17 +84,11 @@ describe('ArticleReply', () => {
   it('shows add note button and hint text for agents', () => {
     const wrapper = renderArticleReply()
 
-<<<<<<< be41b66e96267be9c35eda540e25cdde30b0b1b9
-    expect(wrapper.getByRole('button', { name: 'Add phone call' })).toBeInTheDocument()
-
-    expect(wrapper.getByIconName('telephone')).toBeInTheDocument()
-=======
     expect(wrapper.getByRole('button', { name: 'Add internal note' })).toBeInTheDocument()
 
     expect(wrapper.getByText('or use the reply actions on articles.')).toBeInTheDocument()
 
     expect(wrapper.queryByRole('button', { name: 'Add phone call' })).not.toBeInTheDocument()
->>>>>>> 4da8472dda2ec0fc509b9be51b7c2981b09c3e9b
   })
 
   it('shows add note button for agents regardless of ticket create article type', () => {
@@ -102,14 +96,8 @@ describe('ArticleReply', () => {
       createArticleType: 'phone',
     })
 
-<<<<<<< be41b66e96267be9c35eda540e25cdde30b0b1b9
-    expect(wrapper.getByRole('button', { name: 'Add phone call' })).toBeInTheDocument()
-
-    expect(wrapper.getByIconName('telephone')).toBeInTheDocument()
-=======
     expect(wrapper.getByRole('button', { name: 'Add internal note' })).toBeInTheDocument()
     expect(wrapper.queryByRole('button', { name: 'Add reply' })).not.toBeInTheDocument()
->>>>>>> 4da8472dda2ec0fc509b9be51b7c2981b09c3e9b
   })
 
   it('shows add reply button for customers without hint text', () => {
@@ -134,16 +122,12 @@ describe('ArticleReply', () => {
       ],
     })
 
-    expect(wrapper.getByRole('button', { name: 'Add phone call' })).toBeInTheDocument()
+    expect(wrapper.getByRole('button', { name: 'Add reply' })).toBeInTheDocument()
 
-<<<<<<< be41b66e96267be9c35eda540e25cdde30b0b1b9
-    expect(wrapper.getByIconName('telephone')).toBeInTheDocument()
-=======
     expect(wrapper.queryByRole('button', { name: 'Add internal note' })).not.toBeInTheDocument()
     expect(wrapper.queryByText('or use the reply actions on articles.')).not.toBeInTheDocument()
 
     vi.resetAllMocks()
->>>>>>> 4da8472dda2ec0fc509b9be51b7c2981b09c3e9b
   })
 
   it('can display and pin reply form', async () => {

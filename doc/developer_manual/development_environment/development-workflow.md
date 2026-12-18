@@ -13,11 +13,10 @@ Zammad provides several Rake tasks to streamline development and setup.
 - `rails zammad:bootstrap:init` – Initializes Database: only run on environment where DB was never set
 - `rails db:migrate` – Run any pending Rails migrations
 
-<<<<<<< be41b66e96267be9c35eda540e25cdde30b0b1b9
 Run `rm -f db/schema.rb` after switching branches: the schema dump is disabled in development and test,
 but a leftover (git-ignored) `db/schema.rb` is still loaded by `zammad:db:init`/`zammad:db:reset`
 instead of running the migrations.
-=======
+
 #### Quickly reset an existing development database
 
 > [!Tip]
@@ -85,7 +84,6 @@ for its variables.
 Note that several checkouts of Zammad still share their databases and their
 Redis namespaces. Point `DATABASE_URL` and `REDIS_URL` elsewhere per checkout
 if that gets in the way.
->>>>>>> 4da8472dda2ec0fc509b9be51b7c2981b09c3e9b
 
 ### Package Tasks
 
