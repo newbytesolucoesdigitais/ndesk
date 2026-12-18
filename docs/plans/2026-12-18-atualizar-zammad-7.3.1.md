@@ -636,3 +636,14 @@ adaptações foram mantidas.
 **Terceira versão:** pronto com ajustes, **nenhum bloqueio para começar**. Todos os achados anteriores fechados. Ajustes
 feitos: encerrar e religar os processos locais entre as fases (0.4, 7.3 e 10.3), recriar sempre o mesmo banco em que a
 suíte roda (10.2) e deixar claro que a reindexação é no container de produção (11.5).
+
+## Revisões do código (GPT-6 Astra, 2026-12-18)
+
+| Achado | Resultado |
+|---|---|
+| Mudar o tempo contabilizado reiniciava o player de áudio | Procede. Com áudio no artigo, só as células do tempo são trocadas |
+| Teste de anexo esquecido removido por engano | Procede. Voltou, adaptado para telefone |
+| A troca parcial cortava os detalhes abertos do artigo | Procede. A altura acompanha o conteúdo |
+
+A suíte completa do frontend ainda apontou cinco testes do mobile que abriam nota ou e-mail. Eles cobrem funções que
+valem para o telefone, então foram adaptados, não removidos.

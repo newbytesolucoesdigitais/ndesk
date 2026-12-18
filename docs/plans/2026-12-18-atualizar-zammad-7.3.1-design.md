@@ -263,8 +263,11 @@ backup logo antes da tag, à noite.
 ## 10. Ainda não verificado
 
 - O estado interno da produção: versões, `.env`, placeholders e integrações. É a Etapa 0.
-- O merge foi simulado, não compilado nem testado. Os 24 conflitos são o piso do trabalho, não o total.
-- O comportamento das customizações na UI clássica do 7.3.1, que só o QA confirma.
+- Gravação pelo microfone, Firefox, Safari e o NDesk dentro do NChat no 7.3.1. Ficam no roteiro do QA.
+- O CI desta branch no GitHub, que só roda com a PR aberta.
+
+O resto foi conferido na execução, em ambiente local: merge, migrations sobre um banco do 7.0.0, testes do backend e do
+frontend, tela clássica, `/desktop`, `/mobile` e build da imagem.
 
 ## 11. Decisões do grill (2026-12-18)
 
