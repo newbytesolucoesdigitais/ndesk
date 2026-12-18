@@ -2,13 +2,14 @@
 
 class Validations::VerifyPerformRulesValidator < ActiveModel::EachValidator
   CHECK_PRESENT = {
-    'article.note'                => %w[body subject internal],
-    'notification.email'          => %w[body recipient subject],
-    'notification.sms'            => %w[body recipient],
-    'notification.webhook'        => %w[webhook_id],
-    'ai.ai_agent'                 => %w[ai_agent_id],
-    'x-zammad-ticket-owner_id'    => %w[value], # PostmasterFilter
-    'x-zammad-ticket-customer_id' => %w[value], # PostmasterFilter
+    'article.note'                     => %w[body subject internal],
+    'notification.email'               => %w[body recipient subject],
+    'notification.sms'                 => %w[body recipient],
+    'notification.webhook'             => %w[webhook_id],
+    'ai.ai_agent'                      => %w[ai_agent_id],
+    'distribution.ticket_distribution' => %w[value],
+    'x-zammad-ticket-owner_id'         => %w[value], # PostmasterFilter
+    'x-zammad-ticket-customer_id'      => %w[value], # PostmasterFilter
   }.freeze
 
   CHECK_SPECIFIC_PRESENT = %w[
@@ -22,6 +23,8 @@ class Validations::VerifyPerformRulesValidator < ActiveModel::EachValidator
 
     check_present(record, attribute, value)
     check_specific_present(record, attribute, value)
+    check_distribution_performer(record, value)
+    check_distribution_mode(record, attribute, value)
   end
 
   private
@@ -57,6 +60,31 @@ class Validations::VerifyPerformRulesValidator < ActiveModel::EachValidator
 
       result << key if value[key]['value'].blank?
     end
+  end
+
+  # The scheduler editor does not offer the action: a job runs it on many tickets at once, outside the locks of a macro.
+  def check_distribution_performer(record, value)
+    return if !value.key?('distribution.ticket_distribution')
+    return if distribution_performer?(record)
+
+    record.errors.add :base, __('The ticket distribution action can only be used in macros and triggers.')
+  end
+
+  # Only where the action is allowed: elsewhere the API would show this error (the last one) instead of the refusal.
+  # A hash with a blank value is reported by check_present. Anything other than a hash would only fail when the action
+  # runs.
+  def check_distribution_mode(record, attribute, value)
+    return if !value.key?('distribution.ticket_distribution') || !distribution_performer?(record)
+
+    action = value['distribution.ticket_distribution']
+    return if action.is_a?(Hash) && action['value'].blank?
+    return if action.is_a?(Hash) && Ticket::PerformChanges::Action::TicketDistribution::MODES.include?(action['value'])
+
+    add_error(record, attribute, 'distribution.ticket_distribution', 'value')
+  end
+
+  def distribution_performer?(record)
+    record.is_a?(Macro) || record.is_a?(Trigger)
   end
 
   def add_error(record, attribute, key, inner)

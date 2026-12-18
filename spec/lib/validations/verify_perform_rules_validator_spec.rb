@@ -53,6 +53,65 @@ RSpec.describe Validations::VerifyPerformRulesValidator do
     end
   end
 
+  context 'when validating the ticket distribution action', :aggregate_failures do
+    it 'makes a macro without mode invalid' do
+      macro = build(:macro, perform: { 'distribution.ticket_distribution' => {} })
+
+      expect(macro).not_to be_valid
+      expect(macro.errors.full_messages.join).to include('distribution.ticket_distribution, value')
+    end
+
+    it 'makes a macro with an unknown mode invalid' do
+      macro = build(:macro, perform: { 'distribution.ticket_distribution' => { 'value' => 'foo' } })
+
+      expect(macro).not_to be_valid
+      expect(macro.errors.full_messages.join).to include('distribution.ticket_distribution, value')
+    end
+
+    %w[entry handover reopening].each do |mode|
+      it "accepts the mode #{mode}" do
+        expect(build(:macro, perform: { 'distribution.ticket_distribution' => { 'value' => mode } })).to be_valid
+      end
+    end
+
+    it 'accepts the action in a trigger' do
+      expect(build(:trigger, perform: { 'distribution.ticket_distribution' => { 'value' => 'entry' } })).to be_valid
+    end
+
+    it 'refuses the action in a scheduler job' do
+      job = build(:job, perform: { 'distribution.ticket_distribution' => { 'value' => 'handover' } })
+
+      expect(job).not_to be_valid
+      expect(job.errors.full_messages).to include('The ticket distribution action can only be used in macros and triggers.')
+    end
+
+    # The API shows the last base error: a job gets the one that explains the refusal, whatever the value.
+    [nil, { 'value' => 'foo' }].each do |action_value|
+      it "refuses the action as #{action_value.inspect} in a scheduler job with the performer error only" do
+        job = build(:job, perform: { 'distribution.ticket_distribution' => action_value })
+
+        expect(job).not_to be_valid
+        expect(job.errors.full_messages).to eq(['The ticket distribution action can only be used in macros and triggers.'])
+      end
+    end
+
+    [nil, 'entry', ['entry'], 1].each do |action_value|
+      it "makes a trigger with the action as #{action_value.inspect} invalid" do
+        trigger = build(:trigger, perform: { 'distribution.ticket_distribution' => action_value })
+
+        expect(trigger).not_to be_valid
+        expect(trigger.errors.full_messages.join).to include('distribution.ticket_distribution, value')
+      end
+
+      it "makes a macro with the action as #{action_value.inspect} invalid" do
+        macro = build(:macro, perform: { 'distribution.ticket_distribution' => action_value })
+
+        expect(macro).not_to be_valid
+        expect(macro.errors.full_messages.join).to include('distribution.ticket_distribution, value')
+      end
+    end
+  end
+
   context 'when validating presence with precondition' do
     it 'is valid when required value for specific precondition is present' do
       instance.sample = { 'ticket.customer_id' => { 'pre_condition' => 'specific', 'value' => '123' } }

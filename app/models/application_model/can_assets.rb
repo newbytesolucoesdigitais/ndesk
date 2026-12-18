@@ -66,6 +66,10 @@ get assets and record_ids of selector
     value = send(selector)
     return assets if value.blank?
 
+    # Legacy records can hold entries that are not conditions (e.g. nil); they reference no object. Only the
+    # asset collection skips them, the selector migration itself must stay strict.
+    value = value.select { |_, entry| entry.is_a?(Hash) } if value.is_a?(Hash) && value[:conditions].nil?
+
     assets_of_selector_deep(Selector::Base.migrate_selector(value), assets)
     assets
   end
