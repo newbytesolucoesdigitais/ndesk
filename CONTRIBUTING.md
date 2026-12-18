@@ -9,7 +9,7 @@ Custom fork of [Zammad](https://github.com/zammad/zammad) for deep behavior chan
 | **Fork** | [github.com/newbytesolucoesdigitais/ndesk](https://github.com/newbytesolucoesdigitais/ndesk) |
 | **Upstream** | [github.com/zammad/zammad](https://github.com/zammad/zammad) |
 | **Docker Hub** | [technewbyte/ndesk](https://hub.docker.com/r/technewbyte/ndesk) (private) |
-| **Production** | `prod-ndesk` (5.161.125.64) via Cloudflare Tunnel |
+| **Production** | `prod-ndesk` via Cloudflare Tunnel |
 | **URL** | <https://ndesk.newbyte.net.br> |
 
 ## Branches
