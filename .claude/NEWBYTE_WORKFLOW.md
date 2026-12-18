@@ -338,6 +338,10 @@ Alteracoes:
 - **Throttle**: leitura de corpo JSON dentro de `RackAttackSetup`.
 - **Apps Vue**: o botao de resposta do 7.3.1 abre nota, que escondemos; agora abre telefone. O cliente volta a ter botao.
 - **Distribuicao**: o lote do GraphQL grava ticket por ticket, entao a recusa passou para antes do disparo.
+- **Lote no `/desktop`**: a mutation do 7.3.1 nao pede `errors`, entao a recusa da distribuicao aparecia como sucesso. Vale
+  para o painel e para arrastar ate a macro. A mensagem diz quais tickets faltam, entre os que o agente pode ler.
+- **Rascunho de nota ou e-mail nos apps Vue**: o campo de canal novo aceita qualquer valor. A troca para telefone e feita no
+  servidor (`FormUpdater::ApplyValue::ArticleType`), sem mexer na visibilidade: nota interna continua interna.
 - **Erros**: `Exceptions::UnprocessableEntity` virou `UnprocessableContent`, e a chave JSON `unprocessable_entity` virou
   `unprocessable_content`. As telas classicas da distribuicao liam a chave antiga e perderiam o aviso fixo.
 - **Colecoes da Taskbar (defeito que ja existia em producao)**: o login pela tela apagava as Colecoes, porque
