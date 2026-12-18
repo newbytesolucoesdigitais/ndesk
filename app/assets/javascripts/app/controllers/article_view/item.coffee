@@ -85,8 +85,27 @@ class App.ArticleViewItem extends App.ControllerObserver
     article = App[@model].fullLocal(@object_id)
     return if !article
 
+    # NDesk: rendering the whole article rebuilds the audio player, which loses position, speed and volume.
+    return @renderAccountedTime() if @$('.js-audio-player').length
+
     @lastAttributes = undefined
     @maybeRender(article)
+
+  renderAccountedTime: =>
+    @renderedTimeUnit     = @getArticleTimeUnit(@object_id)
+    @renderedActivityType = @getArticleActivityType(@object_id)
+    showAccountedTime     = !!@renderedTimeUnit && @ticket.currentView() is 'agent'
+
+    row = @$('.js-channelRow')
+    row.find('.js-accountedTime').remove()
+    row.toggleClass('article-meta-row--columns', showAccountedTime)
+    return if !showAccountedTime
+
+    row.append(App.view('ticket_zoom/article_view_accounted_time')(
+      time_unit:     @renderedTimeUnit
+      displayUnit:   @timeAccountingDisplayUnit()
+      activity_type: @renderedActivityType
+    ))
 
   render: (article) =>
     @renderedTimeUnit     = @getArticleTimeUnit(article.id)

@@ -160,7 +160,7 @@
       </div>
     <% end %>
     <% showAccountedTime = @time_unit && @ticket.currentView() is 'agent' %>
-      <div class="horizontal article-meta-row<% if showAccountedTime: %> article-meta-row--columns<% end %>">
+      <div class="horizontal article-meta-row js-channelRow<% if showAccountedTime: %> article-meta-row--columns<% end %>">
         <div class="article-meta-key"><%- @T('Channel') %></div>
         <div class="article-meta-value">
           <% icon = @article.type.name.split(" ")%>
@@ -178,18 +178,7 @@
           </div>
         </div>
         <% if showAccountedTime: %>
-          <div class="article-meta-key"><%- @T('Accounted Time') %></div>
-          <div class="article-meta-value">
-            <div class="u-textTruncate">
-              <%= @timeUnit(@time_unit) %>
-              <% if @displayUnit: %>
-                <%- @T(@displayUnit) %>
-              <% end %>
-            </div>
-            <% if @activity_type: %>
-              <div class="text-muted article-meta-activity-type"><%- @T('for activity type |%s|', @Tp(@activity_type)) %></div>
-            <% end %>
-          </div>
+          <%- @V('ticket_zoom/article_view_accounted_time', time_unit: @time_unit, displayUnit: @displayUnit, activity_type: @activity_type) %>
         <% end %>
       </div>
     </div>
