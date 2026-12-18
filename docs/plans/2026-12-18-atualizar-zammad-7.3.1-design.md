@@ -7,15 +7,15 @@
 - **Alvo:** Zammad `7.3.1` (`4da8472dda`, 2026-12-02), a release mais recente em 2026-12-18
 
 > **Atualização na execução (2026-12-18).** Os números da seção 2 foram medidos sem a distribuição de atendimentos
-> (NDESK-70), que entrou na `newbyte-stable` no mesmo dia, antes do planejamento. Com ela são 36 conflitos. A estratégia e
-> as decisões não mudam; o inventário da seção 3 ganhou uma linha.
+> (NDESK-70), que entrou na `newbyte-stable` no mesmo dia, antes do planejamento. Com ela são 36 conflitos. A
+> estratégia e as decisões não mudam; o inventário da seção 3 ganhou uma linha.
 
 ## 1. Objetivo
 
 Levar o NDesk ao Zammad 7.3.1 sem perder nada do que foi construído no fork, e deixar um processo de
 sincronização que possa ser repetido nas próximas versões.
 
-**Por que agora**
+### Por que agora
 
 - São 2.429 commits de atraso em relação ao upstream.
 - O `BREAKING_CHANGES.md` do 7.1 ao 7.3 cita 11 advisories de segurança (GHSA) corrigidos depois da nossa base.
@@ -98,8 +98,9 @@ exigiria QA e deploy extras.
    valor; busca feita como cliente só encontra conteúdo visível ao cliente. Conferir N8N, NChat e
    accounts-manager.
 8. **Smoke test do CD:** o `docker-build.yml` espera HTTP 200 anônimo em `/api/v1/getting_started`. No 7.3.1 esse
-   endpoint exige `admin.wizard` quando o sistema já está configurado. O deploy daria certo e o job ficaria
-   vermelho. Trocar por `/api/v1/signshow` (200 anônimo no código do 7.3.1; confirmar no ensaio) no CD, nos runbooks de infra e em `spec/requests/frame_ancestors_spec.rb`.
+   endpoint exige `admin.wizard` quando o sistema já está configurado. O deploy daria certo e o job ficaria vermelho.
+   Trocar por `/api/v1/signshow` (200 anônimo no código do 7.3.1; confirmar no ensaio) no CD, nos runbooks de infra e
+   em `spec/requests/frame_ancestors_spec.rb`.
 9. **Backup ao iniciar:** hoje, recriar o `zammad-backup` gera um backup na hora. Na imagem nova isso vem
    desligado (`BACKUP_ON_START=false`). O backup pré-deploy precisa ser um passo explícito.
 10. **Gem duplicada:** nós e o upstream declaramos `benchmark` no `Gemfile`, e o merge mantém as duas linhas
@@ -166,7 +167,8 @@ alguém com acesso SSH ao servidor. Só vale se terminar em `RESULTADO: COMPLETO
 - [ ] Áudio: `Range` sobre streaming e `media_src blob:`
 - [ ] CSP: allowlist do NChat junto com o `frame_src` dinâmico do upstream
 - [ ] Throttle: leitura de JSON dentro de `RackAttackSetup::PublicEndpoint`, mantendo a correção do `.json`
-- [ ] Resposta só por telefone nos apps Vue: reaplicar em `useArticleReply.ts`, conferir `email.ts` e `note.ts` e ajustar os specs
+- [ ] Resposta só por telefone nos apps Vue: reaplicar em `useArticleReply.ts`, conferir `email.ts` e `note.ts` e
+  ajustar os specs
 - [ ] Corrigir o `NEWBYTE_WORKFLOW.md`, que diz que o NDesk não customiza os apps Vue
 - [ ] CSAT, quote-reply e Coleções revisados contra o código novo
 - [ ] `UnprocessableEntity` → `UnprocessableContent` no que for nosso

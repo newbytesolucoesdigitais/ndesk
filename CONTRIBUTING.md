@@ -10,7 +10,7 @@ Custom fork of [Zammad](https://github.com/zammad/zammad) for deep behavior chan
 | **Upstream** | [github.com/zammad/zammad](https://github.com/zammad/zammad) |
 | **Docker Hub** | [technewbyte/ndesk](https://hub.docker.com/r/technewbyte/ndesk) (private) |
 | **Production** | `prod-ndesk` (5.161.125.64) via Cloudflare Tunnel |
-| **URL** | https://ndesk.newbyte.net.br |
+| **URL** | <https://ndesk.newbyte.net.br> |
 
 ## Branches
 
@@ -24,7 +24,7 @@ Custom fork of [Zammad](https://github.com/zammad/zammad) for deep behavior chan
 
 ### How it works
 
-```
+```text
 Push to newbyte-stable  →  Build Docker image  →  Push to Docker Hub
                             (tagged: sha-<hash> + latest)
                             NO deployment
@@ -39,7 +39,8 @@ Push tag nb.v…           →  Build Docker image  →  Push to Docker Hub
 
 `.github/workflows/docker-build.yml` — the only active workflow.
 
-All upstream workflows (`ci.yaml`, `docker-ci.yaml`, `docker-release.yaml`, `packager.io.yaml`) are either disabled or can't trigger on our fork.
+All upstream workflows (`ci.yaml`, `docker-ci.yaml`, `docker-release.yaml`, `packager.io.yaml`) are either disabled or
+can't trigger on our fork.
 
 ### GitHub Secrets
 
@@ -51,7 +52,8 @@ All upstream workflows (`ci.yaml`, `docker-ci.yaml`, `docker-release.yaml`, `pac
 
 ### Version stamping
 
-The `VERSION` file at the repo root is patched during CI to include the release tag. Example: `7.3.1-nb.v1.8`. This shows up in the Zammad admin panel at `/#system/version`.
+The `VERSION` file at the repo root is patched during CI to include the release tag. Example: `7.3.1-nb.v1.8`. This
+shows up in the Zammad admin panel at `/#system/version`.
 
 ## Making Releases
 
@@ -74,8 +76,8 @@ git push origin nb.v1.8
 
 ### 3. Verify
 
-- Check the GitHub Actions run: https://github.com/newbytesolucoesdigitais/ndesk/actions
-- Check the version in Zammad: https://ndesk.newbyte.net.br/#system/version
+- Check the GitHub Actions run: <https://github.com/newbytesolucoesdigitais/ndesk/actions>
+- Check the version in Zammad: <https://ndesk.newbyte.net.br/#system/version>
 - Should show `7.3.1-nb.v…`
 
 ## Syncing with Upstream
@@ -101,14 +103,16 @@ The reasons and the full command sequence are in
 - **Elasticsearch version bumps** — may require a search index rebuild
 - **Breaking changes** — check upstream release notes before merging
 - **`VERSION` file** — take upstream's version, our CI stamps it
-- **Silent changes** — code of ours that merges without a conflict can still break: renamed error classes and JSON keys, a
-  new storage or bulk API, a stricter CSP. Run every spec the fork owns and go through the customizations on the screen
+- **Silent changes** — code of ours that merges without a conflict can still break: renamed error classes and JSON
+  keys, a new storage or bulk API, a stricter CSP. Run every spec the fork owns and go through the customizations on
+  the screen
 
 ### Upstream release notes
 
 Always check before syncing:
-- https://zammad.com/en/releases
-- https://github.com/zammad/zammad-docker-compose/releases
+
+- <https://zammad.com/en/releases>
+- <https://github.com/zammad/zammad-docker-compose/releases>
 
 ## Production Server
 
@@ -159,10 +163,12 @@ docker compose -f docker-compose.yml \
 ### Rollback to official Zammad image
 
 Edit `/opt/zammad/.env`:
-```
+
+```bash
 IMAGE_REPO=ghcr.io/zammad/zammad
 VERSION=7.0.0-9
 ```
+
 Then pull and restart.
 
 ## Backups

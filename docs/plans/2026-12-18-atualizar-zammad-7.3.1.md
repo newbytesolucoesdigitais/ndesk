@@ -11,7 +11,8 @@ adaptação. Cada adaptação começa pelo teste que prova o comportamento do ND
 **Spec:** `docs/plans/2026-12-18-atualizar-zammad-7.3.1-design.md` · **ADR:**
 `docs/adr/0002-sincronizar-com-zammad-pela-ultima-tag-incorporada.md`
 
-**Stack do alvo:** Ruby 3.4.13, Rails 8.1.4.1, Rack 3.2.8, Node 24 ou maior, pnpm 12.17.0, Vite 8, Vitest 5, PostgreSQL 17.
+**Stack do alvo:** Ruby 3.4.13, Rails 8.1.4.1, Rack 3.2.8, Node 24 ou maior, pnpm 12.17.0, Vite 8, Vitest 5,
+PostgreSQL 17.
 
 > **Atualização na execução (2026-12-18).** A trava da Tarefa 1 parou o merge: a distribuição de atendimentos (NDESK-70,
 > PR #29) tinha entrado na `newbyte-stable` às 10h58 do mesmo dia, e o planejamento usou uma cópia local desatualizada.
@@ -94,9 +95,9 @@ teste bundle exec rspec --tag '~searchindex' --tag '~integration' --tag '~requir
   spec/requests/user spec/requests/external_credentials_spec.rb spec/config
 ```
 
-- [ ] **0.3 Banco de upgrade.** Ainda no código atual, criar o banco, subir os processos do `Procfile.dev` com `upgrade` na
-      frente e criar pela interface: dois tickets, um anexo, um áudio, uma Avaliação CSAT, uma citação e uma Coleção. Ele
-      serve para a 10.3.
+- [ ] **0.3 Banco de upgrade.** Ainda no código atual, criar o banco, subir os processos do `Procfile.dev` com
+      `upgrade` na frente e criar pela interface: dois tickets, um anexo, um áudio, uma Avaliação CSAT, uma citação e
+      uma Coleção. Ele serve para a 10.3.
 
 ```bash
 rm -f db/schema.rb && createdb ndesk75_upgrade
@@ -178,7 +179,7 @@ Guiar-se pela lista `CONFLICT`, não só pelos marcadores: um dos conflitos não
 | `CONTRIBUTING.md` | Nossa versão; conteúdo novo na Tarefa 9 |
 | `Dockerfile` | `NODE_VERSION=24` |
 | `Gemfile.lock` | Ver 2.1 |
-| `zammad.scss` | Manter os dois blocos. O nosso termina no `margin-top: 8px;` de `&__error` e precisa de `  }` e `}` logo depois, antes de `.package {` |
+| `zammad.scss` | Manter os dois blocos. O nosso termina no `margin-top: 8px;` de `&__error` e precisa de `}` (recuado) e `}` logo depois, antes de `.package {` |
 | `ticket_articles_controller.rb` | `send_download_file(params[:view])`; o `Range` volta na Tarefa 3 |
 | `app/views/init/index.html.erb` | Nosso `<img>` do logo e o título traduzido do 7.3.1 |
 | `config/application.rb` | Nosso bloco inteiro: `load_defaults 8.1` e a remoção do `X-Frame-Options` depois dele |
@@ -411,9 +412,10 @@ Na UI clássica a recusa da macro em lote (`tickets_mass_controller.rb`) mergeia
 7.3.1 trocou a transação única por uma por ticket e, a partir de 20 tickets, por um job em segundo plano. Sem adaptação,
 um lote com tickets sem Complexidade seria aplicado em parte, contra a ADR 0003 da distribuição.
 
-- [ ] **6-B.1 Testes primeiro**, em `spec/graphql/gql/mutations/ticket/update/bulk_spec.rb`, no contrato novo (`selector` e
-      `perform`): um ticket sem Complexidade recusa o lote inteiro, sem gravar nenhum e **sem enfileirar** o job; modo
-      inválido também; Complexidade vinda da macro ou do `input` é aceita; macro sem distribuição não muda.
+- [ ] **6-B.1 Testes primeiro**, em `spec/graphql/gql/mutations/ticket/update/bulk_spec.rb`, no contrato novo
+      (`selector` e `perform`): um ticket sem Complexidade recusa o lote inteiro, sem gravar nenhum e **sem
+      enfileirar** o job; modo inválido também; Complexidade vinda da macro ou do `input` é aceita; macro sem
+      distribuição não muda.
 - [ ] **6-B.2 Implementar** a conferência com `MacroGuard` em `DispatchUpdate`, antes de escolher entre agora e segundo
       plano. A trava do lote não é necessária: cada ticket tem a própria transação, na ordem linha e depois trava
       consultiva. Se a Complexidade for apagada no meio do caminho, a própria ação recusa aquele ticket.
@@ -517,8 +519,8 @@ exit "$falhou"
 PASSO
 ```
 
-- [ ] **10.2 Banco novo.** Só depois de encerrar as suítes das worktrees e qualquer servidor de teste. O `unset` garante que
-      o banco recriado é o mesmo em que a suíte roda:
+- [ ] **10.2 Banco novo.** Só depois de encerrar as suítes das worktrees e qualquer servidor de teste. O `unset`
+      garante que o banco recriado é o mesmo em que a suíte roda:
 
 ```bash
 unset NDESK_TEST_DB NDESK_TEST_REDIS
@@ -527,7 +529,7 @@ teste bundle exec rails r 'puts ActiveRecord::Base.connection.current_database' 
 teste bundle exec rake zammad:db:init
 ```
 
-      Em seguida, a suíte RSpec dividida como no CI, sempre com `teste`.
+Em seguida, a suíte RSpec dividida como no CI, sempre com `teste`.
 
 - [ ] **10.3 Caminho de upgrade.** Com o código novo, sobre o `ndesk75_upgrade`. Só migrations: o `db:seed` é ignorado em
       banco com usuários, então tudo o que uma instalação existente precisa tem de vir delas.
@@ -545,9 +547,9 @@ diff "$UPG/antes.txt" "$UPG/depois-dados.txt" && echo "dados iguais"
 PASSO
 ```
 
-      Diferença no `diff` só passa se uma migration do 7.3.1 a explicar, com o nome dela registrado. Só então subir os
-      processos do `Procfile.dev` com `upgrade`, já no código novo, e conferir na tela: áudio toca, anexo baixa, Avaliação
-      CSAT, citação e Coleção aparecem. Não substitui o ensaio do QA.
+Diferença no `diff` só passa se uma migration do 7.3.1 a explicar, com o nome dela registrado. Só então subir os
+processos do `Procfile.dev` com `upgrade`, já no código novo, e conferir na tela: áudio toca, anexo baixa, Avaliação
+CSAT, citação e Coleção aparecem. Não substitui o ensaio do QA.
 
 - [ ] **10.4 Inventário:**
 
@@ -571,8 +573,8 @@ registrada, não escondida.
 - [ ] **11.2 Corrigir** o que o QA achar em commits novos, repetindo os testes afetados.
 - [ ] **11.3 Pré-requisitos da tag:**
   - [ ] ok do QA, com o backup de produção feito e conferido
-  - [ ] levantamento em produção com `RESULTADO: COMPLETO`: versão **em execução** do Elasticsearch de 8.15 até antes do 10,
-        `NGINX_SERVER_SCHEME=https` e placeholders afetados corrigidos
+  - [ ] levantamento em produção com `RESULTADO: COMPLETO`: versão **em execução** do Elasticsearch de 8.15 até antes
+        do 10, `NGINX_SERVER_SCHEME=https` e placeholders afetados corrigidos
   - [ ] duração das migrations no ensaio com folga em relação aos 30 min do job
   - [ ] janela anunciada e responsável pelos tickets "Unprocessable email" definido
 - [ ] **11.4 Release:** PR por merge commit, conferir os dois pais no histórico, tag `nb.v…` (número com o Cauã), deploy.

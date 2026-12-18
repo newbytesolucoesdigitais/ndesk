@@ -330,6 +330,7 @@ Arquivos modificados:
 **Branch**: `chore/zammad-7.3.1`
 
 Alteracoes:
+
 - **Zammad 7.0.0 → 7.3.1**, pela ADR 0002 (`docs/adr/`). Spec e plano em `docs/plans/2026-12-18-atualizar-zammad-7.3.1*`.
 - **Audio**: o download do 7.3.1 e em streaming e ignora `Range`; o suporte voltou em `has_download.rb`. De quebra, a
   resposta parcial passa a ter CSP e `nosniff`, e `bytes=-N` devolve o fim do arquivo (antes devolvia o comeco).
@@ -339,5 +340,9 @@ Alteracoes:
 - **Distribuicao**: o lote do GraphQL grava ticket por ticket, entao a recusa passou para antes do disparo.
 - **Erros**: `Exceptions::UnprocessableEntity` virou `UnprocessableContent`, e a chave JSON `unprocessable_entity` virou
   `unprocessable_content`. As telas classicas da distribuicao liam a chave antiga e perderiam o aviso fixo.
+- **Colecoes da Taskbar (defeito que ja existia em producao)**: o login pela tela apagava as Colecoes, porque
+  `taskbar:init` dispara antes de o TaskManager terminar de montar a lista de Abas. Agora compara com as Abas persistidas.
+- **Player de audio**: o 7.3.1 redesenha o artigo inteiro quando o tempo contabilizado muda. Com audio no artigo, so as
+  celulas do tempo sao trocadas, e o player mantem posicao, velocidade e volume.
 - **CI**: Node 24, Vitest so no projeto `unit` e sem o job Minitest (o 7.3.1 apagou `test/unit`).
 - **CD**: smoke test em `/api/v1/signshow`, porque `/getting_started` passou a exigir `admin.wizard`.
