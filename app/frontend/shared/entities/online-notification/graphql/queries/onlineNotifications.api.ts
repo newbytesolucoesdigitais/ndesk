@@ -1,7 +1,7 @@
 import * as Types from '#shared/graphql/types.ts';
 
 import gql from 'graphql-tag';
-import * as VueApolloComposable from '@vue/apollo-composable';
+import * as VueApolloComposable from '@vue/apollo-composable/compat';
 import * as VueCompositionApi from 'vue';
 export type ReactiveFunction<TParam> = () => TParam;
 
@@ -28,7 +28,11 @@ export const OnlineNotificationsDocument = gql`
         }
         typeName
         objectName
+        meta {
+          createdByAi
+        }
         metaObject {
+          __typename
           ... on Ticket {
             id
             internalId
@@ -47,6 +51,36 @@ export const OnlineNotificationsDocument = gql`
             }
             bodyWithUrls
             preferences
+          }
+          ... on OnlineNotificationStandalone {
+            id
+            internalId
+            data {
+              __typename
+              ... on OnlineNotificationStandaloneBulkJobData {
+                total
+                failedCount
+              }
+              ... on OnlineNotificationStandaloneKbAnswerGenerationFailedData {
+                errorMessage
+                ticketTitle
+              }
+            }
+          }
+          ... on KnowledgeBaseAnswerTranslation {
+            id
+            title
+            kbLocale {
+              systemLocale {
+                locale
+              }
+            }
+            answer {
+              id
+              category {
+                id
+              }
+            }
           }
         }
       }

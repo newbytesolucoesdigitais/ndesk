@@ -36,12 +36,12 @@ class Service::AI::Agent::Run::Perform::Agent < SimpleDelegator
     @perform ||= begin
       action_mapping = prepare_action_mapping
 
-      interpolator = Service::Template::Interpolation::Interpolator::AIAgent.new(
+      interpolator = Service::Template::Interpolation::Interpolator::AIAgent.new( # rubocop:disable Zammad/ForbidCallingServiceDirectly
         template:                       action_mapping.to_json,
         tracks:                         {},
         additional_track_generate_data: {
           result_structure: execution_definition['result_structure'],
-          ai_agent_result:  ai_result_content,
+          ai_agent_result:  literal_ai_result_content,
         },
       )
 
@@ -97,5 +97,22 @@ class Service::AI::Agent::Run::Perform::Agent < SimpleDelegator
 
   def ai_result_content
     @ai_result_content ||= ai_result&.content
+  end
+
+  # The interpolated mapping values are rendered as notification templates later on,
+  #   so placeholders in the AI result have to stay literal text.
+  def literal_ai_result_content
+    case ai_result_content
+    when String
+      escape_template_placeholders(ai_result_content)
+    when Hash
+      ai_result_content.transform_values { |value| value.is_a?(String) ? escape_template_placeholders(value) : value }
+    else
+      ai_result_content
+    end
+  end
+
+  def escape_template_placeholders(value)
+    value.gsub('#{') { '\#{' }
   end
 end

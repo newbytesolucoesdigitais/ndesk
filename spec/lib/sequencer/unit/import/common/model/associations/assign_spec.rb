@@ -12,6 +12,25 @@ RSpec.describe Sequencer::Unit::Import::Common::Model::Associations::Assign, seq
     }
   end
 
+  context 'when dry_run is true and associations would change the instance' do
+    let(:instance)     { create(:user) }
+    let(:action)       { :unchanged }
+    let(:associations) do
+      alt_org = Organization.where.not(id: instance.organization_id.to_i).pluck(:id).sample
+      { organization_id: alt_org }
+    end
+    let(:parameters) { super().merge(dry_run: true) }
+
+    it 'promotes action to :updated' do
+      expect(process(parameters)).to include(action: :updated)
+    end
+
+    it 'does not assign associations to the instance' do
+      process(parameters)
+      expect(instance.changes).not_to include(:organization_id)
+    end
+  end
+
   context 'when given an `associations` hash that changes the instance' do
     let(:instance)     { create(:user) }
     let(:action)       { :created }
@@ -38,6 +57,28 @@ RSpec.describe Sequencer::Unit::Import::Common::Model::Associations::Assign, seq
 
     it 'keeps `:action => :unchanged`' do
       expect(process(parameters)).to include(action: :unchanged)
+    end
+
+    it 'does not assign the associations again' do
+      allow(instance).to receive(:assign_attributes).and_call_original
+      process(parameters)
+      expect(instance).not_to have_received(:assign_attributes)
+    end
+  end
+
+  context 'when given the same role_ids in a different order' do
+    let(:instance)     { User.find(create(:agent, roles: Role.where(name: %w[Admin Agent])).id) }
+    let(:associations) { { role_ids: instance.role_ids.reverse } }
+    let(:action)       { :unchanged }
+
+    it 'keeps `:action => :unchanged`' do
+      expect(process(parameters)).to include(action: :unchanged)
+    end
+
+    it 'does not assign the role_ids again' do
+      allow(instance).to receive(:assign_attributes).and_call_original
+      process(parameters)
+      expect(instance).not_to have_received(:assign_attributes)
     end
   end
 

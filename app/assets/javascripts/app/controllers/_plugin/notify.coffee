@@ -77,20 +77,36 @@ class App.Notify extends App.Controller
 
     translatedMessage = App.i18n.translateContent(data.msg)
 
-    if data.link
-      translatedMessage = '<a href="' + data.link + '">' + translatedMessage + '</a>'
+    link = if _.isFunction(data.link) then data.link() else data.link
 
-    $('#notify').noty(
+    if link
+      translatedMessage = '<a href="' + link + '">' + translatedMessage + '</a>'
+
+    closeWith = ['click']
+    closeWith.push('button') if data.timeout is false
+
+    notification = $('#notify').noty(
       text:      translatedMessage
       type:      data.type
       template:  App.view('notify')
         type: data.type
+        timeout: data.timeout
       animation:
         open:    'animated fadeInDown'
         close:   'animated fadeOutDown'
+<<<<<<< be41b66e96267be9c35eda540e25cdde30b0b1b9
       timeout:   if data.sticky then false else (data.timeout || 3800)
       closeWith: ['click']
+=======
+      timeout:   data.timeout ? 3800
+      closeWith: closeWith
+>>>>>>> 4da8472dda2ec0fc509b9be51b7c2981b09c3e9b
     )
+
+    # A function link is resolved again on click, so a toast that stays open follows the user
+    # through the app. The browser reads the href only after the click handlers ran.
+    if _.isFunction(data.link)
+      notification.$bar.find('a').on('click', -> $(@).attr('href', data.link()))
 
   destroy: (e) ->
     e.preventDefault()

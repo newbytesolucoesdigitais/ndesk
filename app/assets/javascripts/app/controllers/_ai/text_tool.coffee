@@ -4,6 +4,15 @@ class TextTool extends App.ControllerAIFeatureBase
   constructor: ->
     super
 
+    callbackAnalyticsStatsAttribute = (value, object, attribute, attributes) ->
+      if _.isEmpty(object.analytics_stats) or object.analytics_stats['total'] is 0
+        return '-'
+
+      App.view('ai/text_tool_feedback')(
+        positive_feedback: object.analytics_stats['positive'] && object.analytics_stats['positive']['percent'] || 0
+        negative_feedback: object.analytics_stats['negative'] && object.analytics_stats['negative']['percent'] || 0
+      )
+
     @genericController = new TextToolIndex(
       el: @el
       id: @id
@@ -11,6 +20,11 @@ class TextTool extends App.ControllerAIFeatureBase
       defaultSortBy: 'name'
       searchBar: true
       searchQuery: @search_query
+      searchShortcuts: [
+        { query: 'active:true', label: __('Active only') }
+        { query: 'created_at:>now-1M', label: __('Created within last month') }
+        { query: 'updated_at:>now-7d', label: __('Updated within last 7 days') }
+      ]
       pageData:
         home: 'text_tools'
         object: __('Writing Assistant Tool')
@@ -27,11 +41,54 @@ class TextTool extends App.ControllerAIFeatureBase
         buttons: [
           { name: __('New Writing Assistant Tool'), 'data-type': 'new', class: 'btn--success' }
         ]
+        tableExtend: {
+          callbackAttributes:
+            analytics_stats: [ callbackAnalyticsStatsAttribute ]
+          customActions: [
+            {
+              name: 'download-feedback-report'
+              display: __('Download feedback report')
+              icon: 'download'
+              class: 'js-downloadFeedbackReport'
+              callback: @downloadFeedbackReport
+            }
+            {
+              name: 'reset-feedback-timestamp'
+              display: __('Reset feedback')
+              icon: 'reload'
+              class: 'js-resetFeedbackTimestamp'
+              callback: @resetFeedbackTimestamp
+            }
+          ]
+        }
       container: @el.closest('.content')
       renderCallback: @renderCallback
     )
 
     @controllerBind('config_update', @configHasChanged)
+
+  downloadFeedbackReport: (id) ->
+    text_tool = App.AITextTool.find(id)
+
+    filters =
+      triggered_by_type: 'AI::TextTool'
+      triggered_by_id:   id
+
+    # Only limit the report to feedback since the last reset if one happened;
+    #   otherwise the report should collect everything.
+    filters.created_after = text_tool.analytics_stats_reset_at if text_tool.analytics_stats_reset_at
+
+    App.AIAnalyticsDownload.request(type: 'with_usages', filters: filters)
+
+  resetFeedbackTimestamp: (id) =>
+    @ajax(
+      id:          'reset_feedback_timestamp'
+      type:        'PUT'
+      url:         "#{@apiPath}/ai_text_tools/#{id}/reset_analytics"
+      processData: true
+      success: (data) =>
+        @genericController.render()
+    )
 
   configHasChanged: (config) =>
     return if config.name isnt 'ai_assistance_text_tools'
@@ -40,6 +97,7 @@ class TextTool extends App.ControllerAIFeatureBase
 
   renderCallback: =>
     @renderAlert()
+    @renderProviderModal('text_tool')
 
     if @hasUpdatedConfig
       @hasUpdatedConfig = false

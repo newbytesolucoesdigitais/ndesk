@@ -42,7 +42,7 @@ UI Element options:
 
 **attribute.skip_unknown_attributes**
 
-- Skips rendering of unknown attributes (default: false)
+- Skips rendering of unknown attributes and renders the defaults when none is left (default: false)
 
 ###
 
@@ -68,9 +68,15 @@ class App.UiElement.ApplicationAction
         name: __('AI')
         model: 'AI'
 
+<<<<<<< be41b66e96267be9c35eda540e25cdde30b0b1b9
     if attribute.ticket_distribution
       groups.distribution =
         name: __('Ticket Distribution')
+=======
+    if attribute.checklist
+      groups.checklist =
+        name: __('Checklists')
+>>>>>>> 4da8472dda2ec0fc509b9be51b7c2981b09c3e9b
 
     # merge config
     elements = {}
@@ -85,6 +91,8 @@ class App.UiElement.ApplicationAction
             elements["#{groupKey}.note"] = { name: 'note', display: __('Note') }
           when 'ai'
             elements["#{groupKey}.ai_agent"] = { name: 'ai_agent', display: __('AI Agent') }
+          when 'checklist'
+            elements["#{groupKey}.add_from_template"] = { name: 'add_from_template', display: __('Add checklist template') }
       else
         for row in App[groupMeta.model].configure_attributes
 
@@ -265,7 +273,10 @@ class App.UiElement.ApplicationAction
     )
 
     # build initial params
-    if _.isEmpty(params[attribute.name])
+    paramValue = params[attribute.name]
+    paramValue = _.pick(paramValue, _.keys(elements)) if attribute.skip_unknown_attributes
+
+    if _.isEmpty(paramValue)
 
       for groupAndAttribute in defaults
 
@@ -277,6 +288,7 @@ class App.UiElement.ApplicationAction
 
     else
 
+<<<<<<< be41b66e96267be9c35eda540e25cdde30b0b1b9
       for groupAndAttribute, meta of params[attribute.name]
         # Stored data can be out of shape (e.g. null); the row is built with empty meta instead of failing. The
         # distribution action still sees its stored key in buildValue and opens with the empty option.
@@ -284,6 +296,9 @@ class App.UiElement.ApplicationAction
 
         # Skip unknown attributes.
         continue if attribute.skip_unknown_attributes and !_.includes(_.keys(elements), groupAndAttribute)
+=======
+      for groupAndAttribute, meta of paramValue
+>>>>>>> 4da8472dda2ec0fc509b9be51b7c2981b09c3e9b
 
         # build and append
         element = @placeholder(item, attribute, params, groups, elements)
@@ -324,11 +339,13 @@ class App.UiElement.ApplicationAction
     selection
 
   # disable - if we only have one attribute
+  # Scope to the row actions only, otherwise the unrelated token remove buttons
+  #   (`.token-close.js-remove`) of multi-select value fields get disabled too.
   @disableRemoveForOneAttribute: (elementFull) ->
     if elementFull.find('.js-attributeSelector select').length > 1
-      elementFull.find('.js-remove').removeClass('is-disabled')
+      elementFull.find('.js-rowActions .js-remove').removeClass('is-disabled')
     else
-      elementFull.find('.js-remove').addClass('is-disabled')
+      elementFull.find('.js-rowActions .js-remove').addClass('is-disabled')
 
   @updateAttributeSelectors: (elementFull) ->
 
@@ -352,7 +369,7 @@ class App.UiElement.ApplicationAction
 
     groupAndTypeMatch = groupAndAttribute.match(/^([\w]+)\.([\w]+)$/) || []
 
-    for elem in ['Notification', 'Attribute', 'Article', 'AI']
+    for elem in ['Notification', 'Attribute', 'Article', 'AI', 'Checklist']
       if groupAndTypeMatch[1] isnt elem.toLowerCase()
         elementRow.find(".js-set#{elem}").html('').addClass('hide')
 
@@ -360,6 +377,8 @@ class App.UiElement.ApplicationAction
       @buildNotificationArea(groupAndTypeMatch[2], elementFull, elementRow, groupAndAttribute, elements, meta, attribute)
     else if groupAndTypeMatch[1] == 'ai'
       @buildAIArea(groupAndTypeMatch[2], elementFull, elementRow, groupAndAttribute, elements, meta, attribute)
+    else if groupAndTypeMatch[1] == 'checklist'
+      @buildChecklistArea(groupAndTypeMatch[2], elementFull, elementRow, groupAndAttribute, elements, meta, attribute)
     else if groupAndTypeMatch[1] == 'article' && !attribute.article_body_cc_only
       @buildArticleArea(groupAndTypeMatch[2], elementFull, elementRow, groupAndAttribute, elements, meta, attribute)
     else
@@ -577,7 +596,12 @@ class App.UiElement.ApplicationAction
       for recipient in meta.recipient
         if key is recipient
           selected = true
-      columnSelectRecipientUserOptions.push({ value: key, name: "#{user.firstname} #{user.lastname}", selected: selected })
+      u = if user instanceof App.User then user else new App.User(user)
+      columnSelectRecipientUserOptions.push
+        value: key
+        name: u.displayName()
+        selected: selected
+    columnSelectRecipientUserOptions = _.sortBy(columnSelectRecipientUserOptions,(item) -> item.name?.toLowerCase())
 
     columnSelectRecipient = new App.ColumnSelect
       attribute:
@@ -605,15 +629,16 @@ class App.UiElement.ApplicationAction
 
       notificationElement.find('.js-recipient select').replaceWith(selectionRecipient)
 
+      # meta.webhook_id was a single id in the past (single-select); the multi select
+      #   handles both a single id and an array, and always submits an array.
       if App.Webhook.search(filter: { active: true }).length isnt 0 || !_.isEmpty(meta.webhook_id)
-        webhookSelection = App.UiElement.select.render(
+        webhookSelection = App.UiElement.multi_tree_select.render(
           name: "#{name}::webhook_id"
-          multiple: false
+          multiple: true
           null: false
           relation: 'Webhook'
           value: meta.webhook_id
           translate: false
-          nulloption: true
         )
       else
         webhookSelection = App.view('generic/ticket_perform_action/webhook_not_available')( attribute: attribute )
@@ -704,15 +729,16 @@ class App.UiElement.ApplicationAction
       meta: meta || {}
     ))
 
+    # meta.ai_agent_id was a single id in the past (single-select); the multi select
+    #   handles both a single id and an array, and always submits an array.
     aiAgentSelection = if App.AIAgent.search(filter: { active: true }).length isnt 0 || !_.isEmpty(meta.ai_agent_id)
-      App.UiElement.select.render(
+      App.UiElement.multi_tree_select.render(
         name: "#{name}::ai_agent_id"
-        multiple: false
+        multiple: true
         null: false
         relation: 'AIAgent'
         value: meta.ai_agent_id
         translate: false
-        nulloption: true
       )
     else
       App.view('generic/ticket_perform_action/ai_agent_not_available')( attribute: attribute )
@@ -720,6 +746,42 @@ class App.UiElement.ApplicationAction
     aiElement.find('.js-ai-agents').html(aiAgentSelection)
 
     elementRow.find('.js-setAI').html(aiElement).removeClass('hide')
+
+  @buildChecklistArea: (checklistType, elementFull, elementRow, groupAndAttribute, elements, meta, attribute) ->
+    elementRow.find('.js-setChecklist').empty()
+
+    name = "#{attribute.name}::checklist.#{checklistType}"
+
+    checklistElement = $( App.view('generic/ticket_perform_action/checklist')() )
+
+    templateId    = meta?.checklist_template_id
+    storedExists  = Boolean(templateId) && App.ChecklistTemplate.exists(templateId)
+    storedDeleted = Boolean(templateId) && !storedExists
+
+    templateSelection = if App.ChecklistTemplate.search(filter: { active: true }).length isnt 0 || storedExists
+      # A stored template that is inactive by now stays selected, marked by its display name, as
+      #   a stored webhook does, also when it is the only one left to list. A deleted one is not
+      #   offered again: the empty placeholder is preselected, so the rule cannot be saved until
+      #   an active one is picked.
+      App.UiElement.select.render(
+        name: "#{name}::checklist_template_id"
+        multiple: false
+        nulloption: storedDeleted
+        relation: 'ChecklistTemplate'
+        value: if storedDeleted then '' else templateId
+        translate: false
+      )
+    else
+      # The hidden input keeps the stored id, so the action survives an edit of the rule, and a new
+      #   one without a template fails validation instead of silently dropping out of the payload.
+      App.view('generic/ticket_perform_action/checklist_notice')(
+        name: name
+        value: templateId || ''
+      )
+
+    checklistElement.find('.js-checklist-templates').html(templateSelection)
+
+    elementRow.find('.js-setChecklist').html(checklistElement).removeClass('hide')
 
   @buildArticleArea: (articleType, elementFull, elementRow, groupAndAttribute, elements, meta, attribute) ->
 

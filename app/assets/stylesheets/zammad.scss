@@ -1,3 +1,6 @@
+@use 'sass:list';
+@use 'sass:string';
+
 $high-priority-color: hsl(360, 71%, 60%);
 $low-priority-color: hsl(200, 68%, 73%);
 $minWidth: 1024px;
@@ -114,7 +117,6 @@ $mobileNavigationWidthOpen: 220px;
   --table-border: hsl(0, 0%, 69%);
   --table-header-background: hsla(0, 0%, 0%, 0.1);
 }
-
 // dark mode
 [data-theme='dark'] {
   --button-action-color: hsl(0, 0%, 80%);
@@ -210,6 +212,12 @@ $mobileNavigationWidthOpen: 220px;
 
 @mixin dark {
   [data-theme='dark'] & {
+    @content;
+  }
+}
+
+@mixin light {
+  [data-theme='light'] & {
     @content;
   }
 }
@@ -754,12 +762,7 @@ pre code {
   }
 
   &--icon--last .icon {
-    @include bidi-style(
-      margin-left,
-      5px,
-      margin-right,
-      0
-    ); // so far only used in ticket_zoom secondaryAction dropup
+    @include bidi-style(margin-left, 5px, margin-right, 0); // so far only used in ticket_zoom secondaryAction dropup
   }
 
   &:focus {
@@ -1521,6 +1524,19 @@ pre code {
     background: var(--ai-assist-pink);
     color: var(--text-active);
   }
+
+  &.badge--new {
+    color: hsl(45, 98%, 17%);
+    background: var(--ok-color);
+  }
+
+  &.badge--closed {
+    background: var(--supergood-color);
+  }
+
+  &.badge--ghost {
+    background: var(--ghost-color);
+  }
 }
 
 .key-value {
@@ -1670,6 +1686,10 @@ td.align-right {
   vertical-align: middle;
 }
 
+.table > tbody .is-clickable {
+  cursor: pointer;
+}
+
 .table-hover > tbody > tr:hover,
 .table-hover > tbody > tr.is-hover {
   background: var(--background-secondary);
@@ -1713,6 +1733,7 @@ td.align-right {
 }
 
 .table tr.is-inactive,
+.table tr.is-inactive td span.text-tools-feedback-output,
 .table tr td span.is-inactive {
   color: var(--text-muted);
   text-decoration: line-through;
@@ -2180,9 +2201,11 @@ fieldset > .form-group {
     pointer-events: none;
     cursor: not-allowed !important;
 
-    input:read-only.form-control:not(.js-input, .js-objectSelect) {
+    input:read-only.form-control:not(.js-input, .js-objectSelect),
+    textarea:read-only.form-control {
       pointer-events: auto;
       cursor: auto;
+      caret-color: transparent;
     }
   }
 
@@ -2438,6 +2461,11 @@ fieldset > .form-group {
 
 .formGroup--standalone .form-control {
   margin-bottom: 0;
+}
+
+// Form channel spam protection: stacked fields with a medium control width.
+.js-spamProtection .controls {
+  max-width: 32rem;
 }
 
 .controls--select {
@@ -2797,9 +2825,14 @@ input.has-error {
 }
 
 .help-inline:not(:empty) {
+  display: block;
   color: var(--danger-color);
   padding: 2px;
   font-size: 13px;
+
+  &.help-inline--warning {
+    color: var(--bad-color);
+  }
 }
 
 .zammad-form-modal-body {
@@ -2987,6 +3020,70 @@ input.has-error {
       fill: var(--text-muted);
       opacity: 0.5;
     }
+  }
+
+  .searchfield-shortcut {
+    position: absolute;
+
+    @include bidi-style(right, 0, left, auto);
+
+    top: 0;
+    height: 100%;
+    width: 50px;
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    .btn {
+      width: 28px;
+      height: 28px;
+      padding: 4px;
+      display: flex !important;
+      align-items: center;
+      justify-content: center;
+      background: transparent !important;
+      border: 1px solid var(--border) !important;
+      border-radius: 50% !important;
+      box-shadow: none !important;
+
+      .icon {
+        width: 16px;
+        height: 16px;
+        fill: var(--text-muted);
+      }
+
+      &:hover {
+        border-color: var(--border-highlight) !important;
+        box-shadow: 0 0 4px 0 var(--shadow-highlight) !important;
+      }
+
+      &:focus-visible {
+        border-color: var(--border-highlight) !important;
+        box-shadow: 0 0 4px 0 var(--shadow-highlight) !important;
+      }
+    }
+
+    .searchfield-shortcut-docs {
+      color: var(--text-link);
+
+      .icon {
+        fill: currentColor;
+      }
+    }
+
+    li:hover > .searchfield-shortcut-docs,
+    li > .searchfield-shortcut-docs:hover {
+      color: inherit;
+    }
+  }
+
+  &.has-shortcut .empty-search {
+    @include bidi-style(right, 30px, left, auto);
+  }
+
+  &.has-shortcut input[type='search'] {
+    @include bidi-style(padding-right, 60px, padding-left, 0);
   }
 }
 
@@ -3838,6 +3935,21 @@ ol.tabs li {
 
   @include phone {
     width: auto;
+  }
+}
+
+.dashboard-empty-state {
+  width: 350px;
+  max-width: 100%;
+  gap: 40px;
+  text-align: center;
+
+  img {
+    width: 200px;
+  }
+
+  p {
+    margin: 0;
   }
 }
 
@@ -4995,6 +5107,8 @@ footer {
   padding: 0;
   margin-bottom: 9px;
   display: flex;
+  border-bottom: 1px solid var(--background-modifier-border);
+  padding-bottom: 4px;
 
   .icon-holder {
     &:first-child .icon-task-state {
@@ -5009,6 +5123,11 @@ footer {
 
       @include bidi-style(margin-right, 4px, margin-left, 0);
     }
+  }
+
+  .task-addon {
+    color: var(--text-muted);
+    font-size: 13px;
   }
 }
 
@@ -5838,8 +5957,7 @@ li.add .dropdown-nose {
   }
 
   &--unique {
-    /* stylelint-disable-next-line declaration-property-value-no-unknown */
-    background-image: image_url('/assets/images/avatar-bg.png');
+    background-image: url('/assets/images/avatar-bg.png');
     background-size: 300px 226px;
     color: var(--text-inverted);
     line-height: 40px;
@@ -6199,6 +6317,11 @@ a.list-group-item.active > .badge,
   max-width: 400px;
 }
 
+// A tip shown from inside a popover. Both live in 'body', so the later tooltip stacks on top.
+.tooltip--abovePopover {
+  @extend .zIndex-12;
+}
+
 .popover {
   @extend .zIndex-12;
 
@@ -6359,6 +6482,7 @@ a.list-group-item.active > .badge,
   letter-spacing: 0.05em;
 }
 
+.popover .one-column,
 .popover .two-columns,
 .popover .three-columns {
   margin-top: -8px;
@@ -6370,6 +6494,189 @@ a.list-group-item.active > .badge,
 
 .popover .column {
   margin-top: 8px;
+}
+
+// The design gives this popover more room than the shared width of 372px.
+.popover:has(.ticket-overview-popover-content) {
+  width: 575px;
+}
+
+.ticket-overview-popover-headline {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+
+  h2 {
+    flex: 1;
+    min-width: 0;
+
+    @extend .u-textTruncate;
+  }
+
+  // Laid out as a row so that the icon sits on the number's center, instead of on the
+  //   top edge its 'vertical-align' puts it on.
+  .ticket-number-copy {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    flex-shrink: 0;
+    color: var(--text-muted);
+    white-space: nowrap;
+  }
+}
+
+.ticket-overview-popover-badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-top: 8px;
+}
+
+// The count carries the badge, its label and icon stay in the back - as in the checklist
+//   line of the ticket zoom.
+.ticket-overview-popover-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--header-primary);
+  font-size: 13px;
+  text-decoration: none;
+
+  &:hover,
+  &:focus {
+    color: var(--header-primary);
+    text-decoration: none;
+  }
+
+  // Sized as in the checklist line of the ticket zoom, instead of the icon's own 16x14.
+  .icon {
+    width: 14px;
+    height: 12.25px;
+    fill: var(--text-muted);
+  }
+}
+
+.ticket-overview-popover-badge-label {
+  color: var(--text-muted);
+}
+
+// The one-pixel padding lets the AI gradient show as the badge's border.
+.ticket-overview-popover-badge--sentiment {
+  padding: 1px;
+  background: linear-gradient(to right, var(--ai-assist-blue), var(--ai-assist-pink));
+
+  .ticket-overview-popover-badge-label {
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+  }
+}
+
+// The explicit line height keeps the badge at the 24 pixels of the design, whatever
+//   line height the popover's font settles on.
+.ticket-overview-popover-badge-inner {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 5px;
+  line-height: 16px;
+  background: var(--background-popover);
+}
+
+.ticket-overview-popover-section {
+  margin-top: 10px;
+
+  label {
+    display: block;
+    margin-bottom: 4px;
+  }
+
+  p {
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .ticket-overview-popover-note {
+    margin-top: 2px;
+    color: var(--text-muted);
+    font-size: 12px;
+    text-align: right;
+  }
+}
+
+.ticket-overview-popover-ai-divider {
+  height: 1px;
+  margin-top: 8px;
+  background-image: linear-gradient(to right, var(--ai-assist-blue), var(--ai-assist-pink));
+}
+
+// The article bubble of the ticket zoom, scaled down to the popover: its colors, the avatar
+//   beside it and the side that tells the customer from the agent.
+.ticket-overview-popover-article {
+  display: flex;
+  align-items: flex-start;
+  // 5px of the gap are eaten by the negative margin of the internal border.
+  gap: 13px;
+
+  .avatar {
+    flex-shrink: 0;
+    cursor: default;
+  }
+
+  .internal-border {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .textBubble {
+    padding: 14px 20px;
+  }
+
+  p {
+    overflow-wrap: anywhere;
+  }
+
+  // The striped frame of an internal note bleeds past the bubble and would touch the label.
+  &.is-internal {
+    margin-top: 10px;
+  }
+}
+
+// The dark customer color barely stands out from the popover, and the side of the avatar
+//   already tells the direction, so there the bubble keeps the colors of an agent's article.
+.ticket-overview-popover-article--right {
+  flex-direction: row-reverse;
+
+  .textBubble {
+    background: var(--background-article-customer);
+    border-color: var(--border-article-customer);
+    box-shadow: none;
+
+    @include dark {
+      background: var(--background-secondary);
+      border-color: var(--border-alt);
+    }
+  }
+
+  .bubble-arrow {
+    left: auto;
+    right: -6px;
+  }
+
+  .bubble-arrow::after {
+    left: auto;
+    right: 2px;
+    background: var(--background-article-customer);
+    border-color: var(--border-article-customer);
+    box-shadow: none;
+
+    @include dark {
+      background: var(--background-secondary);
+      border-color: var(--border-alt);
+    }
+  }
 }
 
 .popover--notifications {
@@ -6453,6 +6760,12 @@ a.list-group-item.active > .badge,
   .btn {
     margin-top: 3px;
   }
+}
+
+.popover-notificationsActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
 }
 
 .popover-notificationsCounter {
@@ -6851,6 +7164,61 @@ a.list-group-item.active > .badge,
   flex-shrink: 0;
 }
 
+.activity-ai-avatar {
+  &-outer {
+    position: relative;
+    padding: 2px;
+    border-radius: 100%;
+    width: 40px;
+    height: 40px;
+    display: flex;
+    flex-shrink: 0;
+    border: 1px solid transparent;
+    background-clip: border-box;
+    isolation: isolate;
+
+    &::before {
+      content: '';
+      position: absolute;
+      border-radius: 100%;
+      z-index: -1;
+      top: 0;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      width: 100%;
+      height: 100%;
+      background: linear-gradient(to right, var(--ai-assist-blue), var(--ai-assist-pink));
+      animation: 2s rotate infinite linear;
+
+      @media (prefers-reduced-motion: reduce) {
+        animation: none;
+      }
+    }
+
+    @include phone {
+      width: 30px;
+      height: 30px;
+    }
+
+    .icon {
+      fill: var(--text-inverted);
+    }
+  }
+
+  &-inner {
+    border-radius: 100%;
+    background: var(--background-popover);
+    padding: 4px;
+
+    .icon-ai-agent {
+      width: 100%;
+      height: 100%;
+      fill: var(--ai-assist-blue);
+    }
+  }
+}
+
 .activity-body {
   padding: 16px 0 16px 2px;
 
@@ -7166,6 +7534,44 @@ a.list-group-item.active > .badge,
   }
 }
 
+.ticketZoom-emailUnprocessable {
+  max-width: 1080px;
+  margin: 40px auto 0;
+  padding: 0 76px;
+
+  @include phone {
+    margin-top: 30px;
+    padding: 0 10px;
+  }
+
+  .alert {
+    margin-bottom: 0;
+    padding: 10px 20px;
+    border: 1px solid var(--border-alt);
+    border-radius: 2px;
+    font-size: 12px;
+    line-height: 16px;
+  }
+
+  .alert-row {
+    margin: 0;
+  }
+
+  .alert-row + .alert-row {
+    margin-top: 10px;
+  }
+
+  &-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 10px;
+  }
+
+  .ticketZoom &:not(.hide) + .ticket-article {
+    margin-top: 30px;
+  }
+}
+
 .ticketZoom > .overview-navigator {
   margin-top: 32px;
 
@@ -7384,6 +7790,37 @@ a.list-group-item.active > .badge,
   }
 }
 
+// Two key/value pairs sharing one row, e.g. the channel and the accounted time.
+//   The keys keep their width, so they stay aligned with the single column rows.
+.article-meta-row--columns {
+  flex-wrap: wrap;
+
+  .article-meta-value {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+
+  @include phone {
+    .article-meta-value {
+      // Fill the rest of the line, so the following key starts on a new one.
+      // 50px = .article-meta-key width, 8px = .article-meta-value margin.
+      min-width: calc(100% - 50px - 8px);
+    }
+  }
+}
+
+// The activity type is admin defined and can be long, so the line is ellipsized. Together
+//   with the truncated accounted time above it, it can never grow a third line. Only the
+//   marked up type keeps the normal text color, the label around it stays muted.
+.article-meta-activity-type {
+  @extend .u-textTruncate;
+
+  b {
+    color: var(--text-inverted);
+    font-weight: 400;
+  }
+}
+
 .article-meta-icon {
   fill: var(--text-inverted);
   vertical-align: top;
@@ -7551,6 +7988,23 @@ a.list-group-item.active > .badge,
   padding: 5px;
   border-radius: 5px;
   margin: -5px;
+}
+
+.kb-ai-generate-wrapper {
+  position: relative;
+
+  &::after {
+    content: ' ';
+    position: absolute;
+    width: 88%; // Minus the plus
+    right: 0;
+    bottom: 0;
+    background-image: linear-gradient(to right, var(--ai-assist-blue), var(--ai-assist-pink));
+    background-size: 100% 2px;
+    background-position: 0 100%;
+    background-repeat: no-repeat;
+    padding-bottom: 2px;
+  }
 }
 
 .is-internal .internal-border {
@@ -8431,6 +8885,11 @@ a.quote-reply-embedded,
   }
 }
 
+.text-tools-feedback-output {
+  display: inline-block;
+  min-width: 4em;
+}
+
 .bubble-wrapper {
   @extend .zIndex-6;
 
@@ -8523,6 +8982,10 @@ a.quote-reply-embedded,
   display: flex;
   justify-content: center;
   align-items: center;
+}
+
+.modal-close ~ .modal-title {
+  margin: 0 23px;
 }
 
 .ai-modal-head-icon {
@@ -9358,6 +9821,18 @@ a.quote-reply-embedded,
   padding: 4px 1px;
 }
 
+/* Fixes #6058 - Attachment delete icon disappears when filename is too long
+ * Fixes #6071 - Ticket > Zoom > Sidebar > Tag: Delete icon disappears when name is too long
+ * by adding ellipsis to long names and preventing it from overflowing its container
+ */
+.list-item-name-shrinkable {
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.list-item-add,
+.list-item-insert,
 .list-item-delete {
   padding: 0 10px;
 
@@ -9379,6 +9854,83 @@ a.quote-reply-embedded,
 
 .list-item-delete:hover .icon {
   fill: hsl(1, 77%, 47%);
+}
+
+.list-item-add:hover {
+  color: var(--supergood-color) !important;
+
+  .icon {
+    fill: var(--supergood-color);
+  }
+}
+
+.list-item-insert .icon {
+  width: 14px;
+  height: 14px;
+}
+
+.list-item-insert:hover .icon {
+  fill: var(--highlight);
+}
+
+// Separate the "Suggested knowledge" section from the "+ Link" / "+ AI draft" controls above it.
+.kb-suggestions-title {
+  margin-top: 20px;
+}
+
+.kb-answer-excerpt {
+  display: block;
+  margin-top: 6px;
+}
+
+// Marks an answer link that leaves the agent interface for the public help site (agents without
+// knowledge base permission), like the accessory icon of the navigation entry does.
+.kb-answer-external-icon {
+  width: 12px;
+  height: 12px;
+  flex-shrink: 0;
+  fill: var(--text-muted);
+
+  @include bidi-style(margin-left, 4px, margin-right, 0);
+}
+
+.tasks--standalone.kb-answer-suggestions {
+  margin: 16px 0;
+
+  .task {
+    background: var(--background-modifier-accent);
+    border-bottom: none;
+    padding: 10px;
+    margin-bottom: 10px;
+
+    &:last-child {
+      margin-bottom: 0;
+    }
+  }
+}
+
+.kb-answer-attributes {
+  margin-top: 18px;
+  row-gap: 8px;
+
+  // Dates live in their own row container, so a following attribute container continues the row
+  // rhythm instead of opening a new block.
+  + .kb-answer-attributes {
+    margin-top: 8px;
+  }
+
+  label {
+    margin-bottom: 1px;
+  }
+}
+
+// Tag list of a knowledge base answer (popover and AI draft modal). Flex, so the gap does the
+// spacing and no separator characters are needed between the tag links.
+.kb-answer-tags {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 8px;
+  row-gap: 2px;
 }
 
 li.list-item-none {
@@ -9475,6 +10027,10 @@ li.list-item-none {
         height: 100%;
         background: linear-gradient(to right, var(--ai-assist-blue), var(--ai-assist-pink));
         animation: 2s rotate infinite linear;
+
+        @media (prefers-reduced-motion: reduce) {
+          animation: none;
+        }
       }
 
       @include phone {
@@ -10305,6 +10861,13 @@ li.list-item-none {
   display: block;
 }
 
+// The `??` list mixes these with single-line entries and section headers, so they get the same
+// vertical rhythm instead of the compact height.
+.dropdown.dropdown--actions .text-modules-box li.with-category {
+  height: auto;
+  padding: 8px 15px;
+}
+
 .dropdown li:not(:first-child) {
   box-shadow: 0 1px rgba(255, 255, 255, 0.13) inset;
 }
@@ -10342,6 +10905,10 @@ li.list-item-none {
   &:hover,
   &.is-active {
     background: none;
+    cursor: default;
+  }
+
+  > a {
     cursor: default;
   }
 }
@@ -10423,6 +10990,10 @@ li.list-item-none {
     a {
       padding: 11px 18px;
     }
+  }
+
+  .icon-checkmark {
+    fill: white;
   }
 }
 
@@ -11970,6 +12541,7 @@ label + .wizard-buttonList {
   border: 1px solid var(--border-alt);
   border-radius: 5px;
   margin: 0 5px;
+  min-width: 0;
 
   > .form-group:last-child {
     margin-bottom: 0;
@@ -12113,6 +12685,10 @@ output {
   &.zammad-switch--green input:checked + label {
     background: var(--supergood-color);
   }
+
+  + h1, + h2, + h3, + h4, + h5, + h6 {
+    margin: 0;
+  }
 }
 
 .zammad-switch label {
@@ -12140,7 +12716,16 @@ output {
     box-shadow:
       0 0 0 1px rgba(0, 0, 0, 0.05),
       0 1px 3px rgba(0, 0, 0, 0.2);
-    background: var(--background-secondary);
+
+    // Lighter knob color for better visibility in dark mode.
+    //   https://github.com/zammad/zammad/issues/5983
+    @include dark {
+      background: var(--background-quaternary-alt);
+    }
+
+    @include light {
+      background: var(--background-secondary);
+    }
 
     @include rtl(transform, translateX(70%));
   }
@@ -12251,7 +12836,15 @@ output {
   padding: 10px 5px 6px;
   margin: 0;
 
-  label {
+  .day-time-separator {
+    color: var(--text-muted);
+    font-size: 13px;
+    margin-bottom: 6px;
+    cursor: default;
+  }
+
+  label,
+  .day-time-separator {
     text-align: center;
   }
 
@@ -12370,6 +12963,15 @@ output {
       > .form-group {
         margin-left: 0;
         margin-right: 0;
+
+        &:last-child {
+          padding: 0;
+          margin-bottom: 0;
+
+          > .formGroup-label {
+            margin-bottom: 0;
+          }
+        }
       }
 
       > .checkbox,
@@ -12985,7 +13587,8 @@ output {
   color: var(--text-inverted);
   padding: 0 14px 11px;
   position: absolute;
-  min-width: 0;
+  min-width: 0; /* for unsupported browsers that don't support max-content below */
+  min-width: max-content;
   cursor: default;
 
   &.datepicker-rtl {
@@ -13017,6 +13620,7 @@ output {
   th,
   td {
     border: none;
+    background: transparent;
   }
 
   .next,
@@ -13161,24 +13765,39 @@ output {
     margin: 0 auto 10px;
 
     .noty_message {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      max-width: 500px;
       pointer-events: auto;
-      display: inline-block;
       background: rgba(0, 0, 0, 0.75);
       padding: 10px 15px 8px;
       border-radius: 3px;
       color: var(--text-inverted);
     }
 
-    .icon {
-      vertical-align: middle;
-      margin-top: -3px;
+    .noty_close {
+      @include bidi-style(margin-left, auto, margin-right, 0);
 
-      @include bidi-style(margin-right, 5px, margin-left, 0);
+      .icon-diagonal-cross {
+        width: 10px;
+        height: 10px;
+        color: var(--text-muted);
+      }
+
+      &:hover .icon-diagonal-cross {
+        color: var(--text-active);
+      }
+    }
+
+    .icon {
+      flex-shrink: 0;
     }
 
     a {
       color: inherit;
       text-decoration: none;
+      display: block;
     }
   }
 }
@@ -13647,8 +14266,8 @@ output {
     overflow: hidden;
 
     &.is-picking {
-      cursor: /* stylelint-disable-next-line declaration-property-value-no-unknown */
-        image_url('/assets/images/eyedropper.gif') 0 15,
+      cursor:
+        url('/assets/images/eyedropper.gif') 0 15,
         auto;
     }
 
@@ -14024,8 +14643,6 @@ output {
   table {
     table-layout: auto;
     width: 100%;
-    overflow: auto;
-    -webkit-overflow-scrolling: touch;
     word-break: keep-all;
 
     col {
@@ -14080,6 +14697,8 @@ output {
     border-radius: 6px;
     border: 0;
     background-color: var(--background-modifier-border);
+    white-space: pre-wrap;
+    word-break: break-all;
 
     code {
       padding: 0;
@@ -14088,9 +14707,11 @@ output {
   }
 
   code {
-    padding: 3px;
+    padding: 1px 3px;
     border-radius: 6px;
     background-color: var(--background-modifier-border);
+    white-space: pre-wrap;
+    overflow-wrap: break-word;
   }
 
   hr {
@@ -14134,7 +14755,7 @@ output {
       [style*='color:rgb(246, 211, 102)'], [style*='color: rgb(246, 211, 102)'], /* orange 4 */
       [style*='color:rgb(170, 214, 164)'], [style*='color: rgb(170, 214, 164)'], /* green 4 */
       [style*='color:rgb(122, 202, 247)'], [style*='color: rgb(122, 202, 247)'], /* blue 4 */
-      [style*='color:rgb(201, 135, 236)'] [style*='color: rgb(201, 135, 236)'] /* purple 4 */
+      [style*='color:rgb(201, 135, 236)'], [style*='color: rgb(201, 135, 236)'] /* purple 4 */
     ) {
       color: inherit !important;
     }
@@ -14277,6 +14898,10 @@ output {
 
 .detail-search-header {
   margin: 20px 0 32px;
+
+  .searchfield input[type='search']:not(.is-empty, :placeholder-shown) ~ .searchfield-shortcut {
+    display: none;
+  }
 }
 
 .batch-overlay {
@@ -14296,6 +14921,35 @@ output {
 
   &.is-visible {
     display: block;
+  }
+
+  &.is-loading {
+    cursor: default;
+
+    .batch-overlay-circle,
+    .batch-overlay-cancel,
+    .batch-overlay-box {
+      visibility: hidden !important;
+    }
+  }
+
+  &-loading {
+    display: none;
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    align-items: center;
+
+    .is-loading & {
+      display: flex;
+    }
+  }
+
+  &-loading-label {
+    @include bidi-style(margin-left, 10px, margin-right, 0);
+
+    margin-top: 1px;
   }
 
   &-backdrop {
@@ -14532,6 +15186,16 @@ output {
 
       &:nth-child(n + 4) {
         display: none;
+      }
+
+      // The priority icon column pushes the ticket number one cell further.
+      &.table-priority-icon ~ td:nth-child(3) {
+        flex-shrink: 0;
+      }
+
+      &.table-priority-icon ~ td:nth-child(4) {
+        display: block;
+        flex-shrink: 1;
       }
     }
 
@@ -14829,7 +15493,7 @@ output {
     $rainbow: ();
 
     @while $i <= 360 {
-      $rainbow: append($rainbow, unquote('hsl(#{$i},100%,50%)'), comma);
+      $rainbow: list.append($rainbow, string.unquote('hsl(#{$i},100%,50%)'), comma);
       $i: $i + 60;
     }
 
@@ -14837,8 +15501,8 @@ output {
     background: linear-gradient(to right, $rainbow);
     position: relative;
     overflow: hidden;
-    cursor: /* stylelint-disable-next-line declaration-property-value-no-unknown */
-      image_url('/assets/images/colorcircle.gif') 8 8,
+    cursor:
+      url('/assets/images/colorcircle.gif') 8 8,
       auto;
     user-select: none;
   }
@@ -15077,6 +15741,10 @@ body.fit {
   margin-bottom: 5px;
 }
 
+.gap-16 {
+  gap: 16px;
+}
+
 /*
 
   Firefox minimum content bugfix
@@ -15173,17 +15841,23 @@ body.fit {
   flex-basis: 100%;
 }
 
+.one-column,
 .two-columns,
 .three-columns,
 .wrap {
   flex-wrap: wrap;
 }
 
+.one-column,
 .two-columns,
 .three-columns {
   @include phone {
     display: block;
   }
+}
+
+.one-column > .column {
+  width: 100%;
 }
 
 .two-columns > .column {
@@ -16134,15 +16808,24 @@ div.accounted-time-value {
     padding-right: 4px;
     padding-top: 10px;
     padding-bottom: 5px; // make sure the value is aligned vertically with the checkbox and the dropdown menu
-    overflow-wrap: break-word;
-    overflow-wrap: break-word;
+    overflow-wrap: anywhere; // unlike break-word, also lets a long word shrink the flex item instead of overflowing the row
 
     &.edit-widget-active {
       padding-top: 5px;
       padding-bottom: 3px;
-
-      @include bidi-style(padding-left, 0, padding-right, 4px);
+      padding-left: 0;
+      padding-right: 0;
     }
+  }
+
+  // Not while editing, else the indentation of the edit widget template shows.
+  .checklistItemValue:not(.edit-widget-active) {
+    white-space: pre-wrap;
+  }
+
+  // The edit buttons take the place of the action menu, but are wider, so the text keeps the rest free.
+  .checklistItemValue--editable:not(.edit-widget-active) {
+    @include bidi-style(padding-right, 32px, padding-left, 4px);
   }
 
   .checkbox-replacement-readonly,
@@ -16184,6 +16867,16 @@ div.accounted-time-value {
 
   .dropdown-container {
     flex-shrink: 0;
+
+    // As large as the edit buttons taking its place, and inside the row, so its focus ring is not cut off.
+    .dropdown--actions > .btn {
+      width: 30px;
+      height: 30px;
+      min-height: 0;
+      margin: 5px;
+      padding: 0;
+      justify-content: center;
+    }
 
     .icon-checkmark {
       fill: white;
@@ -16264,6 +16957,41 @@ div.accounted-time-value {
 .checklistItemEdit,
 .checklistTitleEdit {
   flex-grow: 1;
+}
+
+// Matches the display value, so the text does not move when editing starts.
+.checklistItemEdit {
+  display: flex;
+  align-items: flex-start;
+  height: auto;
+
+  .form-control {
+    padding: 4px 3px 1px;
+    overflow: hidden;
+    resize: none;
+  }
+
+  .form-control:first-child {
+    border-radius: 3px;
+  }
+
+  // Next to the last line, where typing ends. Apart from the field, so its focus ring stays visible, and
+  //   with the confirm button under the action menu it replaces.
+  .input-group-btn {
+    flex-shrink: 0;
+    align-self: flex-end;
+    width: auto;
+
+    @include ltr(margin, 0 5px 0 4px);
+    @include rtl(margin, 0 4px 0 5px);
+
+    > .btn:first-child {
+      margin-left: 0;
+
+      @include bidi-style(border-top-left-radius, 4px, border-top-right-radius, 0);
+      @include bidi-style(border-bottom-left-radius, 4px, border-bottom-right-radius, 0);
+    }
+  }
 }
 
 .checklistStart {
@@ -16465,6 +17193,7 @@ div.accounted-time-value {
   }
 }
 
+<<<<<<< be41b66e96267be9c35eda540e25cdde30b0b1b9
 .csat-modal {
   &__label {
     font-weight: 600;
@@ -16606,5 +17335,70 @@ div.accounted-time-value {
       width: 70px;
       margin-top: 4px;
     }
+=======
+.package {
+  &-table-heading {
+    margin-top: 30px;
+  }
+
+  &-action-header {
+    width: 100px;
+  }
+
+  &-action-cell {
+    overflow: visible !important;
+    text-align: right;
+    width: 50px;
+  }
+
+  &-action-toggle {
+    padding: 0;
+  }
+}
+
+.audit-log-diff {
+  --diff-removed-background: hsl(355, 100%, 97%);
+  --diff-removed-text: hsl(356, 73%, 41%);
+  --diff-added-background: hsl(137, 100%, 95%);
+  --diff-added-text: hsl(134, 60%, 33%);
+
+  @include dark {
+    --diff-removed-background: hsla(4, 70%, 60%, 0.15);
+    --diff-removed-text: hsl(4, 89%, 71%);
+    --diff-added-background: hsla(140, 60%, 50%, 0.15);
+    --diff-added-text: hsl(137, 55%, 62%);
+  }
+
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  font-family: monospace;
+  font-size: 12px;
+  line-height: 1.7;
+  overflow: auto;
+
+  &-line {
+    padding: 0 10px;
+    white-space: pre-wrap;
+
+    &--removed {
+      background: var(--diff-removed-background);
+      color: var(--diff-removed-text);
+    }
+
+    &--added {
+      background: var(--diff-added-background);
+      color: var(--diff-added-text);
+    }
+  }
+
+  &-sign {
+    display: inline-block;
+    width: 14px;
+  }
+
+  &-empty {
+    color: var(--text-muted);
+    padding: 10px;
+>>>>>>> 4da8472dda2ec0fc509b9be51b7c2981b09c3e9b
   }
 }

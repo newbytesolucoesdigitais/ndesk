@@ -41,6 +41,7 @@ Rails.application.config.content_security_policy do |policy| # rubocop:disable M
 
   policy.base_uri :self, base_uri
 
+<<<<<<< be41b66e96267be9c35eda540e25cdde30b0b1b9
   policy.default_src :self, :ws, :wss, 'https://images.zammad.com'
   policy.font_src    :self, :data
   policy.img_src     '*', :data, :blob
@@ -53,19 +54,42 @@ Rails.application.config.content_security_policy do |policy| # rubocop:disable M
   # NDESK-60: os Aplicativos do NChat emolduram o NDesk em iframe. Origem exata: https, sem wildcard.
   # Allowlist e trade-offs em docs/adr/0001-nchat-embed-frame-ancestors.md.
   policy.frame_ancestors :self, 'https://chat.newbyte.net.br', 'https://nchat.newbyte.net.br'
+=======
+  # Allow embedding videos from the built-in providers (YouTube, Vimeo) and from
+  # any self-hosted media server the admin has whitelisted. Evaluated per request
+  # so newly whitelisted servers take effect without a restart. Returns the list
+  # of origins; CSP wraps a proc's array result into individual frame-src sources.
+  frame_src = proc do
+    VideoEmbed.frame_src
+  end
+
+  policy.default_src     :self
+  policy.connect_src     :self, :ws, :wss, 'https://images.zammad.com'
+  policy.font_src        :self, :data
+  policy.frame_ancestors :self
+  policy.frame_src       frame_src
+  policy.img_src         '*', :data, :blob
+  policy.object_src      :none
+  policy.script_src      :self, :unsafe_eval
+  policy.style_src       :self, :unsafe_inline
+>>>>>>> 4da8472dda2ec0fc509b9be51b7c2981b09c3e9b
 
   if Rails.env.development?
     websocket_uris = proc do
+      # Match the websocket port the frontend actually uses (per-process ENV in dev,
+      #   see SessionsController#config_frontend), falling back to the stored setting.
+      websocket_port = ENV['ZAMMAD_WEBSOCKET_PORT'].presence || Setting.get('websocket_port')
+
       [
         "ws://#{ViteRuby.config.host_with_port}",
-        "ws://#{ViteRuby.config.host}:#{Setting.get('websocket_port')}",
+        "ws://#{ViteRuby.config.host}:#{websocket_port}",
         "ws://#{ViteRuby.config.host}:#{ENV['ZAMMAD_RAILS_PORT'] || 3000}/cable",
 
         # Include localhost URIs as well, to cover local setups where ViteRuby is configured to use another hostname.
         *(if ViteRuby.config.host != 'localhost'
             [
               "ws://localhost:#{ViteRuby.config.port}",
-              "ws://localhost:#{Setting.get('websocket_port')}",
+              "ws://localhost:#{websocket_port}",
               "ws://localhost:#{ENV['ZAMMAD_RAILS_PORT'] || 3000}/cable",
             ]
           end)

@@ -3,7 +3,7 @@
 require 'rails_helper'
 
 RSpec.describe Service::User::TwoFactor::RemoveMethodCredentials do
-  subject(:service) { described_class.new(user:, method_name:, credential_id:) }
+  subject(:service_result) { described_class.with_current_user(user).execute(method_name:, credential_id:) }
 
   let(:user)          { create(:agent) }
   let(:method_name)   { 'security_keys' }
@@ -18,18 +18,28 @@ RSpec.describe Service::User::TwoFactor::RemoveMethodCredentials do
     let(:method_name) { 'nonsense' }
 
     it 'raises an error' do
-      expect { service.execute }
-        .to raise_error(Exceptions::UnprocessableEntity)
+      expect { service_result }
+        .to raise_error(Exceptions::UnprocessableContent, 'The given two-factor method does not exist.')
     end
   end
 
   context 'when method does not have credentials' do
-    let(:user_preference) { create(:user_two_factor_preference, :authenticator_app, user:) }
-    let(:method_name)     { 'authenticator_app' }
+    let(:method_name) { 'authenticator_app' }
+
+    before { create(:user_two_factor_preference, :authenticator_app, user:) }
 
     it 'raises an error' do
-      expect { service.execute }
-        .to raise_error(Exceptions::UnprocessableEntity)
+      expect { service_result }
+        .to raise_error(Exceptions::UnprocessableContent, 'The given two-factor method is not configured yet.')
+    end
+  end
+
+  context 'when the given credentials do not exist' do
+    before { create(:user_two_factor_preference, :security_keys, credential_public_key: 'otherKey', user:) }
+
+    it 'raises an error' do
+      expect { service_result }
+        .to raise_error(Exceptions::UnprocessableContent, "The two-factor credentials you're trying to delete do not exist")
     end
   end
 
@@ -54,13 +64,13 @@ RSpec.describe Service::User::TwoFactor::RemoveMethodCredentials do
         end
 
         it 'removes one of credentials' do
-          expect { service.execute }
+          expect { service_result }
             .to change { credentials?(credential_id) }
             .to be_falsey
         end
 
         it 'keeps other credentials' do
-          expect { service.execute }
+          expect { service_result }
             .not_to change { credentials?(other_credential_id) }
             .from be_truthy
         end
@@ -68,7 +78,7 @@ RSpec.describe Service::User::TwoFactor::RemoveMethodCredentials do
 
       context 'when last credentails are removed' do
         it 'removes whole user preference' do
-          expect { service.execute }
+          expect { service_result }
             .to change { User::TwoFactorPreference.exists?(user_preference.id) }
             .to be_falsey
         end
@@ -79,7 +89,7 @@ RSpec.describe Service::User::TwoFactor::RemoveMethodCredentials do
       let(:enabled) { false }
 
       it 'removes whole user preference' do
-        expect { service.execute }
+        expect { service_result }
           .to change { User::TwoFactorPreference.exists?(user_preference.id) }
           .to be_falsey
       end
@@ -88,8 +98,8 @@ RSpec.describe Service::User::TwoFactor::RemoveMethodCredentials do
 
   context 'when method is not configured' do
     it 'raises an error' do
-      expect { service.execute }
-        .to raise_error(Exceptions::UnprocessableEntity)
+      expect { service_result }
+        .to raise_error(Exceptions::UnprocessableContent, 'The given two-factor method is not configured yet.')
     end
   end
 

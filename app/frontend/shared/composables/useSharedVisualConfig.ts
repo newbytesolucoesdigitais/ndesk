@@ -1,19 +1,17 @@
 // Copyright (C) 2012-2026 Zammad Foundation, https://zammad-foundation.org/
 
-import type { FilePreviewVisualConfig } from '#shared/components/CommonFilePreview/types.ts'
 import type { TooltipVisualConfig } from '#shared/components/CommonTooltip/types.ts'
+import type { EntityAttributesConfig } from '#shared/components/EntityAttributes/types.ts'
 import type { FieldFileVisualConfig } from '#shared/components/Form/fields/FieldFile/types.ts'
-import type { ObjectAttributesConfig } from '#shared/components/ObjectAttributes/types.ts'
 
 export interface SharedVisualConfig {
-  objectAttributes: ObjectAttributesConfig
+  entityAttributes: EntityAttributesConfig
   tooltip: TooltipVisualConfig
-  filePreview?: FilePreviewVisualConfig
   fieldFile?: FieldFileVisualConfig
 }
 
 const currentVisualConfig: SharedVisualConfig = {
-  objectAttributes: {
+  entityAttributes: {
     outer: 'div',
     wrapper: 'section',
     classes: {},
@@ -22,12 +20,9 @@ const currentVisualConfig: SharedVisualConfig = {
     type: 'inline',
     component: () => null,
   },
-  filePreview: {
-    buttonComponent: () => null,
-    buttonProps: {},
-  },
   fieldFile: {
     buttonComponent: () => null,
+    listComponent: () => null,
   },
 }
 

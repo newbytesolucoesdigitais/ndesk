@@ -80,6 +80,19 @@ RSpec.describe Gql::Queries::OnlineNotifications, authenticated_as: :user, type:
       end
     end
 
+    context 'with knowledge base answer translation' do
+      let(:notification) { create(:online_notification, user: user, o: knowledge_base_answer_translation, type_name: 'create') }
+      let(:knowledge_base_answer_translation) { create(:knowledge_base_answer_translation) }
+
+      it 'returns list' do
+        gql.execute(query)
+
+        returned_ids = gql.result.nodes.pluck('id')
+
+        expect(returned_ids).to contain_exactly(gql.id(notification))
+      end
+    end
+
     context 'with some more notifications' do
       let(:notification)              { nil }
       let(:another_user_notification) { nil }
@@ -92,6 +105,21 @@ RSpec.describe Gql::Queries::OnlineNotifications, authenticated_as: :user, type:
         gql.execute(query)
 
         expect(gql.result.nodes.pluck('id')).to eq(notifications.sort_by { |n| n[:created_at] }.reverse.map { |n| gql.id(n) })
+      end
+
+      it 'breaks ties on the timestamp by the newest id first' do
+        tied = Array.new(3) { create(:online_notification, user: user, created_at: DateTime.parse('2024-01-01 12:00:00')) }
+        gql.execute(query)
+
+        expect(gql.result.nodes.pluck('id')).to eq(tied.sort_by(&:id).reverse.map { |n| gql.id(n) })
+      end
+
+      it 'returns no more than the default page size' do
+        allow(Gql::ZammadSchema).to receive(:default_page_size).and_return(3)
+        notifications
+        gql.execute(query)
+
+        expect(gql.result.nodes.pluck('id')).to eq(notifications.sort_by { |n| n[:created_at] }.last(3).reverse.map { |n| gql.id(n) })
       end
     end
 

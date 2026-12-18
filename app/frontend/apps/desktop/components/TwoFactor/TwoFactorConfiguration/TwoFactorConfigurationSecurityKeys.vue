@@ -14,6 +14,7 @@ import { useUserCurrentTwoFactorRemoveMethodCredentialsMutation } from '#shared/
 import { useUserCurrentTwoFactorVerifyMethodConfigurationMutation } from '#shared/entities/user/current/graphql/mutations/two-factor/userCurrentTwoFactorVerifyMethodConfiguration.api.ts'
 import { useUserCurrentTwoFactorInitiateMethodConfigurationLazyQuery } from '#shared/entities/user/current/graphql/queries/two-factor/userCurrentTwoFactorInitiateMethodConfiguration.api.ts'
 import UserError from '#shared/errors/UserError.ts'
+import { getGraphQLErrorType } from '#shared/errors/utils.ts'
 import { MutationHandler, QueryHandler } from '#shared/server/apollo/handler/index.ts'
 import { GraphQLErrorTypes } from '#shared/types/error.ts'
 import type { ObjectLike } from '#shared/types/utils.ts'
@@ -97,6 +98,8 @@ const configurationQuery = new QueryHandler(
   },
 )
 
+const isLoading = configurationQuery.loadingWithoutCachedResult()
+
 const configuration = computed<ObjectLike>(
   () => configurationQuery.result().value?.userCurrentTwoFactorGetMethodConfiguration,
 )
@@ -158,7 +161,8 @@ const tableActions: MenuItem[] = [
 
       if (!removeCredentialsResult?.userCurrentTwoFactorRemoveMethodCredentials?.success) return
 
-      await configurationQuery.refetch()
+      const { error } = await configurationQuery.refetch()
+      if (error) return
 
       props.successCallback?.()
 
@@ -196,7 +200,7 @@ const setupCredential = async () => {
   })
 
   if (
-    initiateQueryResult.error?.graphQLErrors?.[0]?.extensions?.type ===
+    getGraphQLErrorType(initiateQueryResult.error) ===
     'Gql::Concerns::HandlesPasswordRevalidationToken::InvalidTokenError'
   ) {
     redirectToPasswordCheck()
@@ -365,11 +369,7 @@ defineExpose({
 <template>
   <div class="flex flex-col gap-3">
     <template v-if="state === 'overview'">
-      <CommonLoader
-        v-if="configurationQuery.loading().value"
-        class="my-3"
-        :loading="Boolean(configurationQuery.loading().value)"
-      />
+      <CommonLoader v-if="isLoading" class="my-3" :loading="isLoading" />
       <template v-else>
         <CommonLabel>{{
           $t(

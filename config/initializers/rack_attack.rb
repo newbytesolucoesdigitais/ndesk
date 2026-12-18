@@ -1,20 +1,10 @@
 # Copyright (C) 2012-2026 Zammad Foundation, https://zammad-foundation.org/
 
-THROTTLE_PUBLIC_ENDPOINTS = [
-  {
-    url:   '/api/v1/users/password_reset'.freeze,
-    field: 'username',
-  },
-  {
-    url:   '/api/v1/users/email_verify_send'.freeze,
-    field: 'email',
-  },
-  {
-    url:   '/api/v1/users/admin_password_auth'.freeze,
-    field: 'username',
-  },
-].freeze
+require 'rack_attack_setup'
+require 'rack_attack_setup/form_endpoint'
+require 'rack_attack_setup/public_endpoint'
 
+<<<<<<< be41b66e96267be9c35eda540e25cdde30b0b1b9
 # Rack 2.2 still splits query strings on ';' while Rails 8.1 does not (the
 #   SEMICOLON_COMPAT branch was removed), and Rack never parses JSON bodies.
 #   Because of that Rack::Request#params and the controller's params can
@@ -66,3 +56,6 @@ Rack::Attack.throttle('form submits per day', limit: form_limit_per_day_proc, pe
     req.path
   end
 end
+=======
+RackAttackSetup.setup
+>>>>>>> 4da8472dda2ec0fc509b9be51b7c2981b09c3e9b

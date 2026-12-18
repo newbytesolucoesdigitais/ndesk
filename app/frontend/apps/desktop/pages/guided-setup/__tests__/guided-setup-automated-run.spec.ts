@@ -21,6 +21,7 @@ describe('guided setup automated run', () => {
     beforeEach(() => {
       mockApplicationConfig({
         system_init_done: false,
+        dashboard: true,
       })
 
       mockAuthentication(false)
@@ -39,7 +40,6 @@ describe('guided setup automated run', () => {
       const view = await visitView('/guided-setup/automated/run')
 
       expect(view.getByText('Automated setup')).toBeInTheDocument()
-      expect(view.getByIconName('spinner')).toBeInTheDocument()
 
       expect(
         view.getByText('The system was configured successfully. You are being redirected.'),
@@ -94,6 +94,7 @@ describe('guided setup automated run', () => {
     beforeEach(() => {
       mockApplicationConfig({
         system_init_done: true,
+        dashboard: true,
       })
     })
 

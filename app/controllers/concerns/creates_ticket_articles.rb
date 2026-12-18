@@ -5,14 +5,14 @@ module CreatesTicketArticles # rubocop:disable Metrics/ModuleLength
 
   private
 
-  def article_create(ticket, params)
+  def article_create(ticket, params, agent_access: TicketPolicy.new(current_user, ticket).agent_update_access?)
 
     # create article if given
     form_id = params.delete(:form_id)
     subtype = params.delete(:subtype)
 
     # check min. params
-    raise Exceptions::UnprocessableEntity, __("Need at least an 'article body' field.") if params[:body].nil?
+    raise Exceptions::UnprocessableContent, __("Need at least an 'article body' field.") if params[:body].nil?
 
     # fill default values
     if params[:type_id].blank? && params[:type].blank?
@@ -20,7 +20,7 @@ module CreatesTicketArticles # rubocop:disable Metrics/ModuleLength
     end
     if params[:sender_id].blank? && params[:sender].blank?
       sender = 'Customer'
-      if current_user.permissions?('ticket.agent')
+      if agent_access
         sender = 'Agent'
       end
       params[:sender_id] = Ticket::Article::Sender.lookup(name: sender).id
@@ -32,7 +32,7 @@ module CreatesTicketArticles # rubocop:disable Metrics/ModuleLength
     clean_params          = Ticket::Article.param_cleanup(clean_params, true)
 
     # overwrite params
-    if !current_user.permissions?('ticket.agent')
+    if !agent_access
       clean_params[:sender_id] = Ticket::Article::Sender.lookup(name: 'Customer').id
       clean_params.delete(:sender)
       clean_params.delete(:origin_by_id)
@@ -42,6 +42,13 @@ module CreatesTicketArticles # rubocop:disable Metrics/ModuleLength
       end
       clean_params.delete(:type)
       clean_params[:internal] = false
+
+      # Article preferences are internal metadata; only trusted (agent) callers may set them.
+      clean_params.delete(:preferences)
+    end
+
+    if Ticket::Article::Type.lookup(id: clean_params[:type_id])&.name == 'email' && ticket.group.email_address.blank?
+      raise Exceptions::UnprocessableContent, __('This group has no email address configured for outgoing communication.')
     end
 
     article                                    = Ticket::Article.new(clean_params)
@@ -55,22 +62,27 @@ module CreatesTicketArticles # rubocop:disable Metrics/ModuleLength
     # set subtype of present
     article.preferences[:subtype] = subtype if subtype.present?
 
-    article.save!
+    # Article and accounted time are stored in one transaction, so that the
+    #   'after_create_commit' subscription trigger of the article fires only once
+    #   the accounted time is available for the clients as well.
+    ActiveRecord::Base.transaction do
+      article.save!
 
-    # account time
-    if accounted_time_params.present?
-      clean_accounted_time_params = Ticket::TimeAccounting.association_name_to_id_convert(accounted_time_params)
-      clean_accounted_time_params = Ticket::TimeAccounting.param_cleanup(clean_accounted_time_params, true)
+      # account time
+      if accounted_time_params.present?
+        clean_accounted_time_params = Ticket::TimeAccounting.association_name_to_id_convert(accounted_time_params)
+        clean_accounted_time_params = Ticket::TimeAccounting.param_cleanup(clean_accounted_time_params, true)
 
-      time_accounting = Ticket::TimeAccounting.new(
-        ticket_id:         article.ticket_id,
-        ticket_article_id: article.id,
-        **clean_accounted_time_params,
-      )
+        time_accounting = Ticket::TimeAccounting.new(
+          ticket_id:         article.ticket_id,
+          ticket_article_id: article.id,
+          **clean_accounted_time_params,
+        )
 
-      authorize! time_accounting, :create?
+        authorize! time_accounting, :create?
 
-      time_accounting.save!
+        time_accounting.save!
+      end
     end
 
     return article if form_id.blank?
@@ -121,7 +133,7 @@ module CreatesTicketArticles # rubocop:disable Metrics/ModuleLength
       required_keys.each do |key|
         next if attachment[key]
 
-        raise Exceptions::UnprocessableEntity, "Attachment needs '#{key}' param for attachment with index '#{index}'"
+        raise Exceptions::UnprocessableContent, "Attachment needs '#{key}' param for attachment with index '#{index}'"
       end
 
       preferences = {}
@@ -136,7 +148,7 @@ module CreatesTicketArticles # rubocop:disable Metrics/ModuleLength
         base64_data = attachment[:data].gsub(%r{[\r\n]}, '')
         attachment_data = Base64.strict_decode64(base64_data)
       rescue ArgumentError
-        raise Exceptions::UnprocessableEntity, "Invalid base64 for attachment with index '#{index}'"
+        raise Exceptions::UnprocessableContent, "Invalid base64 for attachment with index '#{index}'"
       end
 
       attachments << {

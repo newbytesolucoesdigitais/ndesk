@@ -3,28 +3,27 @@
 require 'rails_helper'
 
 RSpec.describe Sessions::Event::ChatSessionStart do
-  let(:client_id) { SecureRandom.uuid }
-  let(:chat)      { Chat.first }
+  let(:client_id)          { SecureRandom.uuid }
+  let(:customer_client_id) { SecureRandom.uuid }
+  let(:chat)               { Chat.first }
   let(:chat_session) do
-    Sessions.create('customer_session_id', { 'id' => customer.id }, {})
-    Sessions.queue('customer_session_id')
+    Sessions.create(customer_client_id, { 'id' => customer.id }, {})
+    Sessions.queue(customer_client_id)
     Chat::Session.create(
       chat_id:     chat.id,
       user_id:     nil,
-      preferences: { participants: ['customer_session_id'] },
+      preferences: { participants: [customer_client_id] },
       state:       'waiting',
     )
   end
   let!(:agent) do
     agent = create(:agent, preferences: { chat: { active: { chat.id.to_s => 'on' } } })
-    file = File.open('test/data/image/1000x1000.png', 'rb')
-    contents = file.read
     avatar = Avatar.add(
       object:        'User',
       o_id:          agent.id,
       default:       true,
       resize:        {
-        content:   contents,
+        content:   File.binread('test/data/image/1000x1000.png'),
         mime_type: 'image/jpg',
       },
       source:        'web',
@@ -43,9 +42,7 @@ RSpec.describe Sessions::Event::ChatSessionStart do
     Sessions.queue(client_id)
     described_class.new(
       payload:   { 'data' => chat_session.session_id },
-      user_id:   agent.id,
       client_id: client_id,
-      clients:   {},
       session:   { 'id' => agent.id },
     )
   end
@@ -66,9 +63,7 @@ RSpec.describe Sessions::Event::ChatSessionStart do
       Sessions.queue(client_id)
       described_class.new(
         payload:   { 'data' => chat_session.session_id },
-        user_id:   customer.id,
         client_id: client_id,
-        clients:   {},
         session:   { 'id' => customer.id },
       )
     end
@@ -92,9 +87,7 @@ RSpec.describe Sessions::Event::ChatSessionStart do
     let(:subject_with_invalid_session_id) do
       described_class.new(
         payload:   { 'data' => 'not_existing_chat_session_id' },
-        user_id:   agent.id,
         client_id: client_id,
-        clients:   {},
         session:   { 'id' => agent.id },
       )
     end
@@ -114,7 +107,7 @@ RSpec.describe Sessions::Event::ChatSessionStart do
     it 'send out chat_session_start to customer and agent' do
       expect(subject_as_agent.run).to be_nil
 
-      messages_to_customer = Sessions.queue('customer_session_id')
+      messages_to_customer = Sessions.queue(customer_client_id)
       expect(messages_to_customer.count).to eq(1)
       expect(messages_to_customer[0]).to eq(
         'event' => 'chat_session_start',
@@ -138,7 +131,7 @@ RSpec.describe Sessions::Event::ChatSessionStart do
             'user_id'     => agent.id,
             'state'       => 'running',
             'preferences' => hash_including(
-              'participants' => ['customer_session_id', client_id]
+              'participants' => [customer_client_id, client_id]
             ),
             'id'          => chat_session.id,
             'chat_id'     => chat_session.chat_id,
@@ -158,7 +151,7 @@ RSpec.describe Sessions::Event::ChatSessionStart do
       agent.save!
       expect(subject_as_agent.run).to be_nil
 
-      messages_to_customer = Sessions.queue('customer_session_id')
+      messages_to_customer = Sessions.queue(customer_client_id)
       expect(messages_to_customer.count).to eq(1)
       expect(messages_to_customer[0]).to eq(
         'event' => 'chat_session_start',
@@ -182,7 +175,7 @@ RSpec.describe Sessions::Event::ChatSessionStart do
             'user_id'     => agent.id,
             'state'       => 'running',
             'preferences' => hash_including(
-              'participants' => ['customer_session_id', client_id]
+              'participants' => [customer_client_id, client_id]
             ),
             'id'          => chat_session.id,
             'chat_id'     => chat_session.chat_id,
@@ -194,11 +187,22 @@ RSpec.describe Sessions::Event::ChatSessionStart do
     end
   end
 
+  context 'when starting a chat session that has tags' do
+    it 'sends the tags to the agent' do
+      chat_session.tag_add('vip', 1)
+      subject_as_agent.run
+
+      expect(Sessions.queue(client_id).first).to include(
+        'data' => hash_including('session' => hash_including('tags' => ['vip']))
+      )
+    end
+  end
+
   context 'when starting a chat session as agent with transferred conversation' do
     it 'send out chat_session_start to customer and agent with already created messages' do
       chat_message_history
       expect(subject_as_agent.run).to be_nil
-      messages_to_customer = Sessions.queue('customer_session_id')
+      messages_to_customer = Sessions.queue(customer_client_id)
       expect(messages_to_customer.count).to eq(0)
 
       messages_to_agent = Sessions.queue(client_id)
@@ -210,7 +214,7 @@ RSpec.describe Sessions::Event::ChatSessionStart do
             'user_id'     => agent.id,
             'state'       => 'running',
             'preferences' => hash_including(
-              'participants' => ['customer_session_id', client_id]
+              'participants' => [customer_client_id, client_id]
             ),
             'messages'    => array_including(
               hash_including(

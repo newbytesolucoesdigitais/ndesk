@@ -37,7 +37,7 @@ class App.KnowledgeBaseReaderListContainer.Answers extends App.KnowledgeBaseRead
     if !(@parent instanceof App.KnowledgeBaseCategory)
       return []
 
-    answers = @parent.answers()
+    answers = @parent.answers(@kb_locale)
 
     if !@isEditor
       answers = answers.filter (elem) => elem.is_internally_published(@kb_locale)
@@ -54,9 +54,9 @@ class App.KnowledgeBaseReaderListContainer.Categories extends App.KnowledgeBaseR
   children: ->
     # coffeelint: disable=indentation
     items = if @parent instanceof App.KnowledgeBase
-              @parent.rootCategories()
+              @parent.rootCategories(@kb_locale)
             else if @parent instanceof App.KnowledgeBaseCategory
-              @parent.children()
+              @parent.children(@kb_locale)
             else
               []
 
@@ -64,7 +64,11 @@ class App.KnowledgeBaseReaderListContainer.Categories extends App.KnowledgeBaseR
     #
 
     if !@isEditor
-      items = items.filter (elem) => elem.visibleInternally(@kb_locale)
+      items = items.filter (elem) =>
+        if elem.access(@kb_locale) == 'editor'
+          true
+        else
+          elem.visibleInternally(@kb_locale)
 
     items
 

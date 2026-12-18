@@ -8,6 +8,8 @@ class Selector::SearchIndex < Selector::Base
     'is greater than or equal to' => 'gte',
   }.freeze
 
+  RELATIVE_OPERATORS = ['within last (relative)', 'within next (relative)', 'before (relative)', 'after (relative)', 'till (relative)', 'from (relative)'].freeze
+
   def get
     result = {
       size: options[:limit] || SearchIndexBackend::DEFAULT_QUERY_OPTIONS[:limit],
@@ -82,6 +84,11 @@ class Selector::SearchIndex < Selector::Base
         date_histogram: {
           field:             options[:aggs_interval][:field],
           calendar_interval: options[:aggs_interval][:interval],
+          min_doc_count:     0,
+          extended_bounds:   {
+            min: options[:aggs_interval][:from],
+            max: options[:aggs_interval][:to]
+          }
         }
       }
     }
@@ -166,11 +173,17 @@ class Selector::SearchIndex < Selector::Base
       value_is_string = Array.wrap(data[:value]).any? { |value| value.match(%r{[[:alpha:]]}u) }
     end
 
-    klass = table.classify.safe_constantize.then { it if it&.include?(HasSearchIndexBackend) } ||
+    # Resolve the referenced model
+    # 1. Relation like ticket.customer, ticket.owner
+    # 2. The class itself like ticket, user, organization
+    # 3. Edge cases like ticket.article
+    klass = target_class.reflect_on_association(table)&.klass ||
+            table.classify.safe_constantize.then { it if it&.include?(HasSearchIndexBackend) } ||
             "#{target_class}::#{table.classify}".safe_constantize
 
     field_mapping    = SearchIndexBackend.get_mapping_properties_object(klass).dig(:properties, key_tmp) if klass
     field_is_keyword = field_mapping&.dig(:fields, :keyword, :type) == 'keyword'
+    field_is_date    = klass&.columns_hash&.dig(key_tmp)&.type == :date
 
     t = {}
 
@@ -208,7 +221,7 @@ class Selector::SearchIndex < Selector::Base
     end
 
     # use .keyword and wildcard search in cases where query contains non A-z chars
-    if ['contains', 'contains not', 'starts with one of', 'ends with one of'].include?(data[:operator]) && value_is_string
+    if ['contains', 'contains not', 'matches', 'starts with one of', 'ends with one of'].include?(data[:operator]) && value_is_string
       column_details = klass&.columns_hash&.dig(key_tmp)
 
       # https://github.com/zammad/zammad/issues/5623
@@ -233,12 +246,16 @@ class Selector::SearchIndex < Selector::Base
         data[:value].each do |value|
           t = {}
           t[wildcard_or_term] = {}
-          t[wildcard_or_term][key_tmp] = if data[:operator] == 'starts with one of'
-                                           "#{value}*"
-                                         elsif data[:operator] == 'ends with one of'
-                                           "*#{value}"
+
+          # In case of a wildcard search, switch to the object syntax to be able to set `case_insensitive` flag.
+          #   More information: https://github.com/zammad/zammad/issues/6125
+          t[wildcard_or_term][key_tmp] = if wildcard_or_term == 'wildcard'
+                                           {
+                                             value:            search_term_value(value, data[:operator]),
+                                             case_insensitive: true,
+                                           }
                                          else
-                                           "*#{value}*"
+                                           search_term_value(value, data[:operator])
                                          end
 
           or_condition[:bool][:should] << t
@@ -246,7 +263,7 @@ class Selector::SearchIndex < Selector::Base
 
         data[:value] = or_condition
       else
-        data[:value] = "*#{data[:value]}*"
+        data[:value] = search_term_value(data[:value], data[:operator])
       end
     end
 
@@ -271,7 +288,7 @@ class Selector::SearchIndex < Selector::Base
       query_must.push data[:value]
 
     # is/is not/contains/contains not
-    elsif ['is', 'is not', 'contains', 'contains not', 'is any of', 'is none of'].include?(data[:operator])
+    elsif ['is', 'is not', 'contains', 'contains not', 'matches', 'is any of', 'is none of'].include?(data[:operator])
       t[wildcard_or_term] = {}
 
       # We need a special handling for external data sources, because of the sub-hash.
@@ -284,12 +301,20 @@ class Selector::SearchIndex < Selector::Base
         end
 
         t[wildcard_or_term][key_value] = data[:value].is_a?(Hash) ? data[:value][:value] : data[:value].pluck(:value)
+
+      # In case of a wildcard search, switch to the object syntax to be able to set `case_insensitive` flag.
+      #   More information: https://github.com/zammad/zammad/issues/6125
+      elsif wildcard_or_term == 'wildcard'
+        t[wildcard_or_term][key_tmp] = {
+          value:            data[:value],
+          case_insensitive: true,
+        }
       else
         t[wildcard_or_term][key_tmp] = data[:value]
       end
 
       case data[:operator]
-      when 'is', 'contains', 'is any of'
+      when 'is', 'contains', 'matches', 'is any of'
         query_must.push t
       when 'is not', 'contains not', 'is none of'
         query_must_not.push t
@@ -324,6 +349,10 @@ class Selector::SearchIndex < Selector::Base
         }
       }
 
+      query_must.push t
+
+    elsif field_is_date && RELATIVE_OPERATORS.include?(data[:operator])
+      t[:range] = { key_tmp => relative_date_range(data) }
       query_must.push t
 
     # within last/within next (relative)
@@ -385,10 +414,29 @@ class Selector::SearchIndex < Selector::Base
       end
       query_must.push t
     elsif data[:operator] == 'today'
+      t[:range]          = {}
+      t[:range][key_tmp] = {}
+
+      Time.use_zone(Setting.get('timezone_default')) do
+        if field_is_date
+          t[:range][key_tmp][:gte] = Time.zone.today.iso8601
+          t[:range][key_tmp][:lte] = Time.zone.today.iso8601
+        else
+          t[:range][key_tmp][:gte] = Time.zone.now.beginning_of_day.utc.iso8601
+          t[:range][key_tmp][:lte] = Time.zone.now.end_of_day.utc.iso8601
+        end
+      end
+
+      query_must.push t
+    elsif data[:operator] == 'in range'
+      if (!data[:value].is_a?(Array) || data[:value].size != 2) || (data[:value][0].blank? && data[:value][1].blank?)
+        raise "Invalid value in range '#{data[:value]}'."
+      end
+
       t[:range]                = {}
       t[:range][key_tmp]       = {}
-      t[:range][key_tmp][:gte] = "#{Time.zone.today}T00:00:00Z"
-      t[:range][key_tmp][:lte] = "#{Time.zone.today}T23:59:59Z"
+      t[:range][key_tmp][:gte] = data[:value][0] if data[:value][0].present?
+      t[:range][key_tmp][:lte] = data[:value][1] if data[:value][1].present?
       query_must.push t
     else
       raise "unknown operator '#{data[:operator]}' for #{key}"
@@ -404,7 +452,32 @@ class Selector::SearchIndex < Selector::Base
     if query_must_not.present?
       data[:bool][:must_not] = query_must_not
     end
-
     data
+  end
+
+  def search_term_value(value, operator)
+    return value if operator == 'matches' && wildcard_value?(value)
+    return "#{value}*" if operator == 'starts with one of'
+    return "*#{value}" if operator == 'ends with one of'
+
+    "*#{value}*"
+  end
+
+  # Same inclusive date bounds as the SQL selector, instead of "now" date math in UTC.
+  def relative_date_range(data)
+    today    = date_in_system_timezone { Time.zone.now }
+    ago      = date_in_system_timezone { range(data).ago }
+    from_now = date_in_system_timezone { range(data).from_now }
+
+    bounds = case data[:operator]
+             when 'within last (relative)' then { gte: ago, lte: today }
+             when 'within next (relative)' then { gte: today, lte: from_now }
+             when 'before (relative)'      then { lte: ago }
+             when 'after (relative)'       then { gte: from_now }
+             when 'till (relative)'        then { lte: from_now }
+             when 'from (relative)'        then { gte: ago }
+             end
+
+    bounds.transform_values(&:iso8601)
   end
 end

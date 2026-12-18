@@ -23,13 +23,13 @@ module FormUpdater::Concerns::PreparesTicketSignature
     end
 
     # Fake a ticket object for create screen if a group is present (#4448).
-    object = Struct.new(:group).new(group) if object.nil?
+    ticket = object || Struct.new(:group).new(group)
 
     result['body'][:signature] = {
       internalId:   group_signature.id,
       renderedBody: NotificationFactory::Renderer.new(
-        objects:  { user: current_user, ticket: object },
-        template: group_signature.body,
+        objects:  { user: current_user, ticket: },
+        template: group_signature.body_with_urls,
         escape:   false
       ).render(debug_errors: false),
     }
@@ -37,10 +37,10 @@ module FormUpdater::Concerns::PreparesTicketSignature
 
   def group_signature
     return nil if group.nil? || group.signature_id.nil?
+    # The group comes from the form data, so only one the agent may see.
+    return nil if !Pundit.policy(current_user, group).show?
 
-    @group_signature ||= Signature.find(group.signature_id)
-  rescue ActiveRecord::RecordNotFound
-    nil
+    @group_signature ||= Signature.find_by(id: group.signature_id, active: true)
   end
 
   def group

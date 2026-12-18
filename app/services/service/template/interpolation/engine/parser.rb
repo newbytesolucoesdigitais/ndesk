@@ -11,6 +11,7 @@ module Service::Template::Interpolation::Engine::Parser
     String
     ActiveSupport::TimeWithZone
     ActiveSupport::Duration
+    Date
   ].freeze
 
   # This module validates the scanned replacement variables.
@@ -53,15 +54,24 @@ module Service::Template::Interpolation::Engine::Parser
     record
   end
 
+  # Replace variables with URL-encoded values for safe interpolation into URLs.
+  def replace_url_encoded(record, mappings)
+    mappings.each do |variable, value|
+      escaped_variable = Regexp.escape(variable)
+      pattern = %r{#\{#{escaped_variable}\}}
+
+      record.gsub!(pattern) do
+        CGI.escape(value.to_s)
+      end
+    end
+
+    record
+  end
+
   def escape_replace_value(value, is_string_like: false)
     if is_string_like
-      value.to_s
-        .gsub(%r{"}, '\"')
-        .gsub(%r{\n}, '\n')
-        .gsub(%r{\r}, '\r')
-        .gsub(%r{\t}, '\t')
-        .gsub(%r{\f}, '\f')
-        .gsub(%r{\v}, '\v')
+      # Not to_json: ActiveSupport would also escape <, > and & in the payload.
+      JSON.generate(value.to_s.scrub)[1..-2]
     else
       value.to_json
     end

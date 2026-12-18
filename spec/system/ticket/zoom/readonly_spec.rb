@@ -43,8 +43,8 @@ RSpec.describe 'Ticket Access Zoom', authenticated_as: :user, type: :system do
 
   shared_examples 'elements' do
     it 'verify all elements available' do
-      %w[TAGS LINKS].each do |element|
-        expect(page).to have_content(element)
+      ['TAGS', 'RELATED TICKETS'].each do |element|
+        expect(page).to have_text(element)
       end
     end
   end
@@ -56,9 +56,9 @@ RSpec.describe 'Ticket Access Zoom', authenticated_as: :user, type: :system do
 
     it 'shows tag, and link modification buttons' do
       expect(page).to have_css('.tags .icon-diagonal-cross')
-      expect(page).to have_content('+ Add Tag')
+      expect(page).to have_text('+ Tag')
       expect(page).to have_css('.links .icon-diagonal-cross')
-      expect(page).to have_content('+ Add Link')
+      expect(page).to have_text('+ Link')
     end
 
     context 'with select, treeselect, multiselect and multi-treeselect fields', authenticated_as: :authenticated, db_strategy: :reset do
@@ -71,7 +71,7 @@ RSpec.describe 'Ticket Access Zoom', authenticated_as: :user, type: :system do
       shared_examples 'allow agents to select another value' do
         it 'allows agents to select another value' do
           within attribute_selector do
-            expect(page).to have_content(%r{#{display}}i)
+            expect(page).to have_text(%r{#{display}}i)
             find(".controls select[name=#{name}]", visible: :all).select value
             expect(page).to have_select(name, selected: value, visible: :all)
           end
@@ -80,7 +80,7 @@ RSpec.describe 'Ticket Access Zoom', authenticated_as: :user, type: :system do
 
       shared_examples 'allows agents to select a treeselect/multi-treeselect value' do
         it 'allows agents to select another value' do
-          within attribute_selector { expect(page).to have_content(%r{#{display}}i) }
+          within attribute_selector { expect(page).to have_text(%r{#{display}}i) }
 
           dropdown_toggle
           within attribute_selector do
@@ -124,27 +124,32 @@ RSpec.describe 'Ticket Access Zoom', authenticated_as: :user, type: :system do
     include_examples 'elements'
 
     it 'shows no tag and link modification buttons' do
-      expect(page).to have_no_selector('.tags .icon-diagonal-cross')
-      expect(page).to have_no_content('+ Add Tag')
-      expect(page).to have_no_selector('.links .icon-diagonal-cross')
-      expect(page).to have_no_content('+ Add Link')
+      expect(page).to have_css('.tags .js-tag', text: 'Tag')
+      expect(page).to have_css('.links .ticketLinks')
+      expect(page).to have_no_css('.tags .icon-diagonal-cross')
+      expect(page).to have_no_text('+ Tag')
+      expect(page).to have_no_css('.links .icon-diagonal-cross')
+      expect(page).to have_no_text('+ Link')
     end
 
     it 'shows no ticket actions' do
-      expect(page).to have_no_selector('.js-submit')
-      expect(page).to have_no_selector('.js-secondaryActionButtonLabel')
-      expect(page).to have_no_selector('.js-ArticleAction[data-type=internal]')
-      expect(page).to have_no_selector('.js-highlight')
+      expect(page).to have_css('.content.active .ticket-article-item')
+      expect(page).to have_no_css('.js-submit')
+      expect(page).to have_no_css('.js-secondaryActionButtonLabel')
+      expect(page).to have_no_css('.js-ArticleAction[data-type=internal]')
+      expect(page).to have_no_css('.js-highlight')
     end
 
     it 'shows no ticket sidebar ticket actions' do
       click '.sidebar .js-headline'
+      expect(page).to have_css('.sidebar [data-type="ticket-history"]')
       expect(page).to have_no_text('Change Customer')
       expect(page).to have_no_text('Merge')
     end
 
     it 'shows no ticket sidebar customer ticket actions' do
       click '.tabsSidebar-tab[data-tab=customer]'
+      expect(page).to have_css('.sidebar[data-tab="customer"]', text: ticket.customer.lastname)
       click '.sidebar .js-headline'
       expect(page).to have_no_text('Change Customer')
     end
@@ -159,7 +164,7 @@ RSpec.describe 'Ticket Access Zoom', authenticated_as: :user, type: :system do
       shared_examples 'does not allow agents to select another value' do
         it 'does not allow agents to select another value' do
           within attribute_selector do
-            expect(page).to have_content(%r{#{display}}i)
+            expect(page).to have_text(%r{#{display}}i)
             find(".controls select[name=#{name}]", visible: :all).select value, disabled: true
             expect(page).to have_no_select(name, selected: value, visible: :all, disabled: :all)
           end
@@ -169,7 +174,7 @@ RSpec.describe 'Ticket Access Zoom', authenticated_as: :user, type: :system do
       shared_examples 'does not allow agents to select another treeselect/multi-treeselect value' do
         it 'does not allow agents to select another value' do
           within attribute_selector do
-            expect(page).to have_content(%r{#{display}}i)
+            expect(page).to have_text(%r{#{display}}i)
             find('.controls .dropdown .dropdown-toggle').click
             expect(page).to have_no_css(".js-optionsList > .js-option[data-value=#{value}]", wait: 15)
           end
@@ -203,13 +208,10 @@ RSpec.describe 'Ticket Access Zoom', authenticated_as: :user, type: :system do
   end
 
   def dropdown_toggle
-    loop do
+    wait(interval: 0.1).until do
       find('.controls .dropdown .dropdown-toggle').click
 
-      break if find_all(".js-optionsList > .js-option[data-value=#{value}]", allow_reload: true, wait: 0).any?
-
-      # If we could not find the dropdown options, we sleep and try again.
-      sleep 0.1
+      find_all(".js-optionsList > .js-option[data-value=#{value}]", allow_reload: true, wait: 0).any?
     end
   end
 

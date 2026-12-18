@@ -70,7 +70,11 @@ curl http://localhost/api/v1/text_modules/#{id}.json -v -u #{login}:#{password}
 =end
 
   def show
-    model_show_render(TextModule, params)
+    text_module = TextModule.find(params[:id])
+
+    authorize!(text_module)
+
+    model_item_render(text_module)
   end
 
 =begin
@@ -187,7 +191,7 @@ curl http://localhost/api/v1/text_modules.json -v -u #{login}:#{password} -H "Co
     if string.blank? && params[:file].present?
       string = params[:file].read.force_encoding('utf-8')
     end
-    raise Exceptions::UnprocessableEntity, __('No source data submitted!') if string.blank?
+    raise Exceptions::UnprocessableContent, __('No source data submitted!') if string.blank?
 
     result = TextModule.csv_import(
       string:       string,

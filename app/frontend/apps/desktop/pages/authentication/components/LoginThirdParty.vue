@@ -1,7 +1,7 @@
 <!-- Copyright (C) 2012-2026 Zammad Foundation, https://zammad-foundation.org/ -->
 
 <script setup lang="ts">
-import useFingerprint from '#shared/composables/useFingerprint.ts'
+import { resumeThirdPartyLoginAutoRedirect } from '#shared/composables/authentication/useThirdPartyAuthenticationAutoRedirect.ts'
 import type { ThirdPartyAuthProvider } from '#shared/types/authentication.ts'
 
 import CommonThirdPartyAuthenticationButton from '#desktop/components/CommonThirdPartyAuthenticationButton/CommonThirdPartyAuthenticationButton.vue'
@@ -10,9 +10,7 @@ export interface Props {
   providers: ThirdPartyAuthProvider[]
 }
 
-const props = defineProps<Props>()
-
-const { fingerprint } = useFingerprint()
+defineProps<Props>()
 </script>
 
 <template>
@@ -24,15 +22,16 @@ const { fingerprint } = useFingerprint()
     </div>
     <div class="flex flex-wrap gap-2">
       <CommonThirdPartyAuthenticationButton
-        v-for="provider of props.providers"
+        v-for="provider of providers"
         :key="provider.name"
-        class="grow basis-[calc(50%-theme(spacing.2))]"
-        :url="`${provider.url}?fingerprint=${fingerprint}`"
+        class="grow basis-[calc(50%-(--spacing(2)))]"
+        :url="provider.url"
         :button-prefix-icon="provider.icon"
         button-size="large"
         button-block
         button-variant="primary"
-        :button-label="provider.name"
+        :button-label="provider.label"
+        @button-click="resumeThirdPartyLoginAutoRedirect"
       >
         {{ $t(provider.label) }}
       </CommonThirdPartyAuthenticationButton>

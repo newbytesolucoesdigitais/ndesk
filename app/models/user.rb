@@ -4,6 +4,7 @@ class User < ApplicationModel
   include CanBeImported
   include HasActivityStreamLog
   include ChecksClientNotification
+  include CanSensitiveAssets
   include HasHistory
   include HasSearchIndexBackend
   include CanSelector
@@ -15,12 +16,15 @@ class User < ApplicationModel
   include HasTaskbars
   include HasTwoFactor
   include HasRecentCloses
+  include HasRecentViews
   include CanSelector
   include CanPerformChanges
   include User::Assets
   include User::Avatar
+  include User::HasAuditLogs
   include User::Search
   include User::SearchIndex
+  include User::TerminatesSessions
   include User::TouchesOrganization
   include User::TriggersSubscriptions
   include User::PerformsGeoLookup
@@ -29,13 +33,16 @@ class User < ApplicationModel
   include User::Permissions
   include User::TicketDistributionMembership
 
-  has_and_belongs_to_many :organizations,          after_add: %i[cache_update create_organization_add_history], after_remove: %i[cache_update create_organization_remove_history], before_add: %i[check_organization_uniqueness], class_name: 'Organization'
+  SENSITIVE_FIELDS = %i[password].freeze
+
+  has_and_belongs_to_many :organizations,          after_add: %i[cache_update create_organization_add_history note_membership_change], after_remove: %i[cache_update create_organization_remove_history note_membership_change], before_add: %i[check_organization_uniqueness ensure_different_organizations_on_commit], class_name: 'Organization'
   has_and_belongs_to_many :overviews,              dependent: :nullify
   has_many                :tokens,                 after_add: :cache_update, after_remove: :cache_update, dependent: :destroy
   has_many                :authorizations,         after_add: :cache_update, after_remove: :cache_update, dependent: :destroy
   has_many                :online_notifications,   dependent: :destroy
   has_many                :taskbars,               dependent: :destroy
   has_many                :user_devices,           dependent: :destroy
+  has_many                :push_subscriptions,     dependent: :destroy
   has_one                 :chat_agent_created_by,  class_name: 'Chat::Agent', foreign_key: :created_by_id, dependent: :destroy, inverse_of: :created_by
   has_one                 :chat_agent_updated_by,  class_name: 'Chat::Agent', foreign_key: :updated_by_id, dependent: :destroy, inverse_of: :updated_by
   has_many                :chat_sessions,          class_name: 'Chat::Session', dependent: :destroy
@@ -46,7 +53,9 @@ class User < ApplicationModel
   has_many                :overview_sortings,      dependent: :destroy
   has_many                :created_recent_views,   class_name: 'RecentView', foreign_key: :created_by_id, dependent: :destroy, inverse_of: :created_by
   has_many                :recent_closes,          dependent: :delete_all
+  has_many                :performed_audit_logs,   class_name: 'AuditLog', dependent: nil
   has_many                :data_privacy_tasks,     as: :deletable
+  has_many                :ai_analytics_usages,    class_name: 'AI::Analytics::Usage', dependent: :destroy, inverse_of: :user
   belongs_to              :organization,           inverse_of: :members, optional: true
 
   before_validation :check_name, :check_email, :check_login, :ensure_password, :ensure_roles, :ensure_organizations, :ensure_different_organizations, :ensure_organizations_limit
@@ -55,6 +64,7 @@ class User < ApplicationModel
   before_create     :validate_preferences, :domain_based_assignment, :set_locale
   before_update     :validate_preferences, :reset_login_failed_after_password_change, :validate_agent_limit_by_attributes, :last_admin_check_by_attribute
   before_destroy    :destroy_longer_required_objects, :destroy_move_dependency_ownership
+  after_save        :track_caller_id_change
   after_commit      :update_caller_id
 
   validate :ensure_identifier, :ensure_email
@@ -62,15 +72,35 @@ class User < ApplicationModel
 
   validates :login, uniqueness: { case_sensitive: false }
 
+  # Downcases the input as #check_login stores the login. The LOWER() comparison is
+  # the one index_users_on_login can serve; where(login:) keeps the result exact.
+  scope :by_login,          ->(login) { by_login_case_sensitive(login&.downcase) }
+  # #check_email stores the address downcased as well.
+  scope :by_login_or_email, ->(value) { value.nil? ? none : by_login(value).or(where(email: value.downcase)) }
+  # Only for the lookups that match the login as given, where a value with
+  # upper-case letters never matches: the SSO uid, mail headers, association names.
+  scope :by_login_case_sensitive, lambda { |login|
+    return none if login.nil?
+    # The bind below takes a scalar only; an array keeps the IN condition where(login:) builds.
+    return where(login:) if !login.is_a?(String)
+
+    # Built from the relation's table and a bind: the predicate follows a table
+    # alias under joins, and all logins share one prepared statement.
+    lower_value = Arel::Nodes::NamedFunction.new('LOWER', [predicate_builder.build_bind_attribute(:login, login)])
+    where(login:).where(table[:login].lower.eq(lower_value))
+  }
+
   available_perform_change_actions :data_privacy_deletion_task, :attribute_updates
 
   # workflow checks should run after before_create and before_update callbacks
   # the transaction dispatcher must be run after the workflow checks!
   include ChecksCoreWorkflow
   include HasTransactionDispatcher
+  include ChecksSecondaryOrganizationsOnCommit
 
   core_workflow_screens 'create', 'edit', 'invite_agent'
   core_workflow_admin_screens 'create', 'edit'
+  core_workflow_permission 'ticket.agent', 'admin.user'
 
   taskbar_entities 'UserProfile'
 
@@ -89,7 +119,10 @@ class User < ApplicationModel
                                  :chat_agents,
                                  :data_privacy_tasks,
                                  :overviews,
-                                 :mentions
+                                 :mentions,
+                                 :recent_closes,
+                                 :ai_analytics_usages,
+                                 :performed_audit_logs
 
   activity_stream_permission 'admin.user'
 
@@ -109,7 +142,8 @@ class User < ApplicationModel
                                   :image,
                                   :image_source,
                                   :source,
-                                  :login_failed
+                                  :login_failed,
+                                  :out_of_office_replacement_id
 
   csv_object_ids_ignored 1
 
@@ -150,11 +184,14 @@ returns
 =end
 
   def fullname(email_fallback: true, recipient_line: false)
-    name = "#{firstname} #{lastname}".strip
+    # Email sending: always first name last name (regardless of setting)
+    format = recipient_line ? 'first_last' : Setting.get('user_name_format')
+
+    name = display_name_from_parts(format)
 
     if name.blank? && email.present? && email_fallback
       return email
-    elsif recipient_line
+    elsif recipient_line && email.present?
       begin
         return Channel::EmailBuild.recipient_line(name, email)
       rescue
@@ -171,6 +208,37 @@ returns
     end
 
     name
+  end
+
+=begin
+
+display name of user, built only from the name parts following the given
+format - without any fallback to personal data like email or phone. The
+server side twin of the frontend's displayNameFromParts().
+
+  user = User.find(123)
+  result = user.display_name_from_parts
+
+returns
+
+  result = "Bob Smith"
+
+=end
+
+  def display_name_from_parts(format = Setting.get('user_name_format'))
+    parts, separator = case format
+                       when 'last_first'
+                         [[lastname, firstname], ' ']
+                       when 'last_first_comma'
+                         [[lastname, firstname], ', ']
+                       else
+                         [[firstname, lastname], ' ']
+                       end
+
+    parts
+      .map { |part| part.to_s.strip }
+      .compact_blank
+      .join(separator)
   end
 
 =begin
@@ -287,7 +355,7 @@ returns
     return if identifier.blank?
 
     # try to find user based on login
-    user = User.find_by(login: identifier.downcase)
+    user = User.by_login(identifier).take
     return user if user
 
     # try second lookup with email
@@ -321,13 +389,16 @@ returns
         email:         hash['info']['email'],
         image_source:  hash['info']['image'],
         web:           url,
-        address:       hash['info']['location'],
         note:          hash['info']['description'],
         source:        hash['provider'],
         role_ids:      Role.signup_role_ids,
         updated_by_id: 1,
         created_by_id: 1,
       }
+
+      # Admins can delete the address attribute in the object manager.
+      data[:address] = hash['info']['location'] if has_attribute?(:address)
+
       if hash['info']['first_name'].present? && hash['info']['last_name'].present?
         data[:firstname] = hash['info']['first_name']
         data[:lastname] = hash['info']['last_name']
@@ -335,12 +406,21 @@ returns
       create!(data)
     rescue => e
       logger.error e
-      raise Exceptions::UnprocessableEntity, e.message
+      raise Exceptions::UnprocessableContent, e.message
     end
+  end
+
+  # CanLookup's where(login:) alone would bypass the index again.
+  def self.lookup_relation(attr)
+    return super if !attr.key?(:login)
+
+    by_login_case_sensitive(attr[:login])
   end
 
   # Find a user by mobile number, either directly or by number variants stored in the Cti::CallerIds.
   def self.by_mobile(number:)
+    return if number.blank?
+
     direct_lookup = User.where(mobile: number).reorder(:updated_at).first
     return direct_lookup if direct_lookup
 
@@ -367,7 +447,7 @@ returns
     return if username.blank?
 
     # try to find user based on login
-    user = User.find_by(login: username.downcase.strip, active: true)
+    user = User.by_login(username.strip).find_by(active: true)
 
     # try second lookup with email
     user ||= User.find_by(email: username.downcase.strip, active: true)
@@ -429,7 +509,7 @@ returns
     return if username.blank?
 
     # try to find user based on login
-    user = User.find_by(login: username.downcase.strip, active: true)
+    user = User.by_login(username.strip).find_by(active: true)
 
     # try second lookup with email
     user ||= User.find_by(email: username.downcase.strip, active: true)
@@ -524,7 +604,6 @@ returns
 =end
 
   def self.signup_verify_via_token(token, user = nil)
-
     # check token
     local_user = Token.check(action: 'Signup', token: token)
     return if !local_user
@@ -628,6 +707,19 @@ returns
     user.save!
   end
 
+  # .reset_notifications_preferences! is also used to apply the admin defaults to all agents.
+  # This one also removes the group limit and sound settings, so the frontends use their defaults.
+  #
+  # @option user [User] to reset preferences
+  def self.reset_personal_notifications_preferences!(user)
+    return if !user.permissions? 'ticket.agent'
+
+    user.preferences[:notification_config]&.delete(:group_ids)
+    user.preferences.delete(:notification_sound)
+
+    reset_notifications_preferences!(user)
+  end
+
 =begin
 
 try to find correct name
@@ -694,7 +786,7 @@ try to find correct name
     preferences.fetch(:locale) { Locale.default }
   end
 
-  attr_accessor :skip_ensure_uniq_email
+  attr_accessor :skip_ensure_uniq_email, :name_from_channel_import
 
   def shared_organizations?
     all_organizations.exists? shared: true
@@ -807,6 +899,8 @@ try to find correct name
   def check_name_apply(identifier, input)
     self[identifier] = input if input.present?
 
+    return if input.blank? && !name_from_channel_import
+
     self[identifier].capitalize! if self[identifier]&.match? %r{^([[:upper:]]+|[[:lower:]]+)$}
   end
 
@@ -864,7 +958,7 @@ try to find correct name
     self.login = ([nil] + Array(1..20) + [ SecureRandom.uuid ])
       .lazy
       .map { |elem| "#{base_login}#{elem}" }
-      .find { |elem| !User.where(login: elem).where.not(id:).exists? }
+      .find { |elem| !User.by_login(elem).where.not(id:).exists? }
   end
 
   def check_mail_delivery_failed
@@ -943,7 +1037,7 @@ try to find correct name
       preferences[:notification_sound][:enabled] = false
     end
     class_name = preferences[:notification_sound][:enabled].class.to_s
-    raise Exceptions::UnprocessableEntity, "preferences.notification_sound.enabled needs to be an boolean, but it was a #{class_name}" if class_name != 'TrueClass' && class_name != 'FalseClass'
+    raise Exceptions::UnprocessableContent, "preferences.notification_sound.enabled needs to be an boolean, but it was a #{class_name}" if class_name != 'TrueClass' && class_name != 'FalseClass'
 
     true
   end
@@ -968,7 +1062,7 @@ raise 'At least one user need to have admin permissions'
     return true if !will_save_change_to_attribute?('active')
     return true if active != false
     return true if !permissions?(['admin', 'admin.user'])
-    raise Exceptions::UnprocessableEntity, __('At least one user needs to have admin permissions.') if !User.admin_user_exists?(except_user_id: id)
+    raise Exceptions::UnprocessableContent, __('At least one user needs to have admin permissions.') if !User.admin_user_exists?(except_user_id: id)
 
     true
   end
@@ -976,7 +1070,7 @@ raise 'At least one user need to have admin permissions'
   def last_admin_check_by_role(role)
     return true if Setting.get('import_mode')
     return true if !role.with_permission?(['admin', 'admin.user'])
-    raise Exceptions::UnprocessableEntity, __('At least one user needs to have admin permissions.') if !User.admin_user_exists?(except_user_id: id)
+    raise Exceptions::UnprocessableContent, __('At least one user needs to have admin permissions.') if !User.admin_user_exists?(except_user_id: id)
 
     true
   end
@@ -989,7 +1083,7 @@ raise 'At least one user need to have admin permissions'
 
     ticket_agent_role_ids = Role.joins(:permissions).where(permissions: { name: 'ticket.agent', active: true }, roles: { active: true }).pluck(:id)
     count                 = User.joins(:roles).where(roles: { id: ticket_agent_role_ids }, users: { active: true }).distinct.count + 1
-    raise Exceptions::UnprocessableEntity, __('Agent limit exceeded, please check your account settings.') if count > Setting.get('system_agent_limit').to_i
+    raise Exceptions::UnprocessableContent, __('Agent limit exceeded, please check your account settings.') if count > Setting.get('system_agent_limit').to_i
 
     true
   end
@@ -1020,7 +1114,7 @@ raise 'At least one user need to have admin permissions'
         count += 1
       end
     end
-    raise Exceptions::UnprocessableEntity, __('Agent limit exceeded, please check your account settings.') if count > Setting.get('system_agent_limit').to_i
+    raise Exceptions::UnprocessableContent, __('Agent limit exceeded, please check your account settings.') if count > Setting.get('system_agent_limit').to_i
 
     true
   end
@@ -1065,6 +1159,9 @@ raise 'At least one user need to have admin permissions'
 
   def destroy_move_dependency_ownership
     result = Models.references(self.class.to_s, id)
+
+    # audit logs are kept untouched to preserve the history of deleted users
+    result.delete('AuditLog')
 
     user_columns = %w[created_by_id updated_by_id out_of_office_replacement_id origin_by_id owner_id archived_by_id published_by_id internal_by_id]
     result.each do |class_name, references|
@@ -1128,14 +1225,22 @@ raise 'At least one user need to have admin permissions'
     true
   end
 
+  # Remembered on save, as a touch later in the same transaction, like the one a new
+  #   ticket gives its customer, has replaced previous_changes by the time of the commit.
+  #   A change like [nil, ""] does not count.
+  def track_caller_id_change
+    @caller_id_changed = saved_changes.slice(:phone, :mobile).values.flatten.any?(&:present?)
+  end
+
   # When adding/removing a phone/mobile number from the User table,
   # update caller ID table
   # to adopt/orphan matching Cti::Logs accordingly
   # (see https://github.com/zammad/zammad/issues/2057)
   def update_caller_id
-    # skip if "phone/mobile" does not change, or changes like [nil, ""]
-    return if persisted? && previous_changes.slice(:phone, :mobile).values.flatten.none?(&:present?)
+    return if persisted? && !@caller_id_changed
     return if destroyed? && phone.blank? && mobile.blank?
+
+    @caller_id_changed = false
 
     Cti::CallerId.add(self)
   end
@@ -1148,10 +1253,16 @@ raise 'At least one user need to have admin permissions'
   end
 
   def check_organization_uniqueness(new_organization)
-    return if organization != new_organization && organization_ids.exclude?(new_organization.id)
+    return if organization_ids.exclude?(new_organization.id)
 
-    errors.add :base, __('Secondary organizations cannot include the primary organization.')
+    errors.add :base, __('Secondary organizations cannot include the same organization twice.')
 
     raise ActiveRecord::RecordInvalid, self
+  end
+
+  def ensure_different_organizations_on_commit(_new_organization)
+    return if new_record?
+
+    check_secondary_organizations_on_commit(User.where(id: id))
   end
 end

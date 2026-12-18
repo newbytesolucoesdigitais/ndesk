@@ -18,31 +18,32 @@ const { fields } = useArticleMeta(toRef(props, 'article'))
 </script>
 
 <template>
-  <div class="grid grid-cols-[max-content_1fr] gap-x-3 gap-y-2 rounded-t-xl p-3">
+  <div class="grid w-full grid-cols-[max-content_minmax(0,1fr)] gap-x-3 gap-y-2 rounded-t-xl p-3">
     <template v-for="(field, index) in fields" :key="`${field.label}-${index}`">
       <CommonLabel class="ms-auto self-start">{{ $t(field.label) }} </CommonLabel>
 
       <div class="flex items-center gap-2">
         <Component
           :is="field.component || CommonLabel"
+          v-tooltip.supportive="field.value"
           :prefix-icon="field.icon && !field.component ? field.icon : undefined"
           v-bind="field.props || {}"
           :context="{ field, article }"
-          class="text-black! dark:text-white!"
+          class="max-w-full shrink text-contrast!"
         >
           {{ field.value }}
         </Component>
 
         <template v-if="field.links?.length">
           <CommonLink
-            v-for="{ url, api, label, target } of field.links"
-            :key="url"
-            :link="url"
-            :rest-api="api"
-            :target="target"
+            v-for="link of field.links"
+            :key="link.url"
+            :link="link.url"
+            :rest-api="link.api"
+            :target="link.target"
             size="medium"
           >
-            {{ $t(label) }}
+            {{ $t(link.name) }}
           </CommonLink>
         </template>
       </div>

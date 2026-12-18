@@ -6,6 +6,11 @@ RSpec.describe Authorization, type: :model do
   describe 'User assets' do
     subject(:authorization) { create(:twitter_authorization) }
 
+    # linked accounts are only part of the assets for the user itself or a privileged caller
+    around do |example|
+      UserInfo.with_system_context { example.run }
+    end
+
     it 'does update assets after new authorizations created' do
       authorization.user.assets({})
       create(:twitter_authorization, provider: 'twitter2', user: authorization.user)
@@ -14,107 +19,175 @@ RSpec.describe Authorization, type: :model do
     end
   end
 
-  describe 'Account linking' do
+  describe 'Account linking', :aggregate_failures do
+    let(:existing_user) { create(:admin, email: 'admin@example.com') }
+    let(:provider)      { 'microsoft_office365' }
+    let(:uid)           { SecureRandom.uuid }
+    let(:extra)         { {} }
+
     let(:auth_hash) do
       {
-        'info'        => auth_info,
-        'uid'         => auth_uid,
         'provider'    => provider,
-        'credentials' => auth_credentials,
+        'uid'         => uid,
+        'info'        => { 'email' => existing_user.email },
+        'extra'       => extra,
+        'credentials' => { 'token' => '1234', 'secret' => '1234' },
       }
     end
-    let(:auth_info) { {} }
-    let(:auth_uid)  { SecureRandom.uuid }
-    let(:auth_credentials) do
-      {
-        'token'  => '1234',
-        'secret' => '1234',
-      }
-    end
-    let(:provider) { 'saml' }
-    let(:user) { create(:user, login: auth_uid) }
 
     before do
       Setting.set('auth_third_party_auto_link_at_inital_login', true)
-
-      user
+      existing_user
     end
 
-    shared_examples 'links account with email address', :aggregate_failures do
-      it 'linked account' do
-        authorization = described_class.create_from_hash(auth_hash)
+    # Linking by email is rejected, so a new user is attempted, which then
+    # fails on the address that is already taken.
+    shared_examples 'not linking the account' do
+      it 'does not link the existing account' do
+        expect { described_class.create_from_hash(auth_hash, nil) }
+          .to raise_error(Exceptions::UnprocessableContent, %r{Email address.*is already used})
+          .and not_change(User, :count)
 
-        expect(authorization.user_id).to eq(user.id)
+        expect(described_class.find_by(provider: auth_hash['provider'], uid: auth_hash['uid'])).to be_nil
+      end
+    end
+
+    shared_examples 'linking the account' do
+      it 'links the existing account' do
+        authorization = described_class.create_from_hash(auth_hash, nil)
+
+        expect(authorization.user).to eq(existing_user)
         expect(authorization.provider).to eq(provider)
       end
     end
 
-    context 'when saml is the provider' do
-      context 'when auth provider provides no email address' do
-        it 'linked account with uid' do
-          authorization = described_class.create_from_hash(auth_hash)
+    shared_examples 'matching the login as given' do
+      context 'when the uid differs from an existing login only in case' do
+        let(:other_user) { create(:agent) }
+        let(:auth_hash)  { super().merge('uid' => uid.upcase, 'info' => { 'email' => other_user.email }) }
 
-          expect(authorization.user_id).to eq(user.id)
+        before { existing_user.update!(login: uid) }
+
+        it 'links the account found by email, not the one with the login' do
+          authorization = described_class.create_from_hash(auth_hash, nil)
+
+          expect(authorization.user).to eq(other_user)
         end
       end
     end
 
-    context 'when auth provider provides an email address' do
-      let(:email) { 'john.doe@example.com' }
-      let(:auth_info) do
-        {
-          'email' => email,
-        }
+    # These providers have no reliable email verification signal, so they
+    # link purely on a matching email address.
+    context 'when the provider has no email verification signal' do
+      %w[github gitlab google_oauth2 facebook linkedin twitter weibo openid_connect].each do |prov|
+        context "when \"#{prov}\" is the provider" do
+          let(:provider) { prov }
+
+          include_examples 'linking the account'
+        end
       end
-      let(:user) { create(:user, login: auth_uid, email: email) }
+    end
 
-      context 'when "github" is the provider' do
-        let(:provider) { 'github' }
+    context 'when MS365 id_token explicitly marks xms_edov true' do
+      let(:extra) { { 'id_token_claims' => { 'xms_edov' => true } } }
 
-        include_examples 'links account with email address'
-      end
+      include_examples 'linking the account'
+    end
 
-      context 'when "gitlab" is the provider' do
-        let(:provider) { 'gitlab' }
+    context 'when MS365 id_token explicitly marks xms_edov false' do
+      let(:extra) { { 'id_token_claims' => { 'xms_edov' => false } } }
 
-        include_examples 'links account with email address'
-      end
+      include_examples 'not linking the account'
+    end
 
-      context 'when "facebook" is the provider' do
-        let(:provider) { 'facebook' }
+    # Azure omits "xms_edov" instead of sending false for an unverified
+    # domain, so the default mode treats a missing claim as no signal.
+    context 'when MS365 id_token is not available' do
+      include_examples 'linking the account'
+    end
 
-        include_examples 'links account with email address'
-      end
-
-      context 'when "twitter" is the provider' do
-        let(:provider) { 'twitter' }
-
-        include_examples 'links account with email address'
-      end
-
-      context 'when "linkedin" is the provider' do
-        let(:provider) { 'linkedin' }
-
-        include_examples 'links account with email address'
+    context 'when MS365 strict verification is enabled (require_verified_email_domain)' do
+      before do
+        Setting.set('auth_microsoft_office365_credentials', { 'require_verified_email_domain' => true })
       end
 
-      context 'when "microsoft_office365" is the provider' do
-        let(:provider) { 'microsoft_office365' }
+      context 'when xms_edov is true and the "email" claim matches' do
+        let(:extra) { { 'id_token_claims' => { 'xms_edov' => true, 'email' => existing_user.email } } }
 
-        include_examples 'links account with email address'
+        include_examples 'linking the account'
       end
 
-      context 'when "google_oauth2" is the provider' do
-        let(:provider) { 'google_oauth2' }
+      context 'when xms_edov is true and the "email" claim matches in a different case' do
+        let(:extra) { { 'id_token_claims' => { 'xms_edov' => true, 'email' => existing_user.email.upcase } } }
 
-        include_examples 'links account with email address'
+        include_examples 'linking the account'
       end
 
-      context 'when "weibo" is the provider' do
-        let(:provider) { 'weibo' }
+      context 'when xms_edov is false' do
+        let(:extra) { { 'id_token_claims' => { 'xms_edov' => false } } }
 
-        include_examples 'links account with email address'
+        include_examples 'not linking the account'
       end
+
+      context 'when xms_edov is absent' do
+        include_examples 'not linking the account'
+      end
+
+      # "xms_edov" only vouches for the ID token's "email" claim, not for the
+      # separate Graph "/me" address in "info.email" that actually gets linked.
+      context 'when xms_edov is true but the "email" claim is a different address' do
+        let(:extra) { { 'id_token_claims' => { 'xms_edov' => true, 'email' => 'somebody.else@example.com' } } }
+
+        include_examples 'not linking the account'
+      end
+
+      context 'when xms_edov is true but the "email" claim is absent' do
+        let(:extra) { { 'id_token_claims' => { 'xms_edov' => true } } }
+
+        include_examples 'not linking the account'
+      end
+
+      context 'when xms_edov is true but the "email" claim is blank' do
+        let(:extra) { { 'id_token_claims' => { 'xms_edov' => true, 'email' => '' } } }
+
+        include_examples 'not linking the account'
+      end
+    end
+
+    context 'with SAML' do
+      let(:provider) { 'saml' }
+
+      context 'when NameID matches an existing login' do
+        before { existing_user.update!(login: uid) }
+
+        include_examples 'linking the account'
+
+        context 'when auth provider provides no email address' do
+          let(:auth_hash) { super().merge('info' => {}) }
+
+          include_examples 'linking the account'
+        end
+      end
+
+      context 'when NameID does not match any login' do
+        include_examples 'linking the account'
+      end
+
+      include_examples 'matching the login as given'
+    end
+
+    context 'with OpenID Connect' do
+      let(:provider) { 'openid_connect' }
+
+      include_examples 'matching the login as given'
+    end
+
+    context 'when auto-link is disabled' do
+      before do
+        Setting.set('auth_third_party_auto_link_at_inital_login', false)
+      end
+
+      include_examples 'not linking the account'
     end
   end
 

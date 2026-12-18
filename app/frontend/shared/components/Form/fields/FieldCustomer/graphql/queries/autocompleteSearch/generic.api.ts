@@ -1,7 +1,7 @@
 import * as Types from '#shared/graphql/types.ts';
 
 import gql from 'graphql-tag';
-import * as VueApolloComposable from '@vue/apollo-composable';
+import * as VueApolloComposable from '@vue/apollo-composable/compat';
 import * as VueCompositionApi from 'vue';
 export type ReactiveFunction<TParam> = () => TParam;
 
@@ -15,6 +15,7 @@ export const AutocompleteSearchGenericDocument = gql`
     headingPlaceholder
     disabled
     object {
+      __typename
       ... on User {
         id
         internalId
@@ -31,6 +32,7 @@ export const AutocompleteSearchGenericDocument = gql`
         active
         vip
         organization {
+          __typename
           id
           internalId
           name
@@ -52,6 +54,7 @@ export const AutocompleteSearchGenericDocument = gql`
         allMembers(first: $membersCount) {
           edges {
             node {
+              __typename
               id
               internalId
               login

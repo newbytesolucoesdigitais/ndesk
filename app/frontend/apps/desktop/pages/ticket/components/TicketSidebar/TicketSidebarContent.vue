@@ -20,7 +20,7 @@ interface Props {
 
 withDefaults(defineProps<Props>(), {
   titleClass: '',
-  iconClass: 'text-stone-200 dark:text-neutral-500',
+  iconClass: 'text-muted',
 })
 
 const scrollPosition = defineModel<number>({
@@ -60,7 +60,7 @@ onBeforeUnmount(() => {
 
     <CommonActionMenu
       v-if="actions"
-      class="text-gray-100 dark:text-neutral-400"
+      class="text-normal"
       no-single-action-mode
       placement="arrowEnd"
       :entity="entity"
@@ -68,16 +68,7 @@ onBeforeUnmount(() => {
     />
   </div>
 
-  <!-- NB: --top-header-height is used for the editor action bar sticky calculation. -->
-  <!--   +7 * --spacing  => sidebar header height -->
-  <!--   +3 * --spacing  => sidebar content padding -->
-  <!--   -14 * --spacing => bottom bar height -->
-  <!--   +3px => border + offset + outline -->
-  <div
-    ref="scroll-container"
-    class="flex h-full flex-col gap-3 overflow-y-auto p-3"
-    :style="{ '--top-header-height': 'calc(var(--spacing) * (7 + 3 - 14) + 3px)' }"
-  >
+  <div ref="scroll-container" class="flex h-full flex-col gap-3 overflow-y-auto p-3">
     <slot />
   </div>
 </template>

@@ -73,6 +73,7 @@ const renderRenderTicketSidebarSummary = (ticket: Partial<TicketById> = defaultT
             },
           })),
           articlesQuery: { watchOnResult: vi.fn() },
+          loadPreviousArticles: vi.fn(),
         },
       ],
       [
@@ -233,9 +234,11 @@ describe('TicketSidebarSummary', () => {
   it('hides sidebar when ticket got merged', async () => {
     const wrapper = renderRenderTicketSidebarSummary({
       state: {
+        __typename: 'TicketState',
         name: 'merged',
         id: convertToGraphQLId('State', 5),
         stateType: {
+          __typename: 'TicketStateType',
           id: convertToGraphQLId('StateType', 6),
           name: 'merged',
         },
@@ -275,6 +278,7 @@ describe('TicketSidebarSummary', () => {
   })
 
   it('shows skeleton loader when summary is not ready', async () => {
+    vi.useFakeTimers()
     mockTicketAiAssistanceSummarizeMutation({
       ticketAIAssistanceSummarize: {
         summary: null,
@@ -283,10 +287,16 @@ describe('TicketSidebarSummary', () => {
 
     const wrapper = renderRenderTicketSidebarSummary()
 
+    // Pumps the microtasks the render is waiting on. Fake timers are on for the generation
+    //   timing below, and nothing else drains the queue while they are - so this stands in for a
+    //   `flushPromises`, not for any debounce of the loader.
+    await vi.advanceTimersByTimeAsync(0)
+
     expect(wrapper.getByText('Summary is being generated…')).toBeInTheDocument()
     expect(wrapper.getAllByLabelText('Placeholder for AI generated heading')).toHaveLength(4)
 
     expect(wrapper.getAllByLabelText('Placeholder for AI generated text')).toHaveLength(16)
+    vi.useRealTimers()
   })
 
   it('shows message that user has provided already feedback', async () => {

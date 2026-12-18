@@ -42,6 +42,17 @@ RSpec.describe Channel::Filter::IdentifySender, type: :channel_filter do
 
         expect(mail_hash[:'x-zammad-ticket-customer_id']).to eq(user.id)
       end
+
+      context 'when it differs from the stored login only in case' do
+        let(:sender)    { create(:user) }
+        let(:mail_hash) { { 'x-zammad-customer-login': user.login.upcase, from_email: sender.email } }
+
+        it 'does not match the user and sets customer to the sender' do
+          filter(mail_hash)
+
+          expect(mail_hash[:'x-zammad-ticket-customer_id']).to eq(sender.id)
+        end
+      end
     end
 
     context 'when x-zammad-customer-email present' do
@@ -52,6 +63,84 @@ RSpec.describe Channel::Filter::IdentifySender, type: :channel_filter do
         filter(mail_hash)
 
         expect(mail_hash[:'x-zammad-ticket-customer_id']).to eq(user.id)
+      end
+
+      context 'when x-zammad-customer name headers are also present' do
+        let(:new_firstname) { Faker::Name.unique.first_name }
+        let(:new_lastname)  { Faker::Name.unique.last_name }
+        let(:mail_hash) do
+          {
+            'x-zammad-customer-email':     user.email,
+            'x-zammad-customer-firstname': new_firstname,
+            'x-zammad-customer-lastname':  new_lastname,
+          }
+        end
+
+        it 'updates the found user with the provided name' do
+          filter(mail_hash)
+
+          expect(user.reload).to have_attributes(firstname: new_firstname, lastname: new_lastname)
+        end
+      end
+    end
+
+    context 'when x-zammad-customer-email matches FROM address and user was pre-created' do
+      let(:from_email)       { Faker::Internet.unique.email }
+      let(:from_display)     { Faker::Name.unique.name }
+      let(:customer_first)   { Faker::Name.unique.first_name }
+      let(:customer_last)    { Faker::Name.unique.last_name }
+      let(:pre_created_user) { create(:user, email: from_email, firstname: from_display, lastname: '') }
+      let(:mail_hash) do
+        {
+          'x-zammad-customer-email':     from_email,
+          'x-zammad-customer-firstname': customer_first,
+          'x-zammad-customer-lastname':  customer_last,
+          from_email:                    from_email,
+          from_display_name:             from_display,
+        }
+      end
+
+      before { pre_created_user }
+
+      it 'applies the x-zammad name headers instead of the FROM display name' do
+        filter(mail_hash)
+
+        expect(pre_created_user.reload).to have_attributes(firstname: customer_first, lastname: customer_last)
+      end
+    end
+
+    context 'when only x-zammad-customer name headers are present (no login/email header)' do
+      let(:from_email)       { Faker::Internet.unique.email }
+      let(:from_display)     { Faker::Name.unique.name }
+      let(:customer_first)   { Faker::Name.unique.first_name }
+      let(:customer_last)    { Faker::Name.unique.last_name }
+      let(:mail_hash) do
+        {
+          'x-zammad-customer-firstname': customer_first,
+          'x-zammad-customer-lastname':  customer_last,
+          from_email:                    from_email,
+          from_display_name:             from_display,
+        }
+      end
+
+      context 'when the FROM address was already pre-created (e.g. by IdentifySessionUser) with a different name' do
+        let!(:pre_created_user) { create(:user, email: from_email, firstname: from_display, lastname: '') }
+
+        it 'applies the x-zammad name headers instead of keeping the pre-created name' do
+          filter(mail_hash)
+
+          expect(pre_created_user.reload).to have_attributes(firstname: customer_first, lastname: customer_last)
+        end
+      end
+
+      context 'when the FROM address does not exist yet' do
+        it 'creates the user with the x-zammad name headers' do
+          filter(mail_hash)
+
+          user = User.find_by(email: from_email)
+
+          expect(user).to have_attributes(firstname: customer_first, lastname: customer_last)
+        end
       end
     end
 
@@ -176,6 +265,54 @@ RSpec.describe Channel::Filter::IdentifySender, type: :channel_filter do
           lastname:  name.last,
           login:     from_email,
         )
+      end
+    end
+
+    context 'when the FROM address is invalid' do
+      let(:mail_hash) { { from_email: 'foo@bar@example.com', from_display_name: 'Foo Bar' } }
+
+      it 'creates a customer with the address as login and no email' do
+        filter(mail_hash)
+
+        expect(User.find(mail_hash[:'x-zammad-ticket-customer_id'])).to have_attributes(
+          login:     'foo@bar@example.com',
+          email:     '',
+          firstname: 'Foo',
+          lastname:  'Bar',
+        )
+      end
+
+      context 'when a user with the address as login exists' do
+        let!(:user) { create(:customer, login: 'foo@bar@example.com', email: '') }
+
+        it 'sets customer to the given user', :aggregate_failures do
+          expect { filter(mail_hash) }.not_to change(User, :count)
+
+          expect(mail_hash[:'x-zammad-ticket-customer_id']).to eq(user.id)
+        end
+      end
+    end
+
+    context 'when the mail has no sender address' do
+      let(:mail_hash) { { to: 'support@example.com' } }
+
+      it 'sets customer to the system account', :aggregate_failures do
+        expect { filter(mail_hash) }.not_to change(User, :count)
+
+        expect(mail_hash[:'x-zammad-ticket-customer_id']).to eq(1)
+      end
+
+      context 'when x-zammad-customer name headers are present' do
+        let(:mail_hash) do
+          {
+            'x-zammad-customer-firstname': 'Foo',
+            'x-zammad-customer-lastname':  'Bar',
+          }
+        end
+
+        it 'does not rename the system account' do
+          expect { filter(mail_hash) }.not_to change { User.find(1).fullname }
+        end
       end
     end
 

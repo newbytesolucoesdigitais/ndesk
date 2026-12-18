@@ -18,23 +18,22 @@
           environment:
             - ZAMMAD_HTTP_TYPE=https
             - ZAMMAD_FQDN=${APP_FQDN}
-            - ZAMMAD_AI_TOKEN=${ZAMMAD_AI_TOKEN}
         zammad-railsserver:
+          # Value-less entry: docker compose takes the token from the job environment,
+          # so it is not written to this file. Only the services performing AI calls get it.
           environment:
-            - ZAMMAD_AI_TOKEN=${ZAMMAD_AI_TOKEN}
+            - ZAMMAD_AI_TOKEN
           ports:
             - "127.0.0.1:${APP_PORT}:3000"
         zammad-scheduler:
           environment:
-            - ZAMMAD_AI_TOKEN=${ZAMMAD_AI_TOKEN}
+            - ZAMMAD_AI_TOKEN
         zammad-websocket:
           environment:
-            - ZAMMAD_AI_TOKEN=${ZAMMAD_AI_TOKEN}
+            - ZAMMAD_AI_TOKEN
           ports:
             - "127.0.0.1:${WS_PORT}:6042"
         zammad-backup:
-          environment:
-            - ZAMMAD_AI_TOKEN=${ZAMMAD_AI_TOKEN}
           profiles:
             - do-not-start
       YML_FILE
@@ -57,7 +56,7 @@
     # Build/update docker image and publish it to the GitLab container registry.
     - |
       echo "Build docker image…"
-      docker login -u gitlab-ci-token -p $CI_JOB_TOKEN $CI_REGISTRY
+      echo "$CI_JOB_TOKEN" | docker login -u gitlab-ci-token --password-stdin $CI_REGISTRY
       echo -e "\\e[0Ksection_start:`date +%s`:docker_build[collapsed=true]\\r\\e[0Kdocker build"
       if [ ! "${SKIP_DOCKER_BUILD}" ]
       then
@@ -143,11 +142,27 @@
           {
             "name": "developer_mode",
             "value": true
+          },
+          {
+            "name": "ai_provider",
+            "value": true
           }
         ],
         "TextModuleLocale": {
           "Locale": "de-de"
-        }
+        },
+        "AI::ProviderConnections": [
+          {
+            "name": "zammad-ai",
+            "provider": "zammad_ai",
+            "config": {
+              "token": "dummy_token_the_real_one_is_coming_from_env_variable"
+            },
+            "default_chat": true,
+            "default_embedding": true,
+            "default_ocr": true
+          }
+        ]
       }
       JSON_FILE
   create_vhost_config:
@@ -216,7 +231,6 @@
   tags:
     - review-apps
   stage: pre
-  cache: []
   variables:
     SERVER_NAME: review-apps.dc.zammad.com
     APP_SLUG: $CI_COMMIT_REF_SLUG
@@ -227,7 +241,10 @@
   environment:
     name: ${APP_NAME}
     url: https://${APP_FQDN}#getting_started/auto_wizard
+  # Deploying, stopping and restarting the same review app must not overlap.
+  resource_group: ${APP_NAME}
   rules:
+    - !reference [.rule_fragments, main_repository_only]
     - if: $CI_MERGE_REQUEST_ID
       when: manual
       allow_failure: true
@@ -235,7 +252,7 @@
   before_script:
     - !reference [.review_app_scripts, build_docker_compose_files]
   after_script:
-    - echo "Clean-up project build directory…"  # shell runners don't clean-up, see https://gitlab.com/gitlab-org/gitlab/-/issues/243716
+    - echo "Clean-up project build directory…" # shell runners don't clean-up, see https://gitlab.com/gitlab-org/gitlab/-/issues/243716
     - rm -rf $CI_PROJECT_DIR
     - echo "Perform docker clean-up…"
     - docker image  prune --all --force

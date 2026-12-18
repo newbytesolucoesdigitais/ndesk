@@ -1,6 +1,7 @@
 {
   "compilerOptions": {
-    "target": "es2022",
+    "target": "es2023",
+    "lib": ["ES2023", "DOM", "WebWorker", "DOM.iterable"],
     "module": "esnext",
     "jsx": "preserve",
     "sourceMap": true,
@@ -12,17 +13,15 @@
     "verbatimModuleSyntax": true,
     "allowImportingTsExtensions": true,
     "resolvePackageJsonImports": true,
-    "resolvePackageJsonExports": false,
+    "resolvePackageJsonExports": true,
     "allowSyntheticDefaultImports": true,
-    "baseUrl": ".",
     "paths": {
-      "#mobile/*": ["app/frontend/apps/mobile/*"],
-      "#desktop/*": ["app/frontend/apps/desktop/*"],
-      "#shared/*": ["app/frontend/shared/*"],
-      "#tests/*": ["app/frontend/tests/*"],
-      "#cy/*": [".dev/cypress/*"]
+      "#mobile/*": ["./app/frontend/apps/mobile/*"],
+      "#desktop/*": ["./app/frontend/apps/desktop/*"],
+      "#shared/*": ["./app/frontend/shared/*"],
+      "#tests/*": ["./app/frontend/tests/*"]
     },
-    "types": ["vite/client", "node", "vite-plugin-pwa/client"],
+    "types": ["vitest/globals", "vitest/jsdom", "vite/client", "vite-plugin-pwa/client"],
     "esModuleInterop": true,
     "experimentalDecorators": true,
     "skipLibCheck": true,

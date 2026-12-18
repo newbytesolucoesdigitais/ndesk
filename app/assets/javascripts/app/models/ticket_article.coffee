@@ -51,7 +51,7 @@ class App.TicketArticle extends App.Model
       return App.i18n.translateContent('%s updated article for |%s|', item.created_by.displayName(), item.title)
     else if item.type is 'update.reaction'
       return App.i18n.translateContent('%s reacted with a %s to message from %s |%s|', item.objectNative.preferences?.whatsapp?.reaction?.author, item.objectNative.preferences?.whatsapp?.reaction?.emoji, item.created_by.displayName(), App.Utils.truncate(item.objectNative.body) or '-')
-    return "Unknow action for (#{@objectDisplayName()}/#{item.type}), extend activityMessage() of model."
+    return "Unknown action for (#{@objectDisplayName()}/#{item.type}), extend activityMessage() of model."
 
   @contentAttachments: (article) ->
     return [] if !article
@@ -71,6 +71,11 @@ class App.TicketArticle extends App.Model
     attrs
 
   recipientName: ->
-    user   = App.User.find((@origin_by_id || @created_by_id))
+    user = App.User.find((@origin_by_id || @created_by_id))
+    return if !user
+
     ticket = App.Ticket.find(@ticket_id)
-    return user.recipientName(ticket, false)
+
+    # Prefer the address the mail was actually sent from, like the forwarded
+    #   quote header does.
+    user.recipientName(ticket, false, App.FullQuoteHeader.fullQuoteHeaderRecordedEmailAddress(@))

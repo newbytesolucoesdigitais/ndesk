@@ -2,6 +2,8 @@
 
 class Store < ApplicationModel
   PREFERENCES_SIZE_MAX = 2400
+  RESIZE_PIXELS_MAX    = 50_000_000
+  RESIZABLE_SIGNATURES = ["\x89PNG".b, "\xFF\xD8\xFF".b].freeze
 
   belongs_to :created_by,   class_name: 'User', optional: true
   belongs_to :store_object, class_name: 'Store::Object', optional: true
@@ -41,6 +43,7 @@ get attachment of object
     o_id: 4711,
   )
 
+  # use created_by_id: to scope to a specific owner
 returns
 
   result = [store1, store2]
@@ -57,12 +60,17 @@ returns
 
 =end
 
-  def self.list(data)
-    # search
-    store_object_id = Store::Object.lookup(name: data[:object])
-    Store.where(store_object_id: store_object_id, o_id: data[:o_id])
-                  .reorder(created_at: :asc)
+  def self.list(object: nil, o_id: nil, created_by_id: nil)
+    return Store.none if object.nil? || o_id.nil?
 
+    store_object_id = Store::Object.lookup(name: object)
+    scope = Store.where(store_object_id: store_object_id, o_id: o_id)
+
+    if created_by_id
+      scope = scope.where(created_by_id: created_by_id)
+    end
+
+    scope.reorder(created_at: :asc)
   end
 
 =begin
@@ -190,11 +198,16 @@ returns
   RESIZABLE_MIME_REGEXP = %r{image/(jpeg|jpg|png)}i
 
   def self.resizable_mime?(input)
-    input.match? RESIZABLE_MIME_REGEXP
+    input.to_s.match? RESIZABLE_MIME_REGEXP
   end
 
   def inline?
     preferences['Content-Disposition'] == 'inline'
+  end
+
+  # @return [String] the type the file was stored with, without its parameters, empty where it has none
+  def mime_type
+    preferences.values_at('Content-Type', 'Mime-Type').filter_map { it.to_s.split(';').first.to_s.strip.downcase.presence }.first.to_s
   end
 
   private
@@ -229,10 +242,15 @@ returns
   end
 
   def image_resize_via_temp_file(content, width)
+    raise __('Content is not a resizable image.') if !resizable_content?(content)
+
     temp_file = ::Tempfile.new
     temp_file.binmode
     temp_file.write(content)
     temp_file.close
+
+    raise __('Image exceeds the maximum resizable pixel count.') if image_oversized?(temp_file.path)
+
     image = Rszr::Image.load(temp_file.path)
 
     # do not resize image if image is smaller or already same size
@@ -249,6 +267,17 @@ returns
     temp_file_resize = ::Tempfile.new.path
     image.save(temp_file_resize, format: original_format)
     ::File.binread(temp_file_resize)
+  end
+
+  def resizable_content?(content)
+    content.to_s.byteslice(0, 4).b.start_with?(*RESIZABLE_SIGNATURES)
+  end
+
+  def image_oversized?(path)
+    # Header-only load: autorotate would turn!/flop! the image during load and decode it in full before the check.
+    image = Rszr::Image.load(path, autorotate: false)
+
+    image.width * image.height > RESIZE_PIXELS_MAX
   end
 
   def image_resize(content, width, no_cache: false)

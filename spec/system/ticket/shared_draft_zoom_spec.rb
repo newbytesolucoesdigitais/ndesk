@@ -49,18 +49,21 @@ RSpec.describe 'Ticket Shared Draft Zoom', authenticated_as: :authenticate, type
       let(:group_shared_drafts) { false }
 
       it 'share button not visible' do
+        expect(page).to have_css('.content.active .js-attributeBar .js-submit')
         expect(page).to have_no_selector :draft_share_button
       end
 
       it 'save button not visible' do
         click '.js-openDropdownMacro'
 
+        expect(page).to have_css('.js-submitDropdown .js-dropdownActionMacro', minimum: 1)
         expect(page).to have_no_selector :draft_save_button
       end
     end
 
     context 'when drafts enabled for the group' do
       it 'share button not visible initially' do
+        expect(page).to have_css('.content.active .js-attributeBar .js-submit')
         expect(page).to have_no_selector :draft_share_button
       end
 
@@ -77,6 +80,10 @@ RSpec.describe 'Ticket Shared Draft Zoom', authenticated_as: :authenticate, type
       end
 
       it 'share button appears when other user creates draft' do
+        # Confirm WebSocket connection before creating the draft so the
+        # ChecksClientNotification broadcast is received by the browser.
+        ensure_websocket
+
         create(:ticket_shared_draft_zoom, ticket: ticket)
 
         expect(page).to have_selector :draft_share_button
@@ -90,12 +97,14 @@ RSpec.describe 'Ticket Shared Draft Zoom', authenticated_as: :authenticate, type
         visit "ticket/zoom/#{ticket_with_draft.id}"
 
         within :active_content do
+          expect(page).to have_css('.ticketZoom-header .ticket-number', text: ticket_with_draft.number)
           expect(page).to have_no_selector :draft_share_button
         end
       end
 
       it 'save button not visible' do
-        expect(page).to have_no_selector :draft_save_button
+        expect(page).to have_css('.content.active .js-attributeBar')
+        expect(page).to have_no_selector :draft_save_button, visible: :all
       end
     end
   end
@@ -143,6 +152,8 @@ RSpec.describe 'Ticket Shared Draft Zoom', authenticated_as: :authenticate, type
 
     it 'hides button when another user deletes' do
       visit "ticket/zoom/#{ticket_with_draft.id}"
+
+      ensure_websocket
 
       draft.destroy
 
@@ -202,7 +213,7 @@ RSpec.describe 'Ticket Shared Draft Zoom', authenticated_as: :authenticate, type
         click '.js-submit'
       end
 
-      expect(draft.reload.new_article[:body]).to match %r{another reply}
+      expect(draft.reload.new_article[:body]).to include('another reply')
     end
 
     context 'draft saved' do
@@ -231,7 +242,7 @@ RSpec.describe 'Ticket Shared Draft Zoom', authenticated_as: :authenticate, type
         click '.js-openDropdownMacro'
         click :draft_save_button
 
-        expect(draft.reload.new_article[:body]).to match %r{draft here}
+        expect(draft.reload.new_article[:body]).to include('draft here')
       end
 
       it 'shows overwrite warning when draft edited after loading' do
@@ -243,7 +254,7 @@ RSpec.describe 'Ticket Shared Draft Zoom', authenticated_as: :authenticate, type
           click '.js-submit'
         end
 
-        expect(draft.reload.new_article[:body]).to match %r{another reply}
+        expect(draft.reload.new_article[:body]).to include('another reply')
       end
     end
   end
@@ -315,7 +326,7 @@ RSpec.describe 'Ticket Shared Draft Zoom', authenticated_as: :authenticate, type
           within :active_content do
             expect(page)
               .to have_text(draft_content)
-              .and(have_no_selector('[data-signature-placeholder]', visible: :all))
+              .and(have_no_css('[data-signature-placeholder]', visible: :all))
           end
         end
       end

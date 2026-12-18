@@ -15,15 +15,16 @@ import type { ObjectLike } from '#shared/types/utils.ts'
 import CommonButton from '#desktop/components/CommonButton/CommonButton.vue'
 import CommonLoader from '#desktop/components/CommonLoader/CommonLoader.vue'
 import type { MenuItem } from '#desktop/components/CommonPopoverMenu/types.ts'
+import { useTicketNumber } from '#desktop/entities/ticket/composables/useTicketNumber.ts'
 import ChecklistEmptyTemplates from '#desktop/pages/ticket/components/TicketSidebar/TicketSidebarChecklist/TicketSidebarChecklistContent/ChecklistEmptyTemplates.vue'
 import ChecklistItems from '#desktop/pages/ticket/components/TicketSidebar/TicketSidebarChecklist/TicketSidebarChecklistContent/ChecklistItems.vue'
 import ChecklistTemplates from '#desktop/pages/ticket/components/TicketSidebar/TicketSidebarChecklist/TicketSidebarChecklistContent/ChecklistTemplates.vue'
+import TicketSidebarChecklistContentSkeleton from '#desktop/pages/ticket/components/TicketSidebar/TicketSidebarChecklist/TicketSidebarChecklistContentSkeleton.vue'
 import type { AddNewChecklistInput } from '#desktop/pages/ticket/components/TicketSidebar/TicketSidebarChecklist/types.ts'
 import { useChecklistTemplates } from '#desktop/pages/ticket/components/TicketSidebar/TicketSidebarChecklist/useChecklistTemplates.ts'
 import { useTicketChecklist } from '#desktop/pages/ticket/components/TicketSidebar/TicketSidebarChecklist/useTicketChecklist.ts'
 import TicketSidebarContent from '#desktop/pages/ticket/components/TicketSidebar/TicketSidebarContent.vue'
 import { useTicketInformation } from '#desktop/pages/ticket/composables/useTicketInformation.ts'
-import { useTicketNumber } from '#desktop/pages/ticket/composables/useTicketNumber.ts'
 import { useTicketChecklistAddMutation } from '#desktop/pages/ticket/graphql/mutations/ticketChecklistAdd.api.ts'
 import { useTicketChecklistDeleteMutation } from '#desktop/pages/ticket/graphql/mutations/ticketChecklistDelete.api.ts'
 import { useTicketChecklistItemDeleteMutation } from '#desktop/pages/ticket/graphql/mutations/ticketChecklistItemDelete.api.ts'
@@ -42,7 +43,7 @@ const { cache: apolloCache } = getApolloClient()
 const { ticket, ticketId, isTicketEditable } = useTicketInformation()
 const { ticketNumberWithTicketHook } = useTicketNumber(ticket)
 
-const { checklist, isLoadingChecklist } = useTicketChecklist(ticketId, ticket)
+const { checklist, isLoadingChecklist } = useTicketChecklist(ticketId)
 
 const checklistTitle = computed(
   () => checklist.value?.name || i18n.t('%s Checklist', ticketNumberWithTicketHook.value),
@@ -377,8 +378,8 @@ const checklistActions: MenuItem[] = [
   {
     key: 'remove',
     label: __('Remove checklist'),
-    variant: 'danger',
     icon: 'trash3',
+    separatorTop: true,
     onClick: () => removeChecklist(),
     show: () => !!checklist.value,
   },
@@ -396,6 +397,10 @@ const { isLoadingTemplates, checklistTemplatesMenuItems } =
     :icon="sidebarPlugin.icon"
   >
     <CommonLoader :loading="isLoadingChecklist">
+      <template #skeleton>
+        <TicketSidebarChecklistContentSkeleton />
+      </template>
+
       <div class="flex flex-col gap-3">
         <ChecklistItems
           v-if="checklist"

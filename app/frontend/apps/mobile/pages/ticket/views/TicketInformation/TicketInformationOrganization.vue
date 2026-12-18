@@ -4,7 +4,7 @@
 import { computed, ref, watchEffect } from 'vue'
 
 import CommonOrganizationAvatar from '#shared/components/CommonOrganizationAvatar/CommonOrganizationAvatar.vue'
-import ObjectAttributes from '#shared/components/ObjectAttributes/ObjectAttributes.vue'
+import EntityAttributes from '#shared/components/EntityAttributes/EntityAttributes.vue'
 import { useOrganizationDetail } from '#shared/entities/organization/composables/useOrganizationDetail.ts'
 import { useErrorHandler } from '#shared/errors/useErrorHandler.ts'
 
@@ -32,8 +32,9 @@ const {
   organization,
   organizationMembers,
   organizationQuery,
-  loading: organizationLoading,
-  objectAttributes,
+  loading,
+  loadingWithoutCachedResult,
+  entityAttributes,
   fetchMoreMembers,
 } = useOrganizationDetail(organizationId, 3, 100, errorCallback)
 
@@ -43,7 +44,7 @@ organizationQuery.onError((apolloError) => {
 })
 
 watchEffect(() => {
-  updateRefetchingStatus(organizationLoading.value && organization.value != null)
+  updateRefetchingStatus(loading.value && organization.value != null)
 })
 
 const { openEditOrganizationDialog } = useOrganizationEdit()
@@ -53,7 +54,7 @@ const ticketsData = computed(() => getTicketData(organization.value))
 </script>
 
 <template>
-  <CommonLoader :loading="!organization && organizationLoading" :error="error">
+  <CommonLoader :loading="loadingWithoutCachedResult" :error="error">
     <div v-if="organization" class="mb-3 flex items-center gap-3">
       <CommonOrganizationAvatar size="normal" :entity="organization" />
       <h2 class="text-lg font-medium">
@@ -62,9 +63,9 @@ const ticketsData = computed(() => getTicketData(organization.value))
     </div>
   </CommonLoader>
   <div v-if="organization">
-    <ObjectAttributes
+    <EntityAttributes
       :object="organization"
-      :attributes="objectAttributes"
+      :attributes="entityAttributes"
       :skip-attributes="['name']"
     >
       <template v-if="organization.policy.update" #after-fields>
@@ -77,11 +78,11 @@ const ticketsData = computed(() => getTicketData(organization.value))
           {{ $t('Edit organization') }}
         </CommonButton>
       </template>
-    </ObjectAttributes>
+    </EntityAttributes>
 
     <OrganizationMembersList
       :members="organizationMembers"
-      :disable-show-more="organizationLoading"
+      :disable-show-more="loading"
       @load-more="fetchMoreMembers()"
     />
 

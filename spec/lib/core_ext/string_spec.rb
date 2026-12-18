@@ -200,6 +200,19 @@ RSpec.describe String do
       TEXT
     end
 
+    it 'strips <a> elements to plain text without included references' do
+      expect(<<~HTML.chomp.html2text(true)).to eq(<<~TEXT.chomp)
+
+        <div><a href="https://zammad.org">Best Tool of the World</a>
+        some other text</div>
+        <div><a href="https://zammad.org">https://zammad.org</a></div>
+        <div>
+      HTML
+        Best Tool of the World (######LINKRAW:https://zammad.org######)some other text
+        ######LINKEXT:https://zammad.org/TEXT:https://zammad.org######
+      TEXT
+    end
+
     context 'with link_style: :markdown option' do
       it 'converts <a> elements to markdown style links' do
         html = '<p>Check out <a href="https://example.com">our website</a> for more info.</p>'
@@ -234,6 +247,23 @@ RSpec.describe String do
       it 'strips HTML tags from link text' do
         html = '<p>Check <a href="https://example.com"><strong>bold link</strong></a> out.</p>'
         expect(html.html2text(false, false, link_style: :markdown)).to eq('Check [bold link](https://example.com) out.')
+      end
+    end
+
+    context 'with link_style: :plain option' do
+      it 'converts <a> elements to plain text (with text)' do
+        html = '<p>Check out <a href="https://example.com">our website</a> for more info.</p>'
+        expect(html.html2text(link_style: :plain)).to eq('Check out our website for more info.')
+      end
+
+      it 'converts <a> elements to plain link (with link)' do
+        html = '<p>Check out our website at <a href="https://example.com"> </a> for more info.</p>'
+        expect(html.html2text(link_style: :plain)).to eq('Check out our website at https://example.com for more info.')
+      end
+
+      it 'strips empty <a> elements' do
+        html = '<p>Check out our website <a href=" "> </a> for more info.</p>'
+        expect(html.html2text(link_style: :plain)).to eq('Check out our website for more info.')
       end
     end
 
@@ -603,7 +633,7 @@ RSpec.describe String do
       end
 
       it 'converts a 1076-byte unicode file in under 2s' do
-        expect { Timeout.timeout(2) { <<~HTML.chomp.html2text } }.not_to raise_error
+        expect { <<~HTML.chomp.html2text }.to take_less_cpu_time_than(2)
           <html>
           <title>some title</title>
           <body>
@@ -617,7 +647,7 @@ RSpec.describe String do
       end
 
       it 'converts a 2.21 MiB unicode file in under 2s' do
-        expect { Timeout.timeout(2) { <<~HTML.chomp.html2text } }.not_to raise_error
+        expect { <<~HTML.chomp.html2text }.to take_less_cpu_time_than(2)
           <html>
           <title>some title</title>
           <body>
@@ -1822,7 +1852,7 @@ RSpec.describe String do
               --no not match--
 
               Bob Smith
-              From: Martin Edenhofer via Zammad Support [mailto:support@zammad.inc]
+              From: Example Support [mailto:support@example.com]
               Sent: Donnerstag, 2. April 2015 10:00
               lalala</div>
             SRC
@@ -1831,7 +1861,7 @@ RSpec.describe String do
               --no not match--
 
               Bob Smith
-              #{marker}From: Martin Edenhofer via Zammad Support [mailto:support@zammad.inc]
+              #{marker}From: Example Support [mailto:support@example.com]
               Sent: Donnerstag, 2. April 2015 10:00
               lalala</div>
             MARKED
@@ -1846,7 +1876,7 @@ RSpec.describe String do
               --no not match--
 
               Bob Smith
-              Von: Martin Edenhofer via Zammad Support [mailto:support@zammad.inc]
+              Von: Example Support [mailto:support@example.com]
               Gesendet: Donnerstag, 2. April 2015 10:00
               Betreff: lalala
 
@@ -1856,7 +1886,7 @@ RSpec.describe String do
               --no not match--
 
               Bob Smith
-              #{marker}Von: Martin Edenhofer via Zammad Support [mailto:support@zammad.inc]
+              #{marker}Von: Example Support [mailto:support@example.com]
               Gesendet: Donnerstag, 2. April 2015 10:00
               Betreff: lalala
 
@@ -1873,7 +1903,7 @@ RSpec.describe String do
               --no not match--
 
               Bob Smith
-              De : Martin Edenhofer via Zammad Support [mailto:support@zammad.inc]
+              De : Example Support [mailto:support@example.com]
               Envoyé : mercredi 29 avril 2015 17:31
               Objet : lalala
 
@@ -1884,7 +1914,7 @@ RSpec.describe String do
               --no not match--
 
               Bob Smith
-              #{marker}De : Martin Edenhofer via Zammad Support [mailto:support@zammad.inc]
+              #{marker}De : Example Support [mailto:support@example.com]
               Envoyé : mercredi 29 avril 2015 17:31
               Objet : lalala
 
@@ -1892,106 +1922,60 @@ RSpec.describe String do
           end
         end
       end
+
+      it 'keeps processing if one of the regexps throw a timeout error' do
+        # This mock raises an error when sub! is called with a specific regex.
+        # This allow to simulate only one of the given regexes failing
+        # while the rest of operation is still working.
+        allow_any_instance_of(described_class)
+          .to receive(:sub!)
+          .and_wrap_original do |original, *args, &block|
+            if args.first.try(:source) == '<p>[[:space:]]*(--|__)'
+              raise Regexp::TimeoutError
+            end
+
+            original.call(*args, &block)
+          end
+
+        expect(<<~SRC.chomp.signature_identify('html', true)).to eq(<<~MARKED.chomp)
+          test 123test 123\u0020
+
+          --no not match--
+
+          Bob Smith
+          <br><b>From: </b> Example Support [mailto:support@example.com]
+          Sent: Donnerstag, 2. April 2015 10:00
+          lalala</div>
+        SRC
+          test 123test 123\u0020
+
+          --no not match--
+
+          Bob Smith
+          #{marker}<br><b>From: </b> Example Support [mailto:support@example.com]
+          Sent: Donnerstag, 2. April 2015 10:00
+          lalala</div>
+        MARKED
+      end
     end
   end
 
-  describe '#utf8_encode' do
-    context 'on valid, UTF-8-encoded strings' do
-      subject(:string) { 'hello' }
+  describe '#utf8_encode (deprecated)' do
+    let(:deprecator) { instance_double(ActiveSupport::Deprecation, warn: nil) }
 
-      it 'returns an identical copy' do
-        expect(string.utf8_encode).to eq(string)
-        expect(string.utf8_encode.encoding).to be(string.encoding)
-        expect(string.utf8_encode).not_to be(string)
-      end
+    before { allow(ActiveSupport::Deprecation).to receive(:new).and_return(deprecator) }
 
-      context 'which are incorrectly set to other, technically valid encodings' do
-        subject(:string) { described_class.new('ö', encoding: 'tis-620') }
+    it 'warns about the deprecation' do
+      'hello'.utf8_encode
 
-        it 'sets input encoding to UTF-8 instead of attempting conversion' do
-          expect(string.utf8_encode).to eq(string.dup.force_encoding('utf-8'))
-        end
-      end
+      expect(deprecator).to have_received(:warn).once
     end
 
-    context 'on strings in other encodings' do
-      subject(:string) { original_string.encode(input_encoding) }
+    it 'delegates to TextEncoding', :aggregate_failures do
+      string = 'Tschüss!'.encode(Encoding::ISO_8859_2)
 
-      context 'with no from: option' do
-        let(:original_string) { 'Tschüss!' }
-        let(:input_encoding)  { Encoding::ISO_8859_2 }
-
-        it 'detects the input encoding' do
-          expect(string.utf8_encode).to eq(original_string)
-        end
-      end
-
-      context 'with a valid from: option' do
-        let(:original_string) { 'Tschüss!' }
-        let(:input_encoding) { Encoding::ISO_8859_2 }
-
-        it 'uses the specified input encoding' do
-          expect(string.utf8_encode(from: 'iso-8859-2')).to eq(original_string)
-        end
-
-        it 'uses any valid input encoding, even if not correct' do
-          expect(string.utf8_encode(from: 'gb18030')).to eq('Tsch黶s!')
-        end
-      end
-
-      context 'with an invalid from: option' do
-        let(:original_string) { '―陈志' }
-        let(:input_encoding) { Encoding::GB18030 }
-
-        it 'does not try it' do
-          expect { string.encode('utf-8', 'gb2312') }
-            .to raise_error(Encoding::InvalidByteSequenceError)
-
-          expect { string.utf8_encode(from: 'gb2312') }
-            .not_to raise_error
-        end
-
-        it 'uses the detected input encoding instead' do
-          expect(string.utf8_encode(from: 'gb2312')).to eq(original_string)
-        end
-      end
-    end
-
-    context 'performance' do
-      subject(:string) { original_string.encode(input_encoding) }
-
-      context 'with utf8_encode in iso-8859-1' do
-        let(:original_string) { 'äöü0' * 999_999 }
-        let(:input_encoding) { Encoding::ISO_8859_1 }
-
-        it 'detects the input encoding' do
-          Timeout.timeout(1) do
-            expect(string.utf8_encode(from: 'iso-8859-1')).to eq(original_string)
-          end
-        end
-      end
-
-      context 'with utf8_encode in utf-8' do
-        let(:original_string) { 'äöü0' * 999_999 }
-        let(:input_encoding) { Encoding::UTF_8 }
-
-        it 'detects the input encoding' do
-          Timeout.timeout(1) do
-            expect(string.utf8_encode(from: 'utf-8')).to eq(original_string)
-          end
-        end
-      end
-
-      context 'with utf8_encode in iso-8859-1 and charset detection' do
-        let(:original_string) { 'äöü0' * 199_999 }
-        let(:input_encoding) { Encoding::ISO_8859_1 }
-
-        it 'detects the input encoding' do
-          Timeout.timeout(18) do
-            expect(string.utf8_encode(from: 'utf-8')).to eq(original_string)
-          end
-        end
-      end
+      expect(string.utf8_encode(from: 'iso-8859-2')).to eq('Tschüss!')
+      expect(string.encoding).to be(Encoding::ISO_8859_2)
     end
   end
 

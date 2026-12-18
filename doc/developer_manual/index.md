@@ -8,17 +8,21 @@ it.
 - [How to set up a development environment](development_environment/getting-started.md)
 - [Getting started](development_environment/getting-started.md)
 - [Basic information](development_environment/basic-information.md)
+- [CodeGraph setup](development_environment/codegraph-setup.md)
+- [fallow setup](development_environment/fallow-setup.md)
 
 ## Standards & Best Practices
 
 - [Code Style Guide](standards/code-style-guide.md)
 - [How to design tests](standards/how-to-design-tests.md)
+  [How to design services](standards/how-to-design-services.md)
 - [How to add a database migration](standards/how-to-add-a-database-migration.md)
 - [How to add an SVG Icon](standards/how-to-add-an-svg-icon.md)
 - [How to handle localization & translations](standards/how-to-handle-localization.md)
 - [How to rebuild the chat](standards/how-to-rebuild-the-chat.md)
 - [How to use forms](standards/how-to-use-forms.md)
 - [How to authorize GraphQL operations](standards/how-to-authorize-graphql.md)
+- [How to log](standards/how-to-log.md)
 
 ## Cookbook / Recipes
 
@@ -27,8 +31,12 @@ it.
 - [How to Debug Zammad Processes](cookbook/how-to-debug-zammad-processes.md)
 - [How to use debuggers with Zammad](cookbook/how-to-use-debuggers.md)
 - [How to test with RSpec / Capybara](cookbook/how-to-test-with-rspec-and-capybara.md)
+- [How to test with RSpec / Playwright](cookbook/how-to-test-with-playwright.md)
+- [How to debug system tests with Playwright](cookbook/how-to-debug-with-playwright.md)
 - [How to test with QUnit](cookbook/how-to-test-with-qunit.md)
-- [How to test with Vitest and Cypress](cookbook/how-to-test-with-vitest-and-cypress.md)
+- [How to test with Vitest](cookbook/how-to-test-with-vitest.md)
+- [How to test web push notifications](cookbook/how-to-test-web-push-notifications.md)
+- [How to run filtered CI pipelines](cookbook/how-to-run-filtered-ci-pipelines.md)
 - [How to setup LDAP integration](cookbook/how-to-setup-ldap-integration.md)
 - [How to setup PGP integration](cookbook/how-to-setup-pgp-integration.md)
 - [How to setup S/MIME integration](cookbook/how-to-setup-smime-integration.md)

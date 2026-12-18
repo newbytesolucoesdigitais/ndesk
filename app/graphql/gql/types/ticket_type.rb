@@ -77,6 +77,10 @@ module Gql::Types
       field :referencing_checklist_tickets, [Gql::Types::TicketType, { null: false }], description: 'Returns (only accessible) other tickets which reference the current ticket'
       field :external_references, Gql::Types::TicketExternalReferencesType, null: true, description: 'Returns links to external services'
       field :ai_agent_running, Boolean, description: 'Returns true if an AI agent is running for this ticket'
+      field :ai_summary_enabled, Boolean, description: 'Returns true if the AI summary is enabled for this ticket'
+      field :ai_stored_summary, Gql::Types::Ticket::AIAssistance::SummaryType, description: 'Returns the stored and current AI summary in the locale of the current user, never triggers a generation'
+      field :first_article, Gql::Types::Ticket::ArticleType, description: 'First article of this ticket, excluding system notifications'
+      field :last_article, Gql::Types::Ticket::ArticleType, description: 'Last article of this ticket, excluding system notifications'
     end
 
     internal_fields do
@@ -95,15 +99,7 @@ module Gql::Types
     end
 
     def state_color_code
-      if %w[new open].include?(state_type_name)
-        return ticket_is_escalating? ? 'escalating' : 'open'
-      elsif state_type_name == 'pending reminder'
-        return ticket_is_over_pending_time? ? 'open' : 'pending'
-      elsif state_type_name == 'pending action'
-        return 'pending'
-      end
-
-      'closed'
+      Service::Ticket::StateColorCode.execute(ticket: @object)
     end
 
     def time_units_per_type
@@ -136,36 +132,32 @@ module Gql::Types
     end
 
     def external_references
-      output = {}
+      Service::Ticket::ExternalReferences::List.execute(ticket: @object)
+    end
 
-      if Setting.get('github_integration')
-        output[:github] = @object.preferences.dig('github', 'issue_links')
-      end
+    def ai_summary_enabled
+      Service::Ticket::AIAssistance::SummaryEnabled
+        .with_current_user(context.current_user)
+        .execute(ticket: @object)
+    end
 
-      if Setting.get('gitlab_integration')
-        output[:gitlab] = @object.preferences.dig('gitlab', 'issue_links')
-      end
+    def ai_stored_summary
+      Service::Ticket::AIAssistance::StoredSummary
+        .with_current_user(context.current_user)
+        .execute(ticket: @object)
+    end
 
-      if Setting.get('idoit_integration')
-        output[:idoit] = @object.preferences.dig('idoit', 'object_ids')&.map(&:to_i)
-      end
+    # The same article set the summary reads: internal notes included, because
+    #   these fields are only available to agents.
+    def first_article
+      @object.articles.without_system_notifications.first
+    end
 
-      output.compact_blank.presence
+    def last_article
+      @object.articles.without_system_notifications.last
     end
 
     private
-
-    def ticket_is_escalating?
-      @object.escalation_at && @object.escalation_at < Time.zone.now
-    end
-
-    def ticket_is_over_pending_time?
-      @object.pending_time && @object.pending_time < Time.zone.now
-    end
-
-    def state_type_name
-      @state_type_name ||= @object.state.state_type.name
-    end
 
     def time_units_per_type_data
       return [] if !@object.ticket_time_accounting.exists?(['type_id IS NOT NULL'])
@@ -180,8 +172,8 @@ module Gql::Types
 
     def time_accounting_type_sum(type_id, entries)
       [
-        name:      time_accounting_types[type_id] || __('None'),
-        time_unit: entries.inject(0) { |sum, entry| sum + entry.time_unit },
+        { name:      time_accounting_types[type_id] || __('None'),
+          time_unit: entries.inject(0) { |sum, entry| sum + entry.time_unit } },
       ]
     end
 

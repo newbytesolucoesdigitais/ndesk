@@ -11,7 +11,6 @@ import type { MacroById } from '#shared/entities/macro/types.ts'
 import { useTicketSharedDraftZoomCreateMutation } from '#shared/entities/ticket-shared-draft-zoom/graphql/mutations/ticketSharedDraftZoomCreate.api.ts'
 import { MutationHandler } from '#shared/server/apollo/handler/index.ts'
 
-import CommonButton from '#desktop/components/CommonButton/CommonButton.vue'
 import { useDialog } from '#desktop/components/CommonDialog/useDialog.ts'
 import type { MenuItem } from '#desktop/components/CommonPopoverMenu/types.ts'
 import SplitButton from '#desktop/components/SplitButton/SplitButton.vue'
@@ -22,6 +21,7 @@ interface Props {
   ticketId: string
   form?: FormRef
   groupId?: string
+  dirty: boolean
   disabled: boolean
   canUseDraft?: boolean
   sharedDraftId?: string | null
@@ -34,12 +34,9 @@ const emit = defineEmits<{
   'execute-macro': [MacroById]
 }>()
 
-const groupIds = computed(() => (props.groupId ? [props.groupId] : undefined))
+const macrosSelector = computed(() => (props.groupId ? { entityIds: [props.groupId] } : {}))
 
-const articleReplyIsPresent = computed(() => !!props.form?.flags.newArticlePresent)
-
-// For now handover ticket editable, flag, maybe later we can move the action menu in an own component.
-const { macrosLoaded, macros } = useMacros(groupIds)
+const { macros } = useMacros(macrosSelector)
 
 const { notify } = useNotifications()
 
@@ -55,6 +52,8 @@ const sharedDraftConflictDialog = useDialog({
   component: () => import('../TicketSharedDraftConflictDialog.vue'),
 })
 
+const articleReplyIsPresent = computed(() => !!props.form?.flags.newArticlePresent)
+
 const actionItems = computed(() => {
   const saveAsDraftAction: MenuItem = {
     label: __('Save as draft'),
@@ -67,7 +66,6 @@ const actionItems = computed(() => {
         sharedDraftConflictDialog.open({
           sharedDraftId: props.sharedDraftId,
           sharedDraftParams: mapSharedDraftParams(props.ticketId, props.form),
-          form: props.form,
         })
 
         return
@@ -96,7 +94,7 @@ const actionItems = computed(() => {
     label: macro.name,
     groupLabel: groupLabels.macros,
     icon: 'play-circle',
-    iconClass: 'text-yellow-300',
+    iconClass: 'text-yellow-300 group-hover/item:text-contrast!',
     onClick: () => emit('execute-macro', macro),
   }))
 
@@ -106,25 +104,14 @@ const actionItems = computed(() => {
 
 <template>
   <SplitButton
-    v-if="!macrosLoaded || canUseDraft || macros?.length"
     size="large"
-    variant="submit"
+    :variant="dirty ? 'submit' : 'tertiary'"
     type="button"
     :disabled="disabled"
     :items="actionItems"
-    :addon-label="__('Additional ticket edit actions')"
+    :addon-label="__('Drafts & macros')"
     @click="$emit('submit', $event)"
   >
     {{ $t('Update') }}
   </SplitButton>
-  <CommonButton
-    v-else
-    size="large"
-    variant="submit"
-    type="button"
-    :disabled="disabled"
-    @click="$emit('submit', $event)"
-  >
-    {{ $t('Update') }}
-  </CommonButton>
 </template>

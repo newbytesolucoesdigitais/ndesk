@@ -1,13 +1,14 @@
 import * as Types from '#shared/graphql/types.ts';
 
 import gql from 'graphql-tag';
-import * as VueApolloComposable from '@vue/apollo-composable';
+import * as VueApolloComposable from '@vue/apollo-composable/compat';
 import * as VueCompositionApi from 'vue';
 export type ReactiveFunction<TParam> = () => TParam;
 
 export const UserCurrentRecentCloseListDocument = gql`
     query userCurrentRecentCloseList($limit: Int) {
   userCurrentRecentCloseList(limit: $limit) {
+    __typename
     ... on Ticket {
       id
       internalId

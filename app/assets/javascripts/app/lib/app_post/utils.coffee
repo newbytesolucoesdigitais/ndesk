@@ -213,9 +213,11 @@ class App.Utils
       html = html
         .replace(/([A-z])\n([A-z])/gm, '$1 $2')
         .replace(/\n|\r/g, '')
+      html = @emptyBlock2empty(html)
         .replace(/<(br|hr)>/g, "\n")
         .replace(/<(br|hr)\/>/g, "\n")
         .replace(/<\/(div|p|blockquote|form|textarea|address|tr)>/g, "\n")
+      html = @blockStart2newline(html, 'div|p|blockquote|form|textarea|address|tr')
       return $('<div>' + html + '</div>').text()
 
     # remove not needed new lines
@@ -224,14 +226,30 @@ class App.Utils
       .replace(/\n|\r/g, '')
 
     # trim and cleanup
-    html = html
+    html = @emptyBlock2empty(html)
       .replace(/<(br|hr)>/g, "\n")
       .replace(/<(br|hr)\/>/g, "\n")
-      .replace(/<(div)(|.+?)>/g, "")
       .replace(/<(p|blockquote|form|textarea|address|tr)(|.+?)>/g, "\n")
       .replace(/<\/(div|p|blockquote|form|textarea|address|tr)>/g, "\n")
+    html = @blockStart2newline(html, 'div')
     $('<div>' + html + '</div>').text().trim()
       .replace(/\n{3,20}/g, "\n\n")   # remove multiple empty lines
+
+  # Attributes of an opening tag, a quoted value may contain a literal >.
+  @tagAttributes: /(\s(?:[^>"']|"[^"]*"|'[^']*')*)?/.source
+
+  # Browsers render a <br> that is the only content of a block as one empty line, not two.
+  @emptyBlock2empty: (html) ->
+    html.replace(new RegExp("<(div|p)#{@tagAttributes}>\\s*<br\\s*\\/?>\\s*<\\/\\1>", 'g'), '<$1$2></$1>')
+
+  # An opening block tag only starts a new line when inline content precedes it, so the
+  #   unwrapped first line Chromium and Safari produce (Hello<div>1</div>) keeps its break.
+  @blockStart2newline: (html, tags) ->
+    marker = "\u0000"
+    html
+      .replace(new RegExp("<(#{tags})#{@tagAttributes}>", 'g'), marker)
+      .replace(new RegExp("(^|\\n)[^\\S\\n]*#{marker}+", 'g'), '$1')
+      .replace(new RegExp("#{marker}+", 'g'), "\n")
 
   # htmlEscapedAndLinkified = App.Utils.linkify(rawText)
   @linkify: (string) ->
@@ -316,6 +334,25 @@ class App.Utils
       .replace(/>/g, '&gt;')
       .replace(/"/g, '&quot;')
       .replace(/'/g, '&#39;')
+
+  # safe = App.Utils.safeUrl(url)
+  # Returns the url only if it uses a scheme safe to put in an href, otherwise ''.
+  #   Relative/scheme-less urls are kept; javascript:, data: etc. are dropped.
+  # Intentionally stricter than the shared `safeUrl` of the Vue apps: its only caller
+  #   renders article preference links, which are only ever web links, so an allowlist
+  #   is used here instead of just rejecting the script-executing schemes.
+  @safeUrl: (url) ->
+    return '' if !url
+    return '' if !url.replace
+
+    # Strip control characters (incl. tab/newline) that browsers ignore when
+    #   parsing a scheme, e.g. `java<TAB>script:` would otherwise slip through.
+    stripped = url.replace(/[\x00-\x1F\x7F]/g, '')
+
+    scheme = stripped.match(/^\s*([a-z][a-z0-9+.\-]*):/i)
+    return stripped if !scheme
+    return stripped if _.contains(['http', 'https', 'mailto', 'tel'], scheme[1].toLowerCase())
+    ''
 
   # App.Utils.htmlStrip(element)
   @htmlStrip: (element) ->
@@ -552,23 +589,6 @@ class App.Utils
       fixedHref = origHref.replace(/^https?:\/\/.*(?=(https?|#{config.http_type}):\/\/)/, '')
       if origHref != fixedHref then $(@).attr('href', fixedHref)
     )
-
-  # signatureNeeded = App.Utils.signatureCheck(message, signature)
-  @signatureCheck: (message, signature) ->
-    messageText   = $('<div>' + message + '</div>').text().trim()
-    messageText   = messageText.replace(/(\n|\r|\t)/g, '')
-    signatureText = $('<div>' + signature + '</div>').text().trim()
-    signatureText = signatureText.replace(/(\n|\r|\t)/g, '')
-
-    quote = (str) ->
-      (str + '').replace(/[.?*+^$[\]\\(){}|-]/g, "\\$&")
-
-    #console.log('SC', messageText, signatureText, quote(signatureText))
-    regex = new RegExp(quote(signatureText), 'mi')
-    if messageText.match(regex)
-      false
-    else
-      true
 
   # messageWithMarker = App.Utils.signatureIdentifyByPlaintext(message, false)
   @signatureIdentifyByPlaintext: (message, test = false, internal = false) ->
@@ -1256,6 +1276,27 @@ class App.Utils
 
     return 100 - widthWithScroll
 
+  # Character offset within the text of an element at a viewport point, or null when the browser
+  #   cannot tell or the point lies outside of the element.
+  # offset = App.Utils.caretOffsetFromPoint(element, event.clientX, event.clientY)
+  @caretOffsetFromPoint: (element, x, y) ->
+    if document.caretPositionFromPoint
+      position = document.caretPositionFromPoint(x, y)
+      node     = position?.offsetNode
+      offset   = position?.offset
+    else if document.caretRangeFromPoint
+      # Non-standard fallback for Safari and older Chromium.
+      caretRange = document.caretRangeFromPoint(x, y)
+      node       = caretRange?.startContainer
+      offset     = caretRange?.startOffset
+
+    return null if !node || !element.contains(node)
+
+    range = document.createRange()
+    range.setStart(element, 0)
+    range.setEnd(node, offset)
+    range.toString().length
+
   @diffPositionAdd: (a, b) ->
     applyOrder = []
     newOrderMethod = (a, b, applyOrder) ->
@@ -1452,6 +1493,8 @@ class App.Utils
                 additional_class = 'is-inactive'
               return $('<li>').addClass(additional_class).append(option_html).appendTo(ul)
         },
+      # Note the handler is bound after tokenfield() initialised, so tokens it
+      #   creates from content already in the field skip this check.
       ).on('tokenfield:createtoken', (e) ->
         if type is 'email' && !e.attrs.value.match(/@/) || e.attrs.value.match(/\s/)
           e.preventDefault()

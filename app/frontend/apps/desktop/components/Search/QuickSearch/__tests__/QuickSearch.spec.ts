@@ -4,7 +4,7 @@ import '#tests/graphql/builders/mocks.ts'
 
 import renderComponent, { initializePiniaStore } from '#tests/support/components/renderComponent.ts'
 import { mockPermissions } from '#tests/support/mock-permissions.ts'
-import { waitForNextTick } from '#tests/support/utils.ts'
+import { nullableMock, waitForNextTick } from '#tests/support/utils.ts'
 
 import { useRecentSearches } from '#shared/composables/useRecentSearches.ts'
 import {
@@ -21,6 +21,19 @@ import { getUserCurrentRecentCloseUpdatesSubscriptionHandler } from '#desktop/en
 
 import { mockQuickSearchQuery } from '../../graphql/queries/quickSearch.mocks.ts'
 import QuickSearch from '../QuickSearch.vue'
+
+// The recent-search prompts go through the shared composable; the dialog itself is not mounted
+//   here, so the examples assert what it is asked with.
+const mockWaitForConfirmation = vi.hoisted(() => vi.fn())
+
+vi.mock('#shared/composables/useConfirmation.ts', () => ({
+  useConfirmation: () => ({ waitForConfirmation: mockWaitForConfirmation }),
+}))
+
+beforeEach(() => {
+  mockWaitForConfirmation.mockReset()
+  mockWaitForConfirmation.mockResolvedValue(true)
+})
 
 const renderQuickSearch = async (search: string = '') => {
   const wrapper = renderComponent(QuickSearch, {
@@ -118,6 +131,40 @@ describe('QuickSearch', () => {
       removeIcons = wrapper.getAllByIconName('x-lg')
       expect(removeIcons.length).toBe(1)
     })
+
+    // Removing asks first, so the trigger is not red; the confirm button inside the dialog is.
+    it('asks before removing a recent search, with a danger confirm button', async () => {
+      const wrapper = await renderQuickSearch()
+
+      addSearch('Foobar')
+      await waitForNextTick()
+
+      const removeButton = wrapper.getByRole('button', { name: 'Delete this recent search' })
+
+      expect(removeButton).toHaveClass('bg-green-200')
+      expect(removeButton).not.toHaveClass('bg-red-400')
+
+      await wrapper.events.click(removeButton)
+
+      expect(mockWaitForConfirmation).toHaveBeenCalledWith(
+        'Are you sure? This recent search will be lost.',
+        expect.objectContaining({ buttonVariant: 'danger' }),
+      )
+    })
+
+    it('asks before clearing the recent searches, with a danger confirm button', async () => {
+      const wrapper = await renderQuickSearch()
+
+      addSearch('Foobar')
+      await waitForNextTick()
+
+      await wrapper.events.click(wrapper.getByRole('link', { name: 'Clear recent searches' }))
+
+      expect(mockWaitForConfirmation).toHaveBeenCalledWith(
+        'Are you sure? Your recent searches will be lost.',
+        expect.objectContaining({ buttonVariant: 'danger' }),
+      )
+    })
   })
 
   describe('recently closed items', () => {
@@ -127,6 +174,10 @@ describe('QuickSearch', () => {
         id: convertToGraphQLId('Ticket', 2),
         title: 'Ticket 1',
         number: '1',
+        state: nullableMock({
+          id: convertToGraphQLId('TicketState', 1),
+          name: 'open',
+        }),
         stateColorCode: EnumTicketStateColorCode.Open,
       } as Ticket,
       {
@@ -155,11 +206,29 @@ describe('QuickSearch', () => {
         wrapper.getByRole('heading', { level: 3, name: 'Recently closed' }),
       ).toBeInTheDocument()
 
-      expect(wrapper.getByRole('link', { name: 'check-circle-noTicket 1' })).toBeInTheDocument()
+      expect(wrapper.getByRole('link', { name: 'openTicket 1' })).toBeInTheDocument()
 
       expect(wrapper.getByRole('link', { name: 'User 1' })).toBeInTheDocument()
 
       expect(wrapper.getByRole('link', { name: 'Organization 1' })).toBeInTheDocument()
+    })
+
+    // The same loss as clearing the recent searches, so this dialog confirms in danger as well.
+    it('asks before clearing the recently closed items, with a danger confirm button', async () => {
+      mockPermissions(['ticket.agent'])
+      mockUserCurrentRecentCloseListQuery({
+        userCurrentRecentCloseList: recentlyClosedItems,
+      })
+      mockWaitForConfirmation.mockResolvedValue(false)
+
+      const wrapper = await renderQuickSearch()
+
+      await wrapper.events.click(wrapper.getByRole('link', { name: 'Clear recently closed' }))
+
+      expect(mockWaitForConfirmation).toHaveBeenCalledWith(
+        'Are you sure? Your recently closed items will get lost.',
+        expect.objectContaining({ buttonVariant: 'danger' }),
+      )
     })
 
     it('allows clearing all recently closed items', async () => {

@@ -4,7 +4,7 @@
 import { computed, ref } from 'vue'
 
 import CommonUserAvatar from '#shared/components/CommonUserAvatar/CommonUserAvatar.vue'
-import ObjectAttributes from '#shared/components/ObjectAttributes/ObjectAttributes.vue'
+import EntityAttributes from '#shared/components/EntityAttributes/EntityAttributes.vue'
 import { useOnlineNotificationSeen } from '#shared/composables/useOnlineNotification/useOnlineNotificationSeen.ts'
 import { useUserDetail } from '#shared/entities/user/composables/useUserDetail.ts'
 import { useErrorHandler } from '#shared/errors/useErrorHandler.ts'
@@ -37,9 +37,9 @@ const userId = computed(() => convertToGraphQLId('User', props.internalId))
 
 const {
   user,
-  userQuery,
   loading,
-  objectAttributes,
+  loadingWithoutCachedResult,
+  entityAttributes,
   secondaryOrganizations,
   fetchMoreSecondaryOrganizations,
 } = useUserDetail(userId, 3, 100, errorCallback)
@@ -53,7 +53,7 @@ useHeader({
   backUrl: '/',
   actionTitle: __('Edit'),
   actionHidden: computed(() => user.value == null || !user.value.policy.update),
-  refetch: computed(() => user.value != null && userQuery.loading().value),
+  refetch: computed(() => user.value != null && loading.value),
   onAction() {
     if (!user.value || !user.value.policy.update) return
     openEditUserDialog(user.value)
@@ -120,8 +120,8 @@ const ticketsData = computed(() => {
       </CommonLink>
     </div>
 
-    <ObjectAttributes
-      :attributes="objectAttributes"
+    <EntityAttributes
+      :attributes="entityAttributes"
       :object="user"
       :skip-attributes="['firstname', 'lastname', 'organization_ids']"
     />
@@ -155,5 +155,5 @@ const ticketsData = computed(() => {
       </template>
     </CommonTicketStateList>
   </div>
-  <CommonLoader v-else :loading="loading" />
+  <CommonLoader v-else :loading="loadingWithoutCachedResult" />
 </template>

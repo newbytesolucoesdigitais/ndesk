@@ -13,6 +13,8 @@ module Gql::Mutations
     requires_permission 'ticket.agent', 'ticket.customer'
 
     def resolve(input:)
+      Gql::Types::Input::Ticket::CreateInputType.merge_object_attribute_values!(input)
+
       Gql::Types::Input::Ticket::CreateInputType.sanitize_agent_only_fields!(
         input,
         user:     context.current_user,
@@ -23,7 +25,7 @@ module Gql::Mutations
 
       {
         ticket: Service::Ticket::Create
-          .new(current_user: context.current_user)
+          .with_current_user(context.current_user)
           .execute(ticket_data: input)
       }
     rescue Exceptions::InvalidAttribute => e

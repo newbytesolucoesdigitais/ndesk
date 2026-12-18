@@ -58,7 +58,7 @@ class TicketArticlesController < ApplicationController
         next if !authorized?(article, :show?)
 
         record_ids.push article.id
-        assets = article.assets({})
+        assets = article.assets(assets)
       end
       render json: {
         record_ids: record_ids,
@@ -88,7 +88,7 @@ class TicketArticlesController < ApplicationController
     end
 
     if response_full?
-      full = Ticket::Article.full(params[:id])
+      full = Ticket::Article.full(article.id)
       render json: full, status: :created
       return
     end
@@ -153,6 +153,7 @@ class TicketArticlesController < ApplicationController
   def ticket_attachment_upload_clone_by_article
     article = Ticket::Article.find(params[:article_id])
     authorize!(article.ticket, :show?)
+    authorize!(article, :show?)
 
     render json: {
       attachments: article_attachments_clone(article),
@@ -176,6 +177,8 @@ class TicketArticlesController < ApplicationController
       authorize!(ticket, :show?)
     end
 
+    authorize!(article, :show?)
+
     list = article.attachments || []
     access = false
     list.each do |item|
@@ -188,6 +191,7 @@ class TicketArticlesController < ApplicationController
     # preview calendar attachments
     return render_calendar_preview if params[:view] == 'preview' && params[:type] == 'calendar'
 
+<<<<<<< be41b66e96267be9c35eda540e25cdde30b0b1b9
     content    = download_file.content(params[:view])
     total_size = content.bytesize
 
@@ -225,6 +229,9 @@ class TicketArticlesController < ApplicationController
       type:        download_file.content_type,
       disposition: download_file.disposition
     )
+=======
+    send_download_file(params[:view])
+>>>>>>> 4da8472dda2ec0fc509b9be51b7c2981b09c3e9b
   end
 
   # GET /ticket_article_plain/1
@@ -238,8 +245,8 @@ class TicketArticlesController < ApplicationController
       raise ActiveRecord::RecordNotFound, __('This article does not have a raw copy available.')
     end
 
-    send_data(
-      file.content,
+    send_store_file(
+      file.store_file,
       filename:    file.filename,
       type:        'message/rfc822',
       disposition: 'inline'
@@ -285,7 +292,7 @@ class TicketArticlesController < ApplicationController
     if string.blank? && params[:file].present?
       string = params[:file].read.force_encoding('utf-8')
     end
-    raise Exceptions::UnprocessableEntity, __('No source data submitted!') if string.blank?
+    raise Exceptions::UnprocessableContent, __('No source data submitted!') if string.blank?
 
     result = Ticket::Article.csv_import(
       string:       string,
@@ -316,15 +323,15 @@ class TicketArticlesController < ApplicationController
     render json: {}, status: :ok
   rescue => e
     logger.error e
-    render json: { error: __('The retried attachment download failed.') }, status: :unprocessable_entity
+    render json: { error: __('The retried attachment download failed.') }, status: :unprocessable_content
   end
 
   private
 
   def render_calendar_preview
-    render json: Service::Calendar::IcsFile::Parse.new(current_user:).execute(file: download_file), status: :ok
+    render json: Service::Calendar::IcsFile::Parse.with_current_user(current_user).execute(file: download_file), status: :ok
   rescue => e
     logger.error e
-    render json: { error: __('The preview cannot be generated. The format is corrupted or not supported.') }, status: :unprocessable_entity
+    render json: { error: __('The preview cannot be generated. The format is corrupted or not supported.') }, status: :unprocessable_content
   end
 end

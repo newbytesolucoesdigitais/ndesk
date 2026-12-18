@@ -114,12 +114,14 @@ class App.Model extends Spine.Model
     # return no errors
     return
 
+  # keep in sync with ChecksCoreWorkflow::EMPTY_VALUES
   @_validate_is_empty: (value) ->
     return true if value is ''
     return true if value is null
     return true if value is undefined
     return true if _.isArray(value) is true && value.length is 0
     return true if _.isArray(value) is true && value.length is 1 && value[0] is ''
+    return true if _.isObject(value) is true && _.isEmpty(value)
     false
 
   ###
@@ -550,6 +552,7 @@ set new attributes of model (remove already available attributes)
   ###
   @fetchFull: (callback, params = {}) ->
     url = "#{@url}/?full=true"
+    url += "&per_page=#{@fetchFullPerPage}" if @fetchFullPerPage
     App.Log.debug('Model', "fetchFull collection #{@className}", url)
 
     # request already active, queue callback

@@ -86,6 +86,7 @@ RSpec.describe 'External Credentials', type: :request do
       end
     end
 
+<<<<<<< be41b66e96267be9c35eda540e25cdde30b0b1b9
     describe 'redirect targets (Rails 8.1: path-relative guard + allow_other_host)' do
       before { Setting.set('http_type', 'https') }
 
@@ -136,6 +137,24 @@ RSpec.describe 'External Credentials', type: :request do
 
           expect(response).to have_http_status(:found)
           expect(response.headers['Location']).to eq("https://#{fqdn}/#channels/google/#{channel.id}")
+=======
+    context 'for Microsoft 365 in online service mode with a multi_tenant_app credential (PKCE)' do
+      let(:client_id)     { 'pkce_client' }
+      let(:client_secret) { 'pkce_secret' }
+
+      before do
+        Setting.set('system_online_service', true)
+        create(:external_credential, name: 'microsoft365', credentials: { client_id: client_id, client_secret: client_secret, multi_tenant_app: true })
+      end
+
+      describe '#link_account' do
+        it 'redirects with code_challenge and stores the code_verifier in the session', :aggregate_failures do
+          get '/api/v1/external_credentials/microsoft365/link_account'
+
+          expect(response).to have_http_status(:redirect)
+          expect(response.location).to include('code_challenge=', '&code_challenge_method=S256')
+          expect(session[:code_verifier]).to be_present
+>>>>>>> 4da8472dda2ec0fc509b9be51b7c2981b09c3e9b
         end
       end
     end
@@ -191,19 +210,19 @@ RSpec.describe 'External Credentials', type: :request do
       describe '#link_account' do
         describe 'failure cases' do
           context 'with no credentials' do
-            it 'returns 422 unprocessable entity with internal (Zammad) error' do
+            it 'returns 422 unprocessable content with internal (Zammad) error' do
               get '/api/v1/external_credentials/facebook/link_account', as: :json
 
-              expect(response).to have_http_status(:unprocessable_entity)
+              expect(response).to have_http_status(:unprocessable_content)
               expect(json_response).to include('error' => 'No Facebook app configured!')
             end
           end
 
           context 'with invalid credentials, via request params' do
-            it 'returns 422 unprocessable entity with internal (Zammad) error' do
+            it 'returns 422 unprocessable content with internal (Zammad) error' do
               get '/api/v1/external_credentials/facebook/link_account', params: invalid_credentials, as: :json
 
-              expect(response).to have_http_status(:unprocessable_entity)
+              expect(response).to have_http_status(:unprocessable_content)
               expect(json_response).to include('error' => 'No Facebook app configured!')
             end
           end
@@ -224,19 +243,19 @@ RSpec.describe 'External Credentials', type: :request do
       describe '#callback' do
         describe 'failure cases' do
           context 'with no credentials' do
-            it 'returns 422 unprocessable entity with internal (Zammad) error' do
+            it 'returns 422 unprocessable content with internal (Zammad) error' do
               get '/api/v1/external_credentials/facebook/callback', as: :json
 
-              expect(response).to have_http_status(:unprocessable_entity)
+              expect(response).to have_http_status(:unprocessable_content)
               expect(json_response).to include('error' => 'No Facebook app configured!')
             end
           end
 
           context 'with invalid credentials, via request params' do
-            it 'returns 422 unprocessable entity with internal (Zammad) error' do
+            it 'returns 422 unprocessable content with internal (Zammad) error' do
               get '/api/v1/external_credentials/facebook/callback', params: invalid_credentials, as: :json
 
-              expect(response).to have_http_status(:unprocessable_entity)
+              expect(response).to have_http_status(:unprocessable_content)
               expect(json_response).to include('error' => 'No Facebook app configured!')
             end
           end
@@ -253,6 +272,87 @@ RSpec.describe 'External Credentials', type: :request do
           end
         end
       end
+    end
+  end
+
+  describe '#app_verify without a submitted secret' do
+    shared_examples 'not returning the stored secret' do |provider:, permission:, secret_key:|
+      let(:user)          { create(:user, roles: [create(:role, permission_names: [permission])]) }
+      let(:stored_secret) { external_credential.credentials[secret_key] }
+
+      before { authenticated_as(user) }
+
+      it 'responds without the stored secret', :aggregate_failures do
+        post "/api/v1/external_credentials/#{provider}/app_verify", as: :json
+
+        expect(response).to have_http_status(:ok)
+        expect(json_response).to include('attributes')
+        expect(json_response['attributes']).not_to have_key(secret_key)
+        expect(response.body).not_to include(stored_secret)
+      end
+
+      it 'responds without the stored secret when a blank secret is submitted', :aggregate_failures do
+        post "/api/v1/external_credentials/#{provider}/app_verify", params: { secret_key => '' }, as: :json
+
+        expect(response).to have_http_status(:ok)
+        expect(json_response['attributes']).to include(secret_key => '')
+        expect(response.body).not_to include(stored_secret)
+      end
+    end
+
+    context 'with Google' do
+      let!(:external_credential) { create(:google_credential) }
+
+      include_examples 'not returning the stored secret', provider: 'google', permission: 'admin.channel_google', secret_key: 'client_secret'
+    end
+
+    context 'with Microsoft 365' do
+      let!(:external_credential) { create(:microsoft365_credential) }
+
+      include_examples 'not returning the stored secret', provider: 'microsoft365', permission: 'admin.channel_microsoft365', secret_key: 'client_secret'
+
+      context 'with a stored multi-tenant app' do
+        let(:user) { create(:user, roles: [create(:role, permission_names: ['admin.channel_microsoft365'])]) }
+
+        before do
+          external_credential.update!(credentials: external_credential.credentials.merge('multi_tenant_app' => true))
+          authenticated_as(user)
+        end
+
+        it 'responds with the stored non-secret app settings', :aggregate_failures do
+          post '/api/v1/external_credentials/microsoft365/app_verify', params: { client_id: 'submitted', client_secret: 'submitted' }, as: :json
+
+          expect(json_response['attributes']).to include(
+            'client_id'        => 'submitted',
+            'client_secret'    => 'submitted',
+            'client_tenant'    => external_credential.credentials['client_tenant'],
+            'multi_tenant_app' => true,
+          )
+        end
+      end
+    end
+
+    context 'with Microsoft Graph' do
+      let!(:external_credential) { create(:microsoft_graph_credential) }
+
+      include_examples 'not returning the stored secret', provider: 'microsoft_graph', permission: 'admin.channel_microsoft_graph', secret_key: 'client_secret'
+    end
+
+    context 'with Facebook' do
+      let!(:external_credential) { create(:facebook_credential, credentials: { application_id: SecureRandom.uuid, application_secret: SecureRandom.urlsafe_base64(40) }) }
+
+      before do
+        allow(Koala::Facebook::OAuth).to receive(:new)
+          .and_return(instance_double(Koala::Facebook::OAuth, get_app_access_token: 'token', url_for_oauth_code: 'https://www.facebook.com/dialog/oauth'))
+      end
+
+      include_examples 'not returning the stored secret', provider: 'facebook', permission: 'admin.channel_facebook', secret_key: 'application_secret'
+    end
+
+    context 'with Exchange' do
+      let!(:external_credential) { create(:external_credential, name: 'exchange', credentials: { client_id: SecureRandom.uuid, client_secret: SecureRandom.urlsafe_base64(40) }) }
+
+      include_examples 'not returning the stored secret', provider: 'exchange', permission: 'admin', secret_key: 'client_secret'
     end
   end
 end

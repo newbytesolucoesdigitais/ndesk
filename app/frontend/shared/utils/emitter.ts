@@ -4,21 +4,21 @@ import mitt, { type Emitter } from 'mitt'
 
 type StaticEvents = {
   'session-invalid': void
-  'expand-collapsed-content': string
   'focus-quick-search-field': void
+  'set-quick-search-field': string
   'reset-quick-search-field': void
-  'main-sidebar-transition': void
+  'primary-sidebar-transition': void
+  'resize-layout': void
   'close-popover': void
-  'recompute-has-reached-article-bottom': void
   'websocket-open': void
   'websocket-close': void
   reconnected: void
 }
 
 type DynamicEvents = {
-  [key in
-    | `customer-ticket-list-refetch:${string}`
-    | `organization-ticket-list-refetch:${string}`]: void
+  [
+    key in `customer-ticket-list-refetch:${string}` | `organization-ticket-list-refetch:${string}`
+  ]: void
 }
 
 export type Events = StaticEvents & DynamicEvents

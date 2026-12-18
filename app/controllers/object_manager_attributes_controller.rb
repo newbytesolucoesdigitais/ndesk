@@ -27,7 +27,7 @@ class ObjectManagerAttributesController < ApplicationController
       object: permitted_params[:object],
       name:   permitted_params[:name],
     )
-    raise Exceptions::UnprocessableEntity, 'already exists' if exists
+    raise Exceptions::UnprocessableContent, 'already exists' if exists
 
     add_attribute_using_params(permitted_params, status: :created)
   end
@@ -40,7 +40,7 @@ class ObjectManagerAttributesController < ApplicationController
       name:   permitted_params[:name],
     )
 
-    raise Exceptions::UnprocessableEntity, 'does not exist' if !exists
+    raise Exceptions::UnprocessableContent, 'does not exist' if !exists
 
     add_attribute_using_params(permitted_params, status: :ok)
   end
@@ -55,7 +55,7 @@ class ObjectManagerAttributesController < ApplicationController
     model_destroy_render_item
   rescue => e
     logger.error e
-    raise Exceptions::UnprocessableEntity, e
+    raise Exceptions::UnprocessableContent, e
   end
 
   # POST /object_manager_attributes_discard_changes
@@ -77,22 +77,12 @@ class ObjectManagerAttributesController < ApplicationController
       permitted = params.permit!.to_h
 
       if permitted[:data_type].match?(%r{^(boolean)$}) && permitted[:data_option][:options]
-        # rubocop:disable Lint/BooleanSymbol
-        if permitted[:data_option][:options][:false]
-          permitted[:data_option][:options][false] = permitted[:data_option][:options].delete(:false)
-        end
-
-        if permitted[:data_option][:options][:true]
-          permitted[:data_option][:options][true] = permitted[:data_option][:options].delete(:true)
-        end
-
         case permitted[:data_option][:default]
         when 'true'
           permitted[:data_option][:default] = true
         when 'false'
           permitted[:data_option][:default] = false
         end
-        # rubocop:enable Lint/BooleanSymbol
       end
 
       if permitted[:data_option]
@@ -139,6 +129,6 @@ class ObjectManagerAttributesController < ApplicationController
     raise e
   rescue => e
     logger.error e
-    raise Exceptions::UnprocessableEntity, e
+    raise Exceptions::UnprocessableContent, e
   end
 end

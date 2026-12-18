@@ -14,6 +14,8 @@ import type {
 import { getApolloClient } from '#shared/server/apollo/client.ts'
 import { MutationHandler } from '#shared/server/apollo/handler/index.ts'
 
+import { useOnlineNotificationDeleteAllMutation } from '../graphql/mutations/deleteAll.api.ts'
+
 export const useOnlineNotificationActions = () => {
   const { cache } = getApolloClient()
 
@@ -55,7 +57,7 @@ export const useOnlineNotificationActions = () => {
     }
   }
 
-  const updateAllSeenNotificationCache = (ids: Scalars['ID']['output'][]) => {
+  const updateAllSeenNotificationCache = () => {
     const data = getCacheData()
 
     if (!data) return
@@ -64,13 +66,9 @@ export const useOnlineNotificationActions = () => {
 
     const clonedQueryCache = cloneDeep(existingQueryCache)
 
-    ids.forEach((id) =>
-      clonedQueryCache.onlineNotifications.edges.forEach(({ node }) => {
-        if (node.id === id) {
-          node.seen = true
-        }
-      }),
-    )
+    clonedQueryCache.onlineNotifications.edges.forEach(({ node }) => {
+      node.seen = true
+    })
 
     cache.writeQuery({
       ...queryOptions,
@@ -99,7 +97,10 @@ export const useOnlineNotificationActions = () => {
     const clonedQueryCache = cloneDeep(existingQueryCache)
 
     clonedQueryCache.onlineNotifications.edges.forEach(({ node }) => {
-      if ((node.metaObject as OnlineNotification['metaObject'])?.id === id) {
+      if (
+        (node.metaObject as OnlineNotification['metaObject'])?.id === id ||
+        (node as OnlineNotification)?.id === id
+      ) {
         node.seen = true
       }
     })
@@ -128,17 +129,17 @@ export const useOnlineNotificationActions = () => {
   const seenNotification = async (id: Scalars['ID']['output']) => {
     const revertCache = updateSeenNotificationCache(id)
 
-    return seenNotificationMutation.send({ objectId: id }).catch(() => revertCache)
+    return seenNotificationMutation.send({ objectId: id }).catch(() => revertCache?.())
   }
 
   const markAllSeenMutation = new MutationHandler(useOnlineNotificationMarkAllAsSeenMutation(), {
     errorNotificationMessage: __('Cannot set online notifications as seen'),
   })
 
-  const markAllRead = async (ids: Scalars['ID']['output'][]) => {
-    const revertCache = updateAllSeenNotificationCache(ids)
+  const markAllRead = async () => {
+    const revertCache = updateAllSeenNotificationCache()
 
-    return markAllSeenMutation.send({ onlineNotificationIds: ids }).catch(() => revertCache)
+    return markAllSeenMutation.send().catch(() => revertCache?.())
   }
 
   const deleteNotificationMutation = new MutationHandler(useOnlineNotificationDeleteMutation())
@@ -150,7 +151,31 @@ export const useOnlineNotificationActions = () => {
       .send({
         onlineNotificationId: id,
       })
-      .catch(() => revertCache)
+      .catch(() => revertCache?.())
+  }
+
+  const deleteAllMutation = new MutationHandler(useOnlineNotificationDeleteAllMutation(), {
+    errorNotificationMessage: __('Online notifications could not be cleared.'),
+  })
+
+  const deleteAllNotifications = async () => {
+    return deleteAllMutation
+      .send({})
+      .then(() => {
+        cache.writeQuery({
+          query: OnlineNotificationsDocument,
+          data: {
+            onlineNotifications: {
+              __typename: 'OnlineNotificationConnection',
+              edges: [],
+              pageInfo: { __typename: 'PageInfo', endCursor: null, hasNextPage: false },
+            },
+          },
+        })
+
+        return true
+      })
+      .catch(() => false)
   }
 
   return {
@@ -158,5 +183,6 @@ export const useOnlineNotificationActions = () => {
     deleteNotification,
     deleteNotificationMutation,
     markAllRead,
+    deleteAllNotifications,
   }
 }

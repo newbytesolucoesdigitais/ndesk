@@ -13,12 +13,9 @@ module Gql::Types
     field :total_count, Integer, null: false, description: 'Indicates the total number of available records.'
 
     def total_count
-      if object.items&.group_values&.any?
-        return object.items
-          .unscope(:order)
-          .count(:all)
-          .count
-      end
+      # A connection over a plain Array — a search result that was assembled in Ruby rather than
+      #   queried — has nothing to count in the database, and Array#size is already the total.
+      return object.items.count_rows if object.items.is_a?(ActiveRecord::Relation)
 
       object.items&.count
     end

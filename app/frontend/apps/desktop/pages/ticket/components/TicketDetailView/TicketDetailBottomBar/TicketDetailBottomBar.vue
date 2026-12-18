@@ -48,11 +48,12 @@ const { ticket } = useTicketInformation()
     <TicketSharedDraftZoom v-if="hasAvailableDraft" :form="form" :shared-draft-id="sharedDraftId" />
   </div>
 
-  <template v-if="isTicketEditable">
+  <div v-if="isTicketEditable" class="flex gap-4 overflow-x-auto p-1">
     <CommonButton
       v-if="dirty"
       size="large"
-      variant="danger"
+      variant="tertiary"
+      prefix-icon="trash3"
       :disabled="disabled"
       @click="$emit('discard', $event)"
       >{{ $t('Discard your unsaved changes') }}
@@ -64,6 +65,7 @@ const { ticket } = useTicketInformation()
       v-if="isTicketAgent"
       :ticket-id="ticketId"
       :form="form"
+      :dirty="dirty"
       :disabled="disabled"
       :group-id="groupId"
       :can-use-draft="canUseDraft"
@@ -74,11 +76,12 @@ const { ticket } = useTicketInformation()
     <CommonButton
       v-else
       size="large"
-      variant="submit"
+      class="truncate"
+      :variant="dirty ? 'submit' : 'tertiary'"
       type="button"
       :disabled="disabled"
       @click="$emit('submit', $event)"
       >{{ $t('Update') }}
     </CommonButton>
-  </template>
+  </div>
 </template>

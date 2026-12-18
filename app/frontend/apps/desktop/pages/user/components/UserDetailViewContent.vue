@@ -3,7 +3,8 @@
 <script setup lang="ts">
 import { computed, ref, useTemplateRef } from 'vue'
 
-import ObjectAttributes from '#shared/components/ObjectAttributes/ObjectAttributes.vue'
+import EntityAttributes from '#shared/components/EntityAttributes/EntityAttributes.vue'
+import { useReducedMotion } from '#shared/composables/useReducedMotion.ts'
 import { useUserDetail } from '#shared/entities/user/composables/useUserDetail.ts'
 import { useUserEntity } from '#shared/entities/user/composables/useUserEntity.ts'
 import { useUserNoteUpdateMutation } from '#shared/entities/user/graphql/mutations/noteUpdate.api.ts'
@@ -11,18 +12,23 @@ import { convertToGraphQLId } from '#shared/graphql/utils.ts'
 import SubscriptionHandler from '#shared/server/apollo/handler/SubscriptionHandler.ts'
 import { useSessionStore } from '#shared/stores/session.ts'
 import { GraphQLErrorTypes } from '#shared/types/error.ts'
+import { scrollIntoView } from '#shared/utils/dom.ts'
 import emitter from '#shared/utils/emitter.ts'
 
+import CommonFloatingToolbar from '#desktop/components/CommonFloatingToolbar/CommonFloatingToolbar.vue'
+import CommonIndicator from '#desktop/components/CommonIndicator/CommonIndicator.vue'
+import { useIndicator } from '#desktop/components/CommonIndicator/useIndicator.ts'
 import CommonLoader from '#desktop/components/CommonLoader/CommonLoader.vue'
 import CommonSectionContainer from '#desktop/components/CommonSectionContainer/CommonSectionContainer.vue'
 import CommonSimpleEntityList from '#desktop/components/CommonSimpleEntityList/CommonSimpleEntityList.vue'
 import { EntityType } from '#desktop/components/CommonSimpleEntityList/types.ts'
-import CommonTabGroup from '#desktop/components/CommonTabGroup/CommonTabGroup.vue'
+import CommonTabGroup from '#desktop/components/CommonTabs/CommonTabGroup/CommonTabGroup.vue'
 import LayoutContent from '#desktop/components/layout/LayoutContent.vue'
 import UserTicketBarChart from '#desktop/components/Ticket/TicketBarChart/UserTicketBarChart.vue'
 import { usePage } from '#desktop/composables/usePage.ts'
 import { useScrollPosition } from '#desktop/composables/useScrollPosition.ts'
 import { useTicketByCustomerUpdatesSubscription } from '#desktop/entities/ticket/graphql/subscriptions/ticketByCustomerUpdates.api.ts'
+import UserDetailViewContentSkeleton from '#desktop/pages/user/components/UserDetailViewContentSkeleton.vue'
 
 import UserDetailTopBar from './UserDetailTopBar.vue'
 import UserRelatedCustomerTickets from './UserRelatedCustomerTickets.vue'
@@ -37,18 +43,23 @@ const userId = computed(() => convertToGraphQLId('User', props.internalId))
 
 const chartInstance = useTemplateRef('chart')
 
-const { user, objectAttributes, secondaryOrganizations, fetchMoreSecondaryOrganizations } =
-  useUserDetail(
-    userId,
-    4,
-    100,
-    // NB: Silence toast notifications for particular errors, these will be handled by the layout taskbar tab component.
-    (errorHandler) =>
-      errorHandler.type !== GraphQLErrorTypes.Forbidden &&
-      errorHandler.type !== GraphQLErrorTypes.RecordNotFound,
-    'cache-first',
-    true, // include organization ticket counts
-  )
+const {
+  user,
+  loadingWithoutCachedResult,
+  entityAttributes,
+  secondaryOrganizations,
+  fetchMoreSecondaryOrganizations,
+} = useUserDetail(
+  userId,
+  4,
+  100,
+  // NB: Silence toast notifications for particular errors, these will be handled by the layout taskbar tab component.
+  (errorHandler) =>
+    errorHandler.type !== GraphQLErrorTypes.Forbidden &&
+    errorHandler.type !== GraphQLErrorTypes.RecordNotFound,
+  'cache-first',
+  true, // include organization ticket counts
+)
 
 const { userDisplayName } = useUserEntity(user)
 
@@ -97,6 +108,17 @@ customerTicketsSubscription.onResult(({ data }) => {
 
   emitter.emit(`customer-ticket-list-refetch:${userId.value}`)
 })
+
+const { isIntersecting: isReachingBottom } = useIndicator()
+const { isIntersecting: isReachingTop } = useIndicator()
+
+const { hasReducedMotion } = useReducedMotion()
+
+const scrollTo = (position: 'start' | 'end' = 'end') => {
+  scrollIntoView(contentContainerElement.value, position, {
+    behavior: hasReducedMotion.value ? 'instant' : 'auto',
+  })
+}
 </script>
 
 <template>
@@ -107,14 +129,20 @@ customerTicketsSubscription.onResult(({ data }) => {
     content-alignment="center"
     no-scrollable
   >
-    <CommonLoader class="mt-8" :loading="!user">
-      <div ref="content-container" class="h-full w-full overflow-y-auto">
+    <CommonLoader class="size-full" :loading="loadingWithoutCachedResult">
+      <template #skeleton>
+        <UserDetailViewContentSkeleton />
+      </template>
+
+      <div ref="content-container" class="@container size-full overflow-y-auto">
+        <CommonIndicator v-model="isReachingTop" class="translate-y-1" />
+
         <UserDetailTopBar
           :user="user"
           :user-display-name="userDisplayName"
           :content-container-element="contentContainerElement"
         />
-        <section class="mx-auto grid w-full max-w-5xl grid-cols-2 gap-6 p-6">
+        <section class="mx-auto grid max-w-5xl grid-cols-1 gap-6 px-5.5 py-3 @2xl:grid-cols-2">
           <div class="flex flex-col gap-6 self-start">
             <CommonSectionContainer
               v-if="user?.hasSecondaryOrganizations"
@@ -128,7 +156,7 @@ customerTicketsSubscription.onResult(({ data }) => {
                 :label="__('Secondary organizations')"
                 :entity="secondaryOrganizations"
                 label-size="medium"
-                label-class="text-black! dark:text-white! mb-2.5"
+                label-class="text-contrast! mb-2.5"
                 label-tag="h2"
                 list-class="grid grid-cols-2 gap-3"
                 has-popover
@@ -136,8 +164,8 @@ customerTicketsSubscription.onResult(({ data }) => {
                 @load-more="fetchMoreSecondaryOrganizations"
               />
             </CommonSectionContainer>
-            <ObjectAttributes
-              :attributes="objectAttributes"
+            <EntityAttributes
+              :attributes="entityAttributes"
               :object="user"
               :skip-attributes="['firstname', 'lastname', 'organization_id', 'organization_ids']"
               :inline-editable="{ note: useUserNoteUpdateMutation }"
@@ -149,7 +177,6 @@ customerTicketsSubscription.onResult(({ data }) => {
               hasPermission('ticket.agent') &&
               (user.ticketsCount?.open || user.ticketsCount?.closed)
             "
-            class="self-start"
             :label="__('Related tickets')"
           >
             <template v-if="user.organization">
@@ -158,19 +185,17 @@ customerTicketsSubscription.onResult(({ data }) => {
                 class="mb-3"
                 :tabs="customerTicketsTabs"
               />
-              <KeepAlive>
-                <UserRelatedCustomerTickets
-                  v-if="activeCustomerTicketsTab === 'user'"
-                  id="tab-panel-user"
-                  :customer="user"
-                />
-                <UserRelatedCustomerTickets
-                  v-else-if="activeCustomerTicketsTab === 'organization'"
-                  id="tab-panel-organization"
-                  :customer="user"
-                  customer-organizations
-                />
-              </KeepAlive>
+              <UserRelatedCustomerTickets
+                v-show="activeCustomerTicketsTab === 'user'"
+                id="tab-panel-user"
+                :customer="user"
+              />
+              <UserRelatedCustomerTickets
+                v-show="activeCustomerTicketsTab === 'organization'"
+                id="tab-panel-organization"
+                :customer="user"
+                customer-organizations
+              />
             </template>
             <UserRelatedCustomerTickets v-else :customer="user" />
           </CommonSectionContainer>
@@ -179,9 +204,20 @@ customerTicketsSubscription.onResult(({ data }) => {
             v-if="hasPermission('ticket.agent')"
             ref="chart"
             :user-id="userId"
-            class="col-span-2"
+            class="@2xl:col-span-2"
           />
         </section>
+
+        <div class="sticky bottom-3 h-0 print:hidden">
+          <CommonFloatingToolbar
+            class="absolute inset-e-3 bottom-3 print:hidden"
+            :is-reaching-bottom="isReachingBottom"
+            :is-reaching-top="isReachingTop"
+            @scroll-to-end="scrollTo()"
+            @scroll-to-start="scrollTo('start')"
+          />
+        </div>
+        <CommonIndicator v-model="isReachingBottom" />
       </div>
     </CommonLoader>
   </LayoutContent>

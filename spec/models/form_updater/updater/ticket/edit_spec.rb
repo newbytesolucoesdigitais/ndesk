@@ -59,6 +59,28 @@ RSpec.describe(FormUpdater::Updater::Ticket::Edit) do
     }
   end
 
+  describe '#authorized?' do
+    it 'is authorized for agents' do
+      expect(resolved_result.authorized?).to be true
+    end
+
+    context 'with customer user' do
+      let(:user) { create(:customer) }
+
+      it 'is authorized for customers' do
+        expect(resolved_result.authorized?).to be true
+      end
+    end
+
+    context 'with admin-only user' do
+      let(:user) { create(:user, roles: [Role.find_by(name: 'Admin')]) }
+
+      it 'is not authorized' do
+        expect(resolved_result.authorized?).to be false
+      end
+    end
+  end
+
   context 'when resolving' do
     it 'returns all resolved relation fields with correct value + label' do
       expect(resolved_result.resolve[:fields]).to include(
@@ -88,6 +110,27 @@ RSpec.describe(FormUpdater::Updater::Ticket::Edit) do
                                      disabled: true,
                                    }),
         )
+      end
+    end
+
+    context 'when rendering signature variables for an existing ticket' do
+      let(:customer) { create(:customer, firstname: 'Elvis') }
+      let(:ticket)   { create(:ticket, group:, customer:, title: 'Test ticket') }
+      let(:id)       { Gql::ZammadSchema.id_from_object(ticket) }
+      let(:data)     { { 'group_id' => group.id } }
+      let(:signature_body) do
+        'Test ticket: id=#{ticket.id} number=#{ticket.number} title=#{ticket.title} customer=#{ticket.customer.firstname}' # rubocop:disable Lint/InterpolationCheck
+      end
+
+      before do
+        group.update!(signature: create(:signature, body: signature_body))
+      end
+
+      it 'uses the real ticket object for template rendering', :aggregate_failures do
+        expected_signature = "Test ticket: id=#{ticket.id} number=#{ticket.number} title=#{ticket.title} customer=#{ticket.customer.firstname}"
+
+        expect(resolved_result.authorized?).to be(true)
+        expect(resolved_result.resolve[:fields].dig('body', :signature, :renderedBody)).to eq(expected_signature)
       end
     end
 
@@ -351,10 +394,90 @@ RSpec.describe(FormUpdater::Updater::Ticket::Edit) do
 
         include_examples 'stores the form value of the field'
       end
+
+      # What clearing the owner in the detail view sends. The stored state holds only what differs
+      #   from the ticket, so the cleared field is all there is - and the tab has to report as
+      #   changed, or the state update tells it to reset and restores the owner it just cleared.
+      context 'when a field was cleared' do
+        let(:id)     { Gql::ZammadSchema.id_from_object(create(:ticket, group: group, state_id: 1, owner: user)) }
+        let(:data)   { { 'owner_id' => nil } }
+        let(:result) { { 'ticket' => { 'owner_id' => nil } } }
+
+        include_examples 'stores the form value of the field'
+
+        it 'reports the tab as changed' do
+          # Trigger first object authorization check.
+          resolved_result.authorized?
+
+          resolved_result.resolve
+
+          expect(taskbar.reload).to be_state_changed
+        end
+      end
     end
   end
 
   include_examples 'FormUpdater::ChecksCoreWorkflow', object_name: 'Ticket'
+
+  context 'when a customer restores the dirty fields of their own ticket' do
+    let(:user)            { create(:customer) }
+    let(:ticket)          { create(:ticket, title: 'Example ticket', group:, customer: user, owner: create(:agent, groups: [group]), note: 'Internal note') }
+    let(:taskbar)         { create(:taskbar, key: "Ticket-#{ticket.id}", callback: 'TicketZoom', user_id: user.id, state: { 'ticket' => {} }) }
+    let(:additional_data) { { 'taskbarId' => Gql::ZammadSchema.id_from_object(taskbar), 'applyTaskbarState' => true } }
+    let(:meta)            { { additional_data:, dirty_fields: %w[title owner_id note time_unit] } }
+    let(:data)            { { 'title' => 'Changed', 'owner_id' => 0, 'note' => 'Changed', 'time_unit' => '-1' } }
+    let(:id)              { Gql::ZammadSchema.id_from_object(ticket) }
+
+    before do
+      ticket.update_columns(time_unit: 42)
+      resolved_result.authorized?
+    end
+
+    it 'restores only the attributes visible to the customer', :aggregate_failures do
+      fields = resolved_result.resolve[:fields]
+
+      expect(fields['title']).to include(value: 'Example ticket')
+      expect(fields['owner_id'] || {}).not_to include(:value, :options)
+      expect(fields).not_to include('note', 'time_unit')
+    end
+  end
+
+  context 'when handling default follow-up state' do
+    let(:closed_state)    { Ticket::State.find_by(name: 'closed') }
+    let(:follow_up_state) { Ticket::State.find_by(default_follow_up: true) }
+    let(:meta)            { { initial: false, dirty_fields: [] } }
+    let(:data)            { { 'state_id' => closed_state.id, 'article' => { 'body' => 'Some article body' } } }
+
+    before { resolved_result.authorized? }
+
+    context 'when user is a customer viewing their own ticket' do
+      let(:user) { create(:customer) }
+      let(:id)   { Gql::ZammadSchema.id_from_object(create(:ticket, group: group, state: closed_state, customer: user)) }
+
+      it 'sets state_id to the default follow-up state' do
+        expect(resolved_result.resolve[:fields]['state_id'][:value]).to eq(follow_up_state.id)
+      end
+    end
+
+    context 'when user is an agent with direct group access' do
+      let(:id) { Gql::ZammadSchema.id_from_object(create(:ticket, group: group, state: closed_state)) }
+
+      it 'does not change state_id' do
+        expect(resolved_result.resolve[:fields]['state_id'][:value]).to be_nil
+      end
+    end
+
+    context 'when user is an agent_and_customer with role-based group access' do
+      let(:agent_role_with_group) { create(:role, :agent, groups: [group]) }
+      let(:user)                  { create(:user, roles: [Role.find_by(name: 'Customer'), agent_role_with_group]) }
+      let(:id)                    { Gql::ZammadSchema.id_from_object(create(:ticket, group: group, state: closed_state)) }
+
+      it 'does not change state_id' do
+        expect(resolved_result.resolve[:fields]['state_id'][:value]).to be_nil
+      end
+    end
+  end
+
   include_examples 'FormUpdater::HasSecurityOptions', type: 'edit'
   include_examples 'FormUpdater::AppliesTicketSharedDraft', draft_type: 'detail-view'
 
@@ -375,5 +498,155 @@ RSpec.describe(FormUpdater::Updater::Ticket::Edit) do
     include_examples 'FormUpdater::AppliesTaskbarState', taskbar_key: 'TicketZoom-1234', taskbar_callback: 'Ticket', apply_state_group_keys: %w[ticket article] # gitleaks:allow
     include_examples 'FormUpdater::PreparesTicketSignature'
 
+  end
+
+  context 'when a value arrives in the transport form of its attribute' do
+    let(:taskbar)         { create(:taskbar, key: 'TicketZoom-1234', callback: 'Ticket', user_id: user.id, state: taskbar_state) } # gitleaks:allow
+    let(:taskbar_state)   { {} }
+    let(:additional_data) { { 'taskbarId' => Gql::ZammadSchema.id_from_object(taskbar) } }
+    let(:meta)            { { form_id: SecureRandom.uuid, additional_data: } }
+    let(:id)              { Gql::ZammadSchema.id_from_object(ticket) }
+    let(:data)            { { field_name => submitted_value } }
+
+    # Lazily, so that a context adding an object attribute has migrated it before the ticket which
+    #   carries a value for it is created.
+    let(:stored_ticket_state) do
+      resolved_result.authorized?
+      resolved_result.resolve
+
+      taskbar.reload.state['ticket']
+    end
+
+    let(:resolved_fields) do
+      resolved_result.authorized?
+
+      resolved_result.resolve[:fields]
+    end
+
+    # The other side of the same question: the tab is reopened on a field it reports as dirty and
+    #   the stored state holds nothing for it, so the comparison decides whether the record's own
+    #   value is a default to restore over what the form sent.
+    shared_context 'when the tab is reopened on that field' do
+      let(:taskbar_state)   { { 'ticket' => {} } }
+      let(:additional_data) { { 'taskbarId' => Gql::ZammadSchema.id_from_object(taskbar), 'applyTaskbarState' => true } }
+      let(:meta)            { { form_id: SecureRandom.uuid, additional_data:, dirty_fields: [field_name] } }
+    end
+
+    shared_examples 'leaving the tab unchanged' do
+      it 'does not store the value' do
+        expect(stored_ticket_state).not_to have_key(field_name)
+      end
+
+      it 'does not mark the tab as changed' do
+        stored_ticket_state
+
+        expect(taskbar).not_to be_state_changed
+      end
+
+      context 'when the tab is reopened on that field' do
+        include_context 'when the tab is reopened on that field'
+
+        it 'does not restore the record value over it' do
+          expect(resolved_fields).not_to include(field_name => include(:value))
+        end
+      end
+    end
+
+    shared_examples 'storing the value' do
+      it 'stores the value' do
+        expect(stored_ticket_state).to include(field_name => submitted_value)
+      end
+
+      context 'when the tab is reopened on that field' do
+        include_context 'when the tab is reopened on that field'
+
+        it 'restores the record value over it' do
+          expect(resolved_fields).to include(field_name => include(value: stored_value))
+        end
+      end
+    end
+
+    context 'with a datetime attribute' do
+      let(:field_name) { 'pending_time' }
+      let(:ticket)     { create(:ticket, group: group, state_name: 'pending reminder', pending_time: stored_value) }
+
+      # Already equal before the fix - ActiveSupport coerces the string in Time#<=>, offset
+      #   included - so this one guards that, not the fix.
+      context 'when the form sends the same instant in the client offset' do
+        let(:stored_value)    { Time.zone.parse('2026-08-14T08:00:00Z') }
+        let(:submitted_value) { '2026-08-14T10:00:00+02:00' }
+
+        include_examples 'leaving the tab unchanged'
+      end
+
+      # A timestamp set anywhere but the form - a trigger, the scheduler, the API - keeps its
+      #   sub-second part, and the coercion above compares that against a string that has none.
+      context 'when the record carries a sub-second part the form cannot send' do
+        let(:stored_value)    { Time.zone.parse('2026-08-14T08:00:00.123Z') }
+        let(:submitted_value) { '2026-08-14T10:00:00+02:00' }
+
+        include_examples 'leaving the tab unchanged'
+      end
+
+      context 'when the value was changed' do
+        let(:stored_value)    { Time.zone.parse('2026-08-14T08:00:00Z') }
+        let(:submitted_value) { '2026-08-15T10:00:00+02:00' }
+
+        include_examples 'storing the value'
+      end
+    end
+
+    context 'with a date attribute', db_strategy: :reset do
+      let(:field_name) { 'date_attribute' }
+      let(:ticket)     { create(:ticket, group: group, field_name.to_sym => stored_value) }
+
+      before do
+        create(:object_manager_attribute_date, name: field_name, display: field_name)
+        ObjectManager::Attribute.migration_execute
+      end
+
+      context 'when the form sends the date as a string' do
+        let(:stored_value)    { Date.new(2026, 8, 14) }
+        let(:submitted_value) { '2026-08-14' }
+
+        include_examples 'leaving the tab unchanged'
+      end
+
+      context 'when the value was changed' do
+        let(:stored_value)    { Date.new(2026, 8, 14) }
+        let(:submitted_value) { '2026-08-15' }
+
+        include_examples 'storing the value'
+      end
+    end
+
+    # Not pending_time, which Ticket::ResetsPendingTimeSeconds zeroes on save for the same reason
+    #   the comparison truncates - a custom attribute has no such concern and keeps the seconds
+    #   whatever set it gave it.
+    context 'with a custom datetime attribute', db_strategy: :reset do
+      let(:field_name) { 'datetime_attribute' }
+      let(:ticket)     { create(:ticket, group: group, field_name.to_sym => stored_value) }
+
+      before do
+        create(:object_manager_attribute_datetime, name: field_name, display: field_name)
+        ObjectManager::Attribute.migration_execute
+      end
+
+      # The field displays and parses FORMAT_DATETIME, which carries seconds in no locale but hu,
+      #   so it submits as zero what the record holds there.
+      context 'when the record carries seconds the form cannot send' do
+        let(:stored_value)    { Time.zone.parse('2026-08-14T08:00:30Z') }
+        let(:submitted_value) { '2026-08-14T10:00:00+02:00' }
+
+        include_examples 'leaving the tab unchanged'
+      end
+
+      context 'when the value was changed' do
+        let(:stored_value)    { Time.zone.parse('2026-08-14T08:00:00Z') }
+        let(:submitted_value) { '2026-08-15T10:00:00+02:00' }
+
+        include_examples 'storing the value'
+      end
+    end
   end
 end

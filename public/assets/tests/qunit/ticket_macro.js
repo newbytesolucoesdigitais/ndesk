@@ -98,6 +98,7 @@ QUnit.module("ticket macro pending time check", hooks => {
   });
 })
 
+<<<<<<< be41b66e96267be9c35eda540e25cdde30b0b1b9
 QUnit.module("ticket macro distribution action", () => {
   QUnit.test("distribution action is deferred to the server", assert => {
     var ticket = new App.Ticket()
@@ -111,5 +112,23 @@ QUnit.module("ticket macro distribution action", () => {
     })
     assert.deepEqual(ticket['macro.perform_changes'], ['distribution.ticket_distribution'])
     assert.equal(ticket.state_id, 2)
+=======
+QUnit.module("ticket macro server-side actions", () => {
+  QUnit.test("defers checklist, AI agent and notification actions to the server", assert => {
+    var ticket = new App.Ticket()
+
+    App.Ticket.macro({
+      ticket: ticket,
+      macro: {
+        'ticket.title': { value: 'Macro title' },
+        'checklist.add_from_template': { checklist_template_id: '1' },
+        'ai.ai_agent': { ai_agent_id: ['1'] },
+        'notification.email': { recipient: ['ticket_customer'], subject: 'subject', body: 'body' },
+      },
+    })
+
+    assert.equal(ticket.title, 'Macro title', 'applies ticket changes in the client')
+    assert.deepEqual(ticket['macro.perform_changes'], ['checklist.add_from_template', 'ai.ai_agent', 'notification.email'], 'collects the actions the server performs')
+>>>>>>> 4da8472dda2ec0fc509b9be51b7c2981b09c3e9b
   })
 })

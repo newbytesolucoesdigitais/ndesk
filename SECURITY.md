@@ -2,7 +2,7 @@
 
 ## Supported Versions
 
-Security fixes are provided for the [current stable version of Zammad](https://zammad.com/releases) only.
+Security fixes are provided for the [current stable version of Zammad](https://zammad.com/en/product/releases) only.
 Any older version is not supported and needs to be updated first before reporting security issues.
 
 ## Reporting a Vulnerability
@@ -10,6 +10,11 @@ Any older version is not supported and needs to be updated first before reportin
 If you've found a security vulnerability in Zammad,
 please report the vulnerability exclusively via email
 to [security@zammad.com](mailto:security@zammad.com).
+
+Please do not combine several independent vulnerabilities,
+but send a separate mail for each of them instead.
+
+Please submit security reports in English to ensure a fast response and precise evaluation.
 
 To send us a secure message, please use [our public key](SECURITY.asc).
 
@@ -22,8 +27,8 @@ security advisory.
 
 - Potential security issues can be reported via [security@zammad.com](mailto:security@zammad.com).
 - We evaluate them and provide timely feedback to the reporter.
-- There may be security releases created if needed, e.g. [Zammad 6.3.1](https://zammad.com/en/releases/6-3-1).
-- We publish security advisories for every acknowledged issue, like [ZAA-2024-04](https://zammad.com/en/advisories/zaa-2024-04).
+- There may be security releases created if needed, e.g. [Zammad 6.3.1](https://zammad.com/en/product/releases/6-3-1).
+- We publish security advisories for every acknowledged issue via [GitHub Security Advisories](https://github.com/zammad/zammad/security/advisories).
 - After their publication, we request CVE identifiers to be assigned to the advisories.
 
 ### Rewards

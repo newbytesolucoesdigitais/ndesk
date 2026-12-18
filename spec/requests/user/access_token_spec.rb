@@ -27,17 +27,13 @@ RSpec.describe 'User Access token', authenticated_as: :user, type: :request do
 
     it 'uses tokens list service', aggregate_failures: true do
       allow(Service::User::AccessToken::List)
-        .to receive(:new)
-        .and_call_original
-
-      expect_any_instance_of(Service::User::AccessToken::List)
         .to receive(:execute)
         .and_call_original
 
       get '/api/v1/user_access_token'
 
       expect(Service::User::AccessToken::List)
-        .to have_received(:new)
+        .to have_received(:execute)
     end
   end
 
@@ -47,9 +43,10 @@ RSpec.describe 'User Access token', authenticated_as: :user, type: :request do
     context 'when token access is enabled' do
       let(:enabled) { true }
 
-      it 'checks if name is present' do
-        post '/api/v1/user_access_token', params: { name: '', permission: %w[ticket.agent] }, as: :json
-        expect(response).to have_http_status(:unprocessable_entity)
+      it 'checks if name is present', :aggregate_failures do
+        expect { post '/api/v1/user_access_token', params: { name: '', permission: %w[ticket.agent] }, as: :json }
+          .not_to change(Token, :count)
+        expect(response).to have_http_status(:unprocessable_content)
       end
 
       it 'returns token value' do
@@ -60,26 +57,23 @@ RSpec.describe 'User Access token', authenticated_as: :user, type: :request do
 
       it 'users token create service', aggregate_failures: true do
         allow(Service::User::AccessToken::Create)
-          .to receive(:new)
-          .and_call_original
-
-        expect_any_instance_of(Service::User::AccessToken::Create)
           .to receive(:execute)
           .and_call_original
 
         post '/api/v1/user_access_token', params: { name: 'test', permission: %w[ticket.agent] }, as: :json
 
         expect(Service::User::AccessToken::Create)
-          .to have_received(:new)
+          .to have_received(:execute)
       end
     end
 
     context 'when token access is disabled' do
       let(:enabled) { false }
 
-      it 'throws error' do
-        post '/api/v1/user_access_token', params: {}, as: :json
-        expect(response).to have_http_status(:unprocessable_entity)
+      it 'throws error', :aggregate_failures do
+        expect { post '/api/v1/user_access_token', params: { name: 'test', permission: %w[ticket.agent] }, as: :json }
+          .not_to change(Token, :count)
+        expect(response).to have_http_status(:unprocessable_content)
       end
     end
   end

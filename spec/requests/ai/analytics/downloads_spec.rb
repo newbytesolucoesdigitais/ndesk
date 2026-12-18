@@ -16,13 +16,13 @@ RSpec.describe 'AI::Analytics::DownloadsController', :aggregate_failures, authen
     let(:user)             { create(:admin) }
 
     shared_examples 'handles permissions' do
-      context 'when user has admin.ai_provider permission' do
+      context 'when user has admin.ai_feedback_logs permission' do
         it 'response is success' do
           expect(response).to have_http_status(:ok)
         end
       end
 
-      context 'when user does not have admin.ai_provider permission' do
+      context 'when user does not have admin.ai_feedback_logs permission' do
         let(:user) { create(:agent) }
 
         it 'response is forbidden' do
@@ -42,6 +42,8 @@ RSpec.describe 'AI::Analytics::DownloadsController', :aggregate_failures, authen
     shared_examples 'returns basic data' do
       it 'returns xlsx by default' do
         expect(response.content_type).to eq(ExcelSheet::CONTENT_TYPE)
+        expect(response.body).to start_with('PK')
+        expect(response['Content-Length']).to eq(response.body.bytesize.to_s)
       end
 
       context 'when format is json' do
@@ -53,6 +55,19 @@ RSpec.describe 'AI::Analytics::DownloadsController', :aggregate_failures, authen
 
         it 'returns json content type' do
           expect(response.content_type).to eq('application/json')
+        end
+
+        it 'returns the runs as json' do
+          expect(response.parsed_body).to be_an(Array)
+          expect(response['Content-Length']).to eq(response.body.bytesize.to_s)
+        end
+      end
+
+      context 'when format is unknown' do
+        let(:format) { 'csv' }
+
+        it 'response is unprocessable' do
+          expect(response).to have_http_status(:unprocessable_content)
         end
       end
     end
@@ -89,6 +104,13 @@ RSpec.describe 'AI::Analytics::DownloadsController', :aggregate_failures, authen
           end
         end
 
+        context 'when filtering for identifier' do
+          let(:matching_value)    { ai_analytics_run.identifier }
+          let(:nonmatching_value) { 'nonexisting' }
+
+          include_examples 'check filter type', :identifier
+        end
+
         context 'when filtering for ai_service_name' do
           let(:matching_value) { ai_analytics_run.ai_service_name }
           let(:nonmatching_value) { 'nonexisting' }
@@ -122,6 +144,26 @@ RSpec.describe 'AI::Analytics::DownloadsController', :aggregate_failures, authen
           let(:nonmatching_value) { ai_analytics_run.created_at + 1.hour }
 
           include_examples 'check filter type', :created_after
+        end
+
+        context 'when a date filter is blank or unparseable' do
+          context 'with a blank created_after' do
+            let(:filters) { { created_after: '' } }
+
+            include_examples 'finds the record'
+          end
+
+          context 'with an unparseable created_after (e.g. a serialized null)' do
+            let(:filters) { { created_after: 'null' } }
+
+            include_examples 'finds the record'
+          end
+
+          context 'with an unparseable created_before' do
+            let(:filters) { { created_before: 'undefined' } }
+
+            include_examples 'finds the record'
+          end
         end
       end
     end

@@ -3,9 +3,11 @@
 import { createApp } from 'vue'
 
 import '#mobile/styles/main.css'
+import '#mobile/styles/custom/index.ts'
 
 import { initializeAppName } from '#shared/composables/useAppName.ts'
 import { useForceDesktop } from '#shared/composables/useForceDesktop.ts'
+import { initializeDefaultEntityAttributes } from '#shared/entities/core/attributes/composables/useEntityAttributes.ts'
 import initializeGlobalComponents from '#shared/initializer/globalComponents.ts'
 import initializeGlobalProperties from '#shared/initializer/globalProperties.ts'
 import initializeStoreSubscriptions from '#shared/initializer/storeSubscriptions.ts'
@@ -16,12 +18,12 @@ import initializeStore from '#shared/stores/index.ts'
 import { useLocaleStore } from '#shared/stores/locale.ts'
 import { useSessionStore } from '#shared/stores/session.ts'
 
-import { setCurrentApp } from '#mobile/currentApp.ts'
 import { initializeForm, initializeFormFields } from '#mobile/form/index.ts'
 import { initializeGlobalComponentStyles } from '#mobile/initializer/initializeGlobalComponentStyles.ts'
 import initializeGlobalDirectives from '#mobile/initializer/initializeGlobalDirectives.ts'
 import { initializeMobileIcons } from '#mobile/initializer/initializeMobileIcons.ts'
 import { initializeMobileVisuals } from '#mobile/initializer/mobileVisuals.ts'
+import { preloadComponents } from '#mobile/initializer/preloadComponents.ts'
 import initializeRouter from '#mobile/router/index.ts'
 import initializeApolloClient from '#mobile/server/apollo/index.ts'
 
@@ -38,9 +40,6 @@ export default async function mountApp(): Promise<void> {
   const app = createApp(AppMobile)
   initializeAppName('mobile')
 
-  // Remember the current created app.
-  setCurrentApp(app)
-
   initializeApolloClient(app)
 
   const router = initializeRouter(app)
@@ -52,12 +51,14 @@ export default async function mountApp(): Promise<void> {
   initializeMobileIcons()
   initializeForm(app)
   initializeFormFields()
+  preloadComponents()
   initializeGlobalComponentStyles()
   initializeGlobalComponents(app)
   initializeGlobalProperties(app)
-  initializeGlobalDirectives(app)
   initializeMobileVisuals()
   initializeStoreSubscriptions()
+
+  initializeGlobalDirectives(app)
 
   const session = useSessionStore()
   const authentication = useAuthenticationStore()
@@ -74,6 +75,11 @@ export default async function mountApp(): Promise<void> {
   if (session.id) {
     authentication.authenticated = true
     initalizeAfterSessionCheck.push(session.getCurrentUser())
+
+    // Pre-warm the default entity attribute queries in parallel with the
+    // current-user and config requests, so the cache is hot by the time the
+    // first form mounts and asks for them.
+    initializeDefaultEntityAttributes()
   }
 
   await Promise.all(initalizeAfterSessionCheck)

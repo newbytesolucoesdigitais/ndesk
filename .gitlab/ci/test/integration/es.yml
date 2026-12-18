@@ -1,26 +1,34 @@
 .template_integration_es:
   extends:
-    - .job_rules_default
+    - .template_ruby
+    - .artifacts_with_test_report
   services:
     - !reference [.services, postgresql]
     - !reference [.services, redis]
     - !reference [.services, memcached]
     - !reference [.services, elasticsearch]
   stage: test
+  needs:
+    - !reference [.needs, ruby]
+    - !reference [.needs, database]
+    - !reference [.needs, lint]
+  timeout: 30 minutes
   script:
     - !reference [.scripts, zammad_db_init]
     - bundle exec rspec --tag searchindex --tag ~type:system
 
-# Lowest supported version
-rspec:es:stable:
+# Lowest and highest supported Elasticsearch versions. 'stable' is tested in
+#   every pipeline, 'latest' automatically only in scheduled pipelines and
+#   manually triggerable in all others.
+rspec:es:
   extends:
     - .template_integration_es
-  variables:
-    ELASTICSEARCH_TAG: 'stable'
-
-# Highest supported version (except for newer releases that are not yet in CI)
-rspec:es:latest:
-  extends:
-    - .template_integration_es
-  variables:
-    ELASTICSEARCH_TAG: 'latest'
+  parallel:
+    matrix:
+      - ELASTICSEARCH_TAG: [stable, latest]
+  rules:
+    - !reference [.rule_fragments, variable_filters]
+    # The lowest supported version is covered in every pipeline.
+    - if: $ELASTICSEARCH_TAG == "stable"
+      when: on_success
+    - !reference [.rule_fragments, then_manual_unless_scheduled]

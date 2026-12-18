@@ -1,0 +1,13 @@
+{
+  "semi": false,
+  "singleQuote": true,
+  "printWidth": 100,
+  "sortPackageJson": false,
+  "ignorePatterns": [
+    "app/frontend/**/graphql/**/*.ts",
+    "!app/frontend/tests/graphql/**/*.ts",
+    "public/**/*",
+    "tmp/**/*",
+    ".dev/rubocop/**/*.yml"
+  ]
+}

@@ -100,7 +100,7 @@ module Import
       end
 
       def handle_response(response)
-        encoded_body = response.body.to_utf8(fallback: :read_as_sanitized_binary)
+        encoded_body = TextEncoding.utf8_encode(response.body, fallback: :read_as_sanitized_binary)
         # remove null bytes otherwise PostgreSQL will fail
         encoded_body.delete('\u0000')
         JSON.parse(encoded_body)
@@ -119,8 +119,8 @@ module Import
           params,
           {
             open_timeout:  10,
-            read_timeout:  120,
-            total_timeout: 360,
+            read_timeout:  ENV.fetch('ZAMMAD_OTRS_IMPORT_READ_TIMEOUT', 600).to_i,
+            total_timeout: ENV.fetch('ZAMMAD_OTRS_IMPORT_TOTAL_TIMEOUT', 1200).to_i,
             user:          Setting.get('import_otrs_user'),
             password:      Setting.get('import_otrs_password'),
           },

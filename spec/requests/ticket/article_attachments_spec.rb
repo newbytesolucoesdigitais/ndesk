@@ -36,10 +36,11 @@ RSpec.describe 'Ticket Article Attachments', authenticated_as: -> { agent }, typ
           get "/api/v1/ticket_attachment/#{ticket1.id}/#{article1.id}/#{store_file.id}", params: {}
           expect(response).to have_http_status(:ok)
           expect(response.body).to eq('some content')
+          expect(response.headers['Content-Length']).to eq('some content'.bytesize.to_s)
 
           get "/api/v1/ticket_attachment/#{ticket1.id}/#{article2.id}/#{store_file.id}", params: {}
           expect(response).to have_http_status(:forbidden)
-          expect(response.body).to match(%r{403: Forbidden})
+          expect(response.body).to include('403: Forbidden')
         end
       end
 
@@ -61,7 +62,7 @@ RSpec.describe 'Ticket Article Attachments', authenticated_as: -> { agent }, typ
 
           get "/api/v1/ticket_attachment/#{ticket2.id}/#{article2.id}/#{store_file.id}", params: {}
           expect(response).to have_http_status(:forbidden)
-          expect(response.body).to match(%r{403: Forbidden})
+          expect(response.body).to include('403: Forbidden')
 
           # allow access via merged ticket id also
           get "/api/v1/ticket_attachment/#{ticket1.id}/#{article1.id}/#{store_file.id}", params: {}
@@ -70,7 +71,7 @@ RSpec.describe 'Ticket Article Attachments', authenticated_as: -> { agent }, typ
 
           get "/api/v1/ticket_attachment/#{ticket1.id}/#{article2.id}/#{store_file.id}", params: {}
           expect(response).to have_http_status(:forbidden)
-          expect(response.body).to match(%r{403: Forbidden})
+          expect(response.body).to include('403: Forbidden')
         end
       end
 
@@ -150,6 +151,54 @@ RSpec.describe 'Ticket Article Attachments', authenticated_as: -> { agent }, typ
       end
     end
 
+    context 'with an internal article attachment' do
+      subject(:clone_request) do
+        post "/api/v1/ticket_attachment_upload_clone_by_article/#{article.id}", params: { form_id: SecureRandom.uuid }, as: :json
+      end
+
+      let(:customer) { create(:customer) }
+      let(:ticket)   { create(:ticket, group: group, customer: customer) }
+      let(:article)  { create(:ticket_article, :internal_note, ticket: ticket) }
+      let(:secret_store_file) do
+        create(:store,
+               object:      'Ticket::Article',
+               o_id:        article.id,
+               data:        'secret file content',
+               filename:    'secret.txt',
+               preferences: { 'Content-Type' => 'text/plain' })
+      end
+
+      context 'when accessed as a customer' do
+        it 'returns forbidden for attachment download', :aggregate_failures do
+          authenticated_as(customer)
+          get "/api/v1/ticket_attachment/#{ticket.id}/#{article.id}/#{secret_store_file.id}"
+          expect(response).to have_http_status(:forbidden)
+          expect(response.body).not_to include('secret file content')
+        end
+
+        it 'returns forbidden for attachment clone' do
+          authenticated_as(customer)
+          clone_request
+          expect(response).to have_http_status(:forbidden)
+        end
+      end
+
+      context 'when accessed as an agent' do
+        it 'returns ok for attachment download', :aggregate_failures do
+          get "/api/v1/ticket_attachment/#{ticket.id}/#{article.id}/#{secret_store_file.id}"
+          expect(response).to have_http_status(:ok)
+          expect(response.body).to eq('secret file content')
+        end
+
+        it 'allows attachment clone' do
+          secret_store_file
+          clone_request
+          expect(response).to have_http_status(:ok)
+          expect(json_response['attachments'].pluck('filename')).to include('secret.txt')
+        end
+      end
+    end
+
     context 'when attachment actions are used' do
       it 'does test attachments for split' do
         email_file_path  = Rails.root.join('test/data/mail/mail024.box')
@@ -171,7 +220,7 @@ RSpec.describe 'Ticket Article Attachments', authenticated_as: -> { agent }, typ
         _ticket_p, article_p, _user_p = Channel::EmailParser.new.process({}, email_raw_string)
 
         post "/api/v1/ticket_attachment_upload_clone_by_article/#{article_p.id}", params: {}, as: :json
-        expect(response).to have_http_status(:unprocessable_entity)
+        expect(response).to have_http_status(:unprocessable_content)
         expect(json_response).to be_a(Hash)
         expect(json_response['error']).to eq("Need 'form_id' to add attachments to new form.")
 

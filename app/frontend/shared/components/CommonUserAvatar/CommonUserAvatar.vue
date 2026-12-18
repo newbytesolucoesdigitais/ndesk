@@ -23,6 +23,7 @@ import type { AvatarSize } from '../CommonAvatar/index.ts'
 export interface Props {
   entity: AvatarUser
   size?: AvatarSize
+  responsive?: boolean
   personal?: boolean
   decorative?: boolean
   initialsOnly?: boolean
@@ -30,19 +31,24 @@ export interface Props {
   access?: AvatarUserAccess
   noMuted?: boolean
   noIndicator?: boolean
+  avatarClass?: string
 }
 
 const props = withDefaults(defineProps<Props>(), {
   size: 'medium',
 })
 
+const { backgroundColors } = getUserAvatarClasses()
+
+const appName = useAppName()
+const application = useApplicationStore()
+
 const initials = computed(() => {
   const { lastname, firstname, email, phone, mobile } = props.entity
+  const format = application.config.user_name_format as string | undefined
 
-  return getInitials(firstname, lastname, email, phone, mobile)
+  return getInitials(firstname, lastname, email, phone, mobile, format)
 })
-
-const { backgroundColors } = getUserAvatarClasses()
 
 const fullName = computed(() => {
   const { lastname, firstname, fullname } = props.entity
@@ -59,8 +65,6 @@ const colorClass = computed(() => {
 
   if (internalId === SYSTEM_USER_INTERNAL_ID) return 'bg-white'
 
-  // get color based on mod of the integer ID
-  // so it stays consistent between different interfaces and logins
   return backgroundColors[internalId % (backgroundColors.length - 1)]
 })
 
@@ -69,9 +73,6 @@ const icon = computed(() => {
   if (source && (source == 'facebook' || source == 'twitter')) return source
   return null
 })
-
-const appName = useAppName()
-const application = useApplicationStore()
 
 const image = computed(() => {
   if (icon.value || props.initialsOnly) return null
@@ -103,9 +104,8 @@ const isMuted = computed(() => !props.noMuted && indicatorIsIdle.value)
 const className = computed(() => {
   const classes = [colorClass.value]
 
-  if (isMuted.value) {
-    classes.push('opacity-60')
-  }
+  if (isMuted.value) classes.push('opacity-60')
+  if (props.avatarClass) classes.push(props.avatarClass)
 
   return classes
 })
@@ -124,8 +124,8 @@ const indicator = computed(() => {
 })
 
 const indicatorClass = computed(() => {
-  if (isMuted.value) return 'fill-stone-200 dark:fill-neutral-500'
-  return 'text-black dark:text-white'
+  if (isMuted.value) return 'fill-muted'
+  return 'text-contrast'
 })
 
 const indicatorSizes = {
@@ -145,6 +145,7 @@ const indicatorSize = computed(() => indicatorSizes[props.size])
     <CommonAvatar
       :initials="initials"
       :size="size"
+      :responsive="responsive"
       :icon="icon"
       :class="className"
       :image="image"
@@ -155,7 +156,7 @@ const indicatorSize = computed(() => indicatorSizes[props.size])
     <div
       v-if="indicator"
       v-tooltip="indicatorLabel"
-      class="absolute end-0 bottom-0 flex translate-y-1 items-center justify-center rounded-full bg-blue-200 p-[3px] outline-1 -outline-offset-1 outline-neutral-100 ltr:translate-x-2 rtl:-translate-x-2 dark:bg-gray-700 dark:outline-gray-900"
+      class="absolute inset-e-0 bottom-0 flex translate-y-1 items-center justify-center rounded-full bg-blue-200 p-0.75 outline-1 -outline-offset-1 outline-neutral-100 ltr:translate-x-2 rtl:-translate-x-2 dark:bg-gray-700 dark:outline-gray-900"
     >
       <CommonIcon
         :class="indicatorClass"

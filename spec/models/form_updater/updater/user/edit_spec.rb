@@ -50,5 +50,24 @@ RSpec.describe(FormUpdater::Updater::User::Edit) do
     end
   end
 
+  describe '#authorized?' do
+    context 'with a customer opening the form for their own account' do
+      let(:user)      { create(:customer) }
+      let(:edit_user) { user }
+
+      it 'is not authorized' do
+        expect(resolved_result.authorized?).to be false
+      end
+    end
+
+    context 'with an agent opening the form for a user they may not change' do
+      let(:edit_user) { create(:agent) }
+
+      it 'is not authorized' do
+        expect { resolved_result.authorized? }.to raise_error(Exceptions::Forbidden)
+      end
+    end
+  end
+
   include_examples 'FormUpdater::ChecksCoreWorkflow', object_name: 'User'
 end

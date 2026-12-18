@@ -2,14 +2,18 @@
 
 class Calendar < ApplicationModel
   include ChecksClientNotification
+  include HasAuditLogs
   include CanUniqName
   include HasEscalationCalculationImpact
+
+  self.audit_log_attributes_ignored = %i[last_log last_sync public_holidays]
 
   store :business_hours
   store :public_holidays
 
   validates :name, uniqueness: { case_sensitive: false }
   validate :validate_hours
+  validate :validate_ical_url_format
 
   before_save :ensure_public_holidays_details, :fetch_ical
 
@@ -137,7 +141,7 @@ returns
 =end
 
   def self.sync
-    Calendar.find_each(&:sync)
+    Calendar.find_each(&:sync_ical)
     true
   end
 
@@ -154,7 +158,7 @@ returns
 
 =end
 
-  def sync(without_save = nil)
+  def sync_ical(without_save = nil)
     return if !ical_url
 
     # only sync every 5 days
@@ -218,30 +222,27 @@ returns
   end
 
   def self.fetch_parse(location)
-    if location.match?(%r{^http}i)
-      result = UserAgent.get(location)
-      if !result.success?
-        raise result.error
-      end
+    result = UserAgent.get(location, {}, { validate_safety: { allow_private: true } })
+    raise result.error if !result.success?
 
-      cal_file = result.body
-    else
-      cal_file = File.read(location)
-    end
+    cal_file = result.body
 
     cals = Icalendar::Calendar.parse(cal_file)
     cal = cals.first
+
+    return {} if cal.nil?
+
     events = {}
     cal.events.each do |event|
       if event.rrule.present?
 
         # loop till days
-        interval_frame_start = Date.parse("#{1.year.ago}-01-01")
-        interval_frame_end   = Date.parse("#{3.years.from_now}-12-31")
+        interval_frame_start = 1.year.ago.beginning_of_year.to_date
+        interval_frame_end   = 3.years.from_now.end_of_year.to_date
         occurrences          = event.occurrences_between(interval_frame_start, interval_frame_end)
         if occurrences.present?
           occurrences.each do |occurrence|
-            result = Calendar.day_and_comment_by_event(event, occurrence.start_time)
+            result = Calendar.day_and_comment_by_event(event, Calendar.occurrence_start_time(event, occurrence))
             next if !result
 
             events[result[0]] = result[1]
@@ -259,11 +260,22 @@ returns
     events.sort.to_h
   end
 
+  # The recurrence gem starts all-day events at local midnight and returns
+  # occurrences in UTC, which lands them on the previous day east of UTC.
+  def self.occurrence_start_time(event, occurrence)
+    start_time = occurrence.start_time
+    return start_time.getlocal if event.dtstart.is_a?(Icalendar::Values::Date)
+
+    # A TZID known only from a VTIMEZONE block resolves to a fixed offset without a zone.
+    zone = event.dtstart.value.try(:time_zone)
+    zone ? start_time.in_time_zone(zone) : start_time.getlocal(event.dtstart.value.utc_offset)
+  end
+
   # get day and comment by event
   def self.day_and_comment_by_event(event, start_time)
     day = "#{start_time.year}-#{format('%<month>02d', month: start_time.month)}-#{format('%<day>02d', day: start_time.day)}"
     comment = event.summary || event.description
-    comment = comment.to_utf8(fallback: :read_as_sanitized_binary)
+    comment = TextEncoding.utf8_encode(comment, fallback: :read_as_sanitized_binary)
 
     # ignore daylight saving time entries
     return if comment.match?(%r{(daylight saving|sommerzeit|summertime)}i)
@@ -347,6 +359,13 @@ returns
     end
   end
 
+  def validate_ical_url_format
+    return if ical_url.blank?
+    return if ical_url.to_s.match?(%r{\Ahttps?://}i)
+
+    errors.add(:ical_url, __('must be a valid HTTP(S) URL'))
+  end
+
   private
 
   # if changed calendar is default, set all others default to false
@@ -387,7 +406,9 @@ returns
 
   # fetch ical feed
   def fetch_ical
-    sync(true)
+    return true if !ical_url_changed?
+
+    sync_ical(true)
     true
   end
 
@@ -420,7 +441,7 @@ returns
       return
     end
 
-    # raise Exceptions::UnprocessableEntity, 'There are no business hours configured.' if hours.blank?
+    # raise Exceptions::UnprocessableContent, 'There are no business hours configured.' if hours.blank?
 
     # validate if business hours are usable by execute a try calculation
     begin

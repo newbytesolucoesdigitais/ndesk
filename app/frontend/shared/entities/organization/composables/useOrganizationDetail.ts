@@ -13,11 +13,11 @@ import { normalizeEdges } from '#shared/utils/helpers.ts'
 
 import { useOrganizationQuery } from '../graphql/queries/organization.api.ts'
 import { OrganizationUpdatesDocument } from '../graphql/subscriptions/organizationUpdates.api.ts'
-import { useOrganizationObjectAttributesStore } from '../stores/objectAttributes.ts'
+import { useOrganizationEntityAttributesStore } from '../stores/entityAttributes.ts'
 
-import type { WatchQueryFetchPolicy } from '@apollo/client/core'
+import type { WatchQueryFetchPolicy } from '@apollo/client'
 
-export const SECONDARY_ORGANIZATIONS_FETCH_COUNT = 5
+const SECONDARY_ORGANIZATIONS_FETCH_COUNT = 5
 
 export const useOrganizationDetail = (
   organizationId: Ref<string | undefined> | ComputedRef<string | undefined>,
@@ -64,11 +64,12 @@ export const useOrganizationDetail = (
   }))
 
   const loading = organizationQuery.loading()
+  const loadingWithoutCachedResult = organizationQuery.loadingWithoutCachedResult()
 
   const organization = computed(() => organizationResult.value?.organization as Organization)
 
   const fetchMoreMembers = () => {
-    if (!organizationId) return
+    if (!organizationId.value) return
 
     hasLoadedMore.value = true
 
@@ -80,7 +81,7 @@ export const useOrganizationDetail = (
     })
   }
 
-  const viewScreenAttributes = toRef(useOrganizationObjectAttributesStore(), 'viewScreenAttributes')
+  const viewScreenAttributes = toRef(useOrganizationEntityAttributesStore(), 'viewScreenAttributes')
 
   const allOrganizationMembers = computed(
     () => normalizeEdges(organization.value?.allMembers) || [],
@@ -103,9 +104,10 @@ export const useOrganizationDetail = (
 
   return {
     loading,
+    loadingWithoutCachedResult,
     organizationQuery,
     organization,
-    objectAttributes: viewScreenAttributes,
+    entityAttributes: viewScreenAttributes,
     organizationMembers,
     fetchMoreMembers,
   }

@@ -19,13 +19,15 @@ class FormUpdater::Updater
     @flags  = {}
 
     # Build lookup for relation fields for better usage.
-    @relation_fields = relation_fields.each_with_object({}) do |relation_field, lookup|
-      lookup[relation_field[:name]] = relation_field.to_h
+    @relation_fields = relation_fields.to_h do |relation_field|
+      [relation_field[:name], relation_field.to_h]
     end
   end
 
+  # An `id` in the request reaches this for an updater without an object, so it fails as a regular
+  #   GraphQL error, like a missing permission declaration below.
   def object_type
-    raise NotImplementedError
+    raise "#{self.class.name} has no object type."
   end
 
   def self.updaters
@@ -36,10 +38,25 @@ class FormUpdater::Updater
     true
   end
 
+  # Every updater states who may use it, an empty list being the explicit choice to allow any user.
+  #   Not a NotImplementedError, which GraphQL would not handle, so a missing one is a regular error.
+  def self.required_permissions
+    raise "#{name} needs to declare its required permissions."
+  end
+
+  # The policy query the object of an `id` is loaded with, e.g. :update? for a form that edits it.
+  def self.object_pundit_method
+    :show?
+  end
+
   def authorized?
+    if self.class.required_permissions.present? && !current_user.permissions?(self.class.required_permissions)
+      return false
+    end
+
     # The authorized function needs to be implemented for any updaters which have a `id`.
     if id
-      @object = Gql::ZammadSchema.authorized_object_from_id id, type: object_type, user: current_user
+      @object = Gql::ZammadSchema.authorized_object_from_id id, type: object_type, user: current_user, query: self.class.object_pundit_method
     end
 
     true
@@ -59,16 +76,76 @@ class FormUpdater::Updater
 
   private
 
+  # The object's own value for a form field, and whether the object has one at all. The taskbar
+  #   state concerns compare against these to tell a value the user typed from one the object
+  #   already holds (see FormUpdater::Concerns::StoresTaskbarState#should_store_field?).
+  #
+  # Attributes by default. A form whose fields are not attributes of its object overrides them —
+  #   FormUpdater::Updater::KnowledgeBase::Answer::Edit does, where the title lives on a
+  #   translation and the publication state is derived from three timestamps.
+  #
+  # The field names come from the request, so a user who may see only part of the object, like a
+  #   customer their ticket, gets no further than its attributes visible to them.
+  def object_field?(field)
+    return false if !object.respond_to?(field)
+    return true if !object_authorization.respond_to?(:field_authorized?)
+
+    object_visible_attributes.include?(field.to_s) && object_authorization.field_authorized?(field)
+  end
+
+  def object_authorization
+    @object_authorization ||= Pundit.policy(current_user, object).public_send(self.class.object_pundit_method)
+  end
+
+  def object_visible_attributes
+    @object_visible_attributes ||= ObjectManager::Object.new(object.class.name).attributes(current_user, object).pluck(:name)
+  end
+
+  def object_field_value(field)
+    object[field]
+  end
+
+  # And whether that value is the attribute of the same name, which is what lets the comparison
+  #   below read both sides through the attribute's type. Overridden together with the two above:
+  #   a field an override resolves belongs to that override, even where a column happens to carry
+  #   the same name and would cast the value into something else.
+  def object_field_attribute?(field)
+    object.class.has_attribute?(field)
+  end
+
+  # Whether a submitted value differs from the object's own. The form sends JSON, so a date arrives
+  #   as "2026-08-14" while the record holds a Date, and those two never compare equal - every round
+  #   trip would report a change. A timestamp does compare equal, ActiveSupport coercing the string
+  #   in Time#<=>, but only as far as the minute the form is able to express.
+  def object_field_changed?(field, value)
+    comparable_field_value(field, object_field_value(field)) != comparable_field_value(field, value)
+  end
+
+  # Both sides of that comparison read through the attribute's own type, so they are in the terms
+  #   the record holds them in. Whole minutes for a timestamp, as
+  #   PerformChanges::Action::AttributeUpdates#fetch_new_date_value does and for the same reason:
+  #   FORMAT_DATETIME carries seconds in no locale but hu, so the field cannot express what the
+  #   record holds below the minute. It costs hu a second-level edit going unstored in the draft.
+  def comparable_field_value(field, value)
+    return value if !object_field_attribute?(field)
+
+    value = object.class.type_for_attribute(field).cast(value)
+
+    value.acts_like?(:time) ? value.change(usec: 0, sec: 0) : value
+  end
+
   def resolve_relation_fields
     relation_fields.each do |name, relation_field|
-      relation_resolver = get_relation_resolver(relation_field)
-
       result_initialize_field(name)
 
-      result[relation_field[:name]][:options] = relation_resolver.options
+      result[relation_field[:name]][:options] = relation_options(relation_field)
 
       ensure_field_value_int(result[relation_field[:name]])
     end
+  end
+
+  def relation_options(relation_field)
+    get_relation_resolver(relation_field).options
   end
 
   def ensure_field_value_int(field)
@@ -97,5 +174,13 @@ class FormUpdater::Updater
 
   def result_initialize_field(name)
     result[name] ||= {}
+  end
+
+  # Attachments are copied into the upload cache of the form the request names, which has to be
+  #   one the current user may add to.
+  def authorize_form_upload_cache!
+    Pundit.authorize(current_user, UploadCache.new(meta[:form_id]), :add?)
+  rescue Pundit::NotAuthorizedError => e
+    raise Exceptions::Forbidden, e.message
   end
 end

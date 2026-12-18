@@ -83,6 +83,82 @@ RSpec.describe Selector::Sql do
     end
   end
 
+  describe 'Overview condition Date field = TODAY calculated incorrectly #6464', db_strategy: :reset do
+    let(:agent)     { create(:agent, groups: [Group.first]) }
+    let(:attribute) { create(:object_manager_attribute_date, object_name: 'Ticket') }
+    let(:today)     { Date.parse(local_time) }
+    let(:offsets)   { -2..2 }
+    let(:tickets)   { offsets.index_with { |offset| create(:ticket, group: Group.first, attribute.name => today + offset) } }
+
+    before do
+      Setting.set('timezone_default', timezone)
+      travel_to Time.find_zone(timezone).parse(local_time)
+      attribute
+      ObjectManager::Attribute.migration_execute
+      Ticket.destroy_all
+      tickets
+    end
+
+    shared_examples 'finding the tickets dated' do |operator, offsets, range: nil|
+      it "finds the tickets dated #{offsets} days from today with '#{operator}'" do
+        condition = {
+          operator:   'AND',
+          conditions: [
+            {
+              name:     "ticket.#{attribute.name}",
+              operator: operator,
+              range:    range,
+              value:    range && '1',
+            }.compact,
+          ],
+        }
+
+        _, result = Ticket.selectors(condition, { current_user: agent })
+
+        expect(result).to match_array(tickets.values_at(*offsets))
+      end
+    end
+
+    shared_examples 'comparing against dates in the system timezone' do
+      include_examples 'finding the tickets dated', 'today', [0]
+      include_examples 'finding the tickets dated', 'within last (relative)', [-1, 0], range: 'day'
+      include_examples 'finding the tickets dated', 'within next (relative)', [0, 1], range: 'day'
+      include_examples 'finding the tickets dated', 'before (relative)', [-2, -1], range: 'day'
+      include_examples 'finding the tickets dated', 'after (relative)', [1, 2], range: 'day'
+      include_examples 'finding the tickets dated', 'till (relative)', [-2, -1, 0, 1], range: 'day'
+      include_examples 'finding the tickets dated', 'from (relative)', [-1, 0, 1, 2], range: 'day'
+    end
+
+    context 'with a timezone behind UTC, late in the evening' do
+      let(:timezone)   { 'America/Chicago' }
+      let(:local_time) { '2026-10-16 23:30' }
+
+      include_examples 'comparing against dates in the system timezone'
+    end
+
+    context 'with a timezone ahead of UTC, shortly after midnight' do
+      let(:timezone)   { 'Europe/Berlin' }
+      let(:local_time) { '2026-10-16 00:30' }
+
+      include_examples 'comparing against dates in the system timezone'
+    end
+
+    context 'with a timezone ahead of UTC, shortly after midnight on the day after a DST change' do
+      let(:timezone)   { 'Europe/Berlin' }
+      let(:local_time) { '2026-03-30 00:30' }
+
+      include_examples 'comparing against dates in the system timezone'
+    end
+
+    context 'with a timezone ahead of UTC, shortly after midnight on the first day of a month' do
+      let(:timezone)   { 'Europe/Berlin' }
+      let(:local_time) { '2026-05-01 00:30' }
+      let(:offsets)    { [-31, -30, -29] }
+
+      include_examples 'finding the tickets dated', 'before (relative)', [-31, -30], range: 'month'
+    end
+  end
+
   describe 'Expert mode overview not working when using "owner is me" OR "subscribe is me #4547' do
     let(:agent)    { create(:agent, groups: [Group.first]) }
     let(:ticket_1) { create(:ticket, owner: agent, group: Group.first) }
@@ -332,6 +408,34 @@ RSpec.describe Selector::Sql do
         end
       end
 
+      describe "operator 'matches'" do
+        let(:operator) { 'matches' }
+
+        context 'with matching string' do
+          let(:value) { 'Some' }
+
+          include_examples 'finds the ticket'
+        end
+
+        context 'with matching upcased string' do
+          let(:value) { 'SOME' }
+
+          include_examples 'finds the ticket'
+        end
+
+        context 'with non-matching string' do
+          let(:value) { 'Other' }
+
+          include_examples 'does not find the ticket'
+        end
+
+        context 'with wildcard matching' do
+          let(:value) { 'som*' }
+
+          include_examples 'finds the ticket'
+        end
+      end
+
       describe "operator 'contains not'" do
         let(:operator) { 'contains not' }
 
@@ -382,7 +486,6 @@ RSpec.describe Selector::Sql do
           include_examples 'finds the ticket'
         end
 
-        # Skip for MySQL as it handles IN case insensitive.
         context 'with matching upcased string' do
           let(:value) { 'SOME really nice title' }
 
@@ -427,7 +530,6 @@ RSpec.describe Selector::Sql do
           include_examples 'finds the ticket'
         end
 
-        # Skip for MySQL as it handles IN case insensitive.
         context 'with matching upcased string' do
           let(:value) { ['SOME really nice title', 'another example'] }
 
@@ -472,7 +574,6 @@ RSpec.describe Selector::Sql do
           include_examples 'does not find the ticket'
         end
 
-        # Skip for MySQL as it handles IN case insensitive.
         context 'with matching upcased string' do
           let(:value) { 'SOME really nice title' }
 
@@ -517,7 +618,6 @@ RSpec.describe Selector::Sql do
           include_examples 'does not find the ticket'
         end
 
-        # Skip for MySQL as it handles IN case insensitive.
         context 'with matching upcased string' do
           let(:value) { %w[SO SOME] }
 
@@ -711,6 +811,94 @@ RSpec.describe Selector::Sql do
         end
       end
 
+    end
+
+    describe 'integer fields', db_strategy: :reset do
+      let(:attribute)                    { create(:object_manager_attribute_integer, object_name: 'Ticket') }
+      let(:additional_ticket_attributes) { { attribute.name => 3 } }
+      let(:name)                         { "ticket.#{attribute.name}" }
+
+      before do
+        attribute
+        ObjectManager::Attribute.migration_execute
+        ticket
+      end
+
+      describe "operator 'in range'" do
+        let(:operator) { 'in range' }
+        let(:value)    { %w[1 5] }
+
+        include_examples 'finds the ticket'
+
+        context 'when value is out of range' do
+          let(:value) { %w[4 5] }
+
+          include_examples 'does not find the ticket'
+        end
+
+        context 'when the edges are equal' do
+          let(:value) { %w[3 3] }
+
+          include_examples 'finds the ticket'
+        end
+
+        context 'when the upper edge is empty' do
+          let(:value) { ['3', ''] }
+
+          include_examples 'finds the ticket'
+        end
+
+        context 'when the lower edge is empty' do
+          let(:value) { ['', '3'] }
+
+          include_examples 'finds the ticket'
+        end
+
+        context 'when both values are empty' do
+          let(:value) { ['', nil] }
+
+          it 'raises an error' do
+            expect { Ticket.selectors(condition, { current_user: agent }) }.to raise_error(RuntimeError)
+          end
+        end
+
+        context 'when value is of wrong type' do
+          let(:value) { '3' }
+
+          it 'raises an error' do
+            expect { Ticket.selectors(condition, { current_user: agent }) }.to raise_error(RuntimeError)
+          end
+        end
+      end
+    end
+
+    describe 'accounted time' do
+      let(:name)                         { 'ticket.time_unit' }
+      let(:additional_ticket_attributes) { { 'time_unit' => 10.5 } }
+
+      describe "operator 'in range'" do
+        let(:operator) { 'in range' }
+        let(:value)    { %w[10 11] }
+
+        before do
+          ticket
+        end
+
+        include_examples 'finds the ticket'
+
+        context 'when value is out of range' do
+          let(:value) { %w[10.75 11] }
+
+          include_examples 'does not find the ticket'
+        end
+
+        context 'when value is negative' do
+          let(:additional_ticket_attributes) { { 'time_unit' => '-0.5' } }
+          let(:value)                        { ['-1', '0'] }
+
+          include_examples 'finds the ticket'
+        end
+      end
     end
 
     describe 'complex conditions' do
@@ -931,11 +1119,188 @@ RSpec.describe Selector::Sql do
         end
       end
     end
+
+    describe 'Invalid object selector conditions if value contains a question mark #6091', db_strategy: :reset do
+      let(:attribute) do
+        create(:object_manager_attribute_multi_tree_select,
+               object_name:             'Ticket',
+               additional_data_options: {
+                 'options' => [
+                   {
+                     'name'     => 'trip?',
+                     'value'    => 'trip?',
+                     'children' => [
+                       {
+                         'name'  => 'done',
+                         'value' => 'trip?::done',
+                       }
+                     ],
+                   },
+                 ],
+               })
+      end
+      let(:name)  { "ticket.#{attribute.name}" }
+      let(:value) { ['trip?::done'] }
+
+      before do
+        attribute
+        ObjectManager::Attribute.migration_execute
+        ticket
+      end
+
+      describe 'contains one' do
+        let(:operator) { 'contains one' }
+
+        context 'when valid check' do
+          let(:additional_ticket_attributes) { { attribute.name => ['trip?::done', 'other'] } }
+
+          it 'is valid' do
+            expect(described_class.new(selector: condition, options: { current_user: User.find(1) }, target_class: Ticket).valid?).to be(true)
+          end
+        end
+
+        context 'when ticket value matches' do
+          let(:additional_ticket_attributes) { { attribute.name => ['trip?::done', 'other'] } }
+
+          include_examples 'finds the ticket'
+        end
+
+        context 'when ticket value does not match' do
+          let(:additional_ticket_attributes) { { attribute.name => ['other'] } }
+
+          include_examples 'does not find the ticket'
+        end
+      end
+
+      describe 'contains all' do
+        let(:operator) { 'contains all' }
+
+        context 'when valid check' do
+          let(:additional_ticket_attributes) { { attribute.name => ['trip?::done', 'other'] } }
+
+          it 'is valid' do
+            expect(described_class.new(selector: condition, options: { current_user: User.find(1) }, target_class: Ticket).valid?).to be(true)
+          end
+        end
+
+        context 'when ticket value matches' do
+          let(:additional_ticket_attributes) { { attribute.name => ['trip?::done'] } }
+
+          include_examples 'finds the ticket'
+        end
+
+        context 'when ticket value does not match' do
+          let(:additional_ticket_attributes) { { attribute.name => ['other'] } }
+
+          include_examples 'does not find the ticket'
+        end
+      end
+    end
+
+    describe 'ticket.checklist_existing', current_user_id: 1 do
+      let(:name) { 'ticket.checklist_existing' }
+
+      shared_examples 'finding tickets with a non-empty checklist' do
+        context 'when the ticket has no checklist' do
+          before { ticket }
+
+          include_examples 'does not find the ticket'
+        end
+
+        context 'when the ticket has an empty checklist' do
+          before { create(:checklist, :empty, ticket:) }
+
+          include_examples 'does not find the ticket'
+        end
+
+        context 'when the ticket has a checklist with items' do
+          before { create(:checklist, ticket:) }
+
+          include_examples 'finds the ticket'
+        end
+      end
+
+      shared_examples 'finding tickets without a non-empty checklist' do
+        context 'when the ticket has no checklist' do
+          before { ticket }
+
+          include_examples 'finds the ticket'
+        end
+
+        context 'when the ticket has an empty checklist' do
+          before { create(:checklist, :empty, ticket:) }
+
+          include_examples 'finds the ticket'
+        end
+
+        context 'when the ticket has a checklist with items' do
+          before { create(:checklist, ticket:) }
+
+          include_examples 'does not find the ticket'
+        end
+      end
+
+      describe "operator 'is'" do
+        let(:operator) { 'is' }
+
+        context "with value 'true'" do
+          let(:value) { 'true' }
+
+          include_examples 'finding tickets with a non-empty checklist'
+        end
+
+        context 'with value true' do
+          let(:value) { true }
+
+          include_examples 'finding tickets with a non-empty checklist'
+        end
+
+        context "with value 'false'" do
+          let(:value) { 'false' }
+
+          include_examples 'finding tickets without a non-empty checklist'
+        end
+
+        context 'with value false' do
+          let(:value) { false }
+
+          include_examples 'finding tickets without a non-empty checklist'
+        end
+      end
+
+      describe "operator 'is not'" do
+        let(:operator) { 'is not' }
+
+        context "with value 'true'" do
+          let(:value) { 'true' }
+
+          include_examples 'finding tickets without a non-empty checklist'
+        end
+
+        context 'with value true' do
+          let(:value) { true }
+
+          include_examples 'finding tickets without a non-empty checklist'
+        end
+
+        context "with value 'false'" do
+          let(:value) { 'false' }
+
+          include_examples 'finding tickets with a non-empty checklist'
+        end
+
+        context 'with value false' do
+          let(:value) { false }
+
+          include_examples 'finding tickets with a non-empty checklist'
+        end
+      end
+    end
   end
 
   describe '.valid?' do
     let(:block_operator) { 'AND' }
-    let(:instance) { described_class.new(selector: { operator: block_operator, conditions: [ condition ] }, options: {}) }
+    let(:instance)       { described_class.new(selector: { operator: block_operator, conditions: [ condition ] }, options: {}) }
 
     context 'with valid conditions' do
       let(:condition) do
@@ -943,6 +1308,20 @@ RSpec.describe Selector::Sql do
           name:          'ticket.organization_id',
           operator:      'is',
           pre_condition: 'not_set',
+        }
+      end
+
+      it 'validates' do
+        expect(instance.valid?).to be true
+      end
+    end
+
+    context 'with checklist existing condition' do
+      let(:condition) do
+        {
+          name:     'ticket.checklist_existing',
+          operator: 'is',
+          value:    'true',
         }
       end
 
@@ -1084,6 +1463,1285 @@ RSpec.describe Selector::Sql do
                                  })
 
       expect(sql).to include('SELECT')
+    end
+  end
+
+  describe 'ticket selector' do
+    let(:group) do
+      Group.create_or_update(
+        name:          'SelectorTest',
+        updated_at:    '2015-02-05 16:37:00',
+        updated_by_id: 1,
+        created_by_id: 1,
+      )
+    end
+    let(:agent1) do
+      User.create_or_update(
+        login:         'ticket-selector-agent1@example.com',
+        firstname:     'Notification',
+        lastname:      'Agent1',
+        email:         'ticket-selector-agent1@example.com',
+        password:      'agentpw',
+        active:        true,
+        roles:         Role.where(name: 'Agent'),
+        groups:        [group],
+        updated_at:    '2015-02-05 16:37:00',
+        updated_by_id: 1,
+        created_by_id: 1,
+      )
+    end
+    let(:agent2) do
+      User.create_or_update(
+        login:         'ticket-selector-agent2@example.com',
+        firstname:     'Notification',
+        lastname:      'Agent2',
+        email:         'ticket-selector-agent2@example.com',
+        password:      'agentpw',
+        active:        true,
+        roles:         Role.where(name: 'Agent'),
+        updated_at:    '2015-02-05 16:38:00',
+        updated_by_id: 1,
+        created_by_id: 1,
+      )
+    end
+    let(:organization1) do
+      Organization.create_if_not_exists(
+        name:          'Selector Org',
+        updated_at:    '2015-02-05 16:37:00',
+        updated_by_id: 1,
+        created_by_id: 1,
+      )
+    end
+    let(:customer1) do
+      User.create_or_update(
+        login:           'ticket-selector-customer1@example.com',
+        firstname:       'Notification',
+        lastname:        'Customer1',
+        email:           'ticket-selector-customer1@example.com',
+        password:        'customerpw',
+        active:          true,
+        organization_id: organization1.id,
+        roles:           Role.where(name: 'Customer'),
+        updated_at:      '2015-02-05 16:37:00',
+        updated_by_id:   1,
+        created_by_id:   1,
+      )
+    end
+    let(:customer2) do
+      User.create_or_update(
+        login:           'ticket-selector-customer2@example.com',
+        firstname:       'Notification',
+        lastname:        'Customer2',
+        email:           'ticket-selector-customer2@example.com',
+        password:        'customerpw',
+        active:          true,
+        organization_id: nil,
+        roles:           Role.where(name: 'Customer'),
+        updated_at:      '2015-02-05 16:37:00',
+        updated_by_id:   1,
+        created_by_id:   1,
+      )
+    end
+
+    before do
+      agent1 && agent2 && customer1 && customer2
+      Ticket.where(group_id: group.id).destroy_all
+    end
+
+    describe 'ticket create' do
+      before do
+        Ticket.destroy_all
+
+        Ticket.create!(
+          title:         'some title1',
+          group:         group,
+          customer_id:   customer1.id,
+          owner_id:      agent1.id,
+          state:         Ticket::State.lookup(name: 'new'),
+          priority:      Ticket::Priority.lookup(name: '2 normal'),
+          created_at:    '2015-02-05 16:37:00',
+          # updated_at: '2015-02-05 17:37:00',
+          updated_by_id: 1,
+          created_by_id: 1,
+        )
+        travel 1.second
+
+        Ticket.create!(
+          title:         'some title2',
+          group:         group,
+          customer_id:   customer2.id,
+          state:         Ticket::State.lookup(name: 'new'),
+          priority:      Ticket::Priority.lookup(name: '2 normal'),
+          created_at:    '2015-02-05 16:37:00',
+          # updated_at: '2015-02-05 17:37:00',
+          updated_by_id: 1,
+          created_by_id: 1,
+        )
+        travel 1.second
+
+        ticket3 = Ticket.create!(
+          title:         'some title3',
+          group:         group,
+          customer_id:   customer2.id,
+          state:         Ticket::State.lookup(name: 'open'),
+          priority:      Ticket::Priority.lookup(name: '2 normal'),
+          created_at:    '2015-02-05 16:37:00',
+          # updated_at: '2015-02-05 17:37:00',
+          updated_by_id: 1,
+          created_by_id: 1,
+        )
+        ticket3.update_columns(escalation_at: '2015-02-06 10:00:00')
+        travel 1.second
+      end
+
+      it 'does not match tickets with a non-existing state', :aggregate_failures do
+        condition = {
+          'ticket.state_id' => {
+            operator: 'is',
+            value:    [99],
+          },
+        }
+        ticket_count, = Ticket.selectors(condition, limit: 10, current_user: agent1)
+        expect(ticket_count).to eq(0)
+
+        ticket_count, = Ticket.selectors(condition, limit: 10, current_user: agent2)
+        expect(ticket_count).to eq(0)
+
+        ticket_count, = Ticket.selectors(condition, limit: 10, current_user: customer1)
+        expect(ticket_count).to eq(0)
+
+        ticket_count, = Ticket.selectors(condition, limit: 10, current_user: customer2)
+        expect(ticket_count).to eq(0)
+      end
+
+      it 'matches all tickets for empty or missing values', :aggregate_failures do # rubocop:disable RSpec/ExampleLength
+        condition = {
+          'ticket.group_id' => {
+            operator: 'is',
+            value:    group.id,
+          },
+          'ticket.state_id' => {
+            operator: 'is',
+          },
+        }
+
+        ticket_count, = Ticket.selectors(condition, limit: 10)
+        expect(ticket_count).to be_nil
+
+        ticket_count, = Ticket.selectors(condition, limit: 10, current_user: agent1)
+        expect(ticket_count).to be_nil
+
+        ticket_count, = Ticket.selectors(condition, limit: 10, current_user: agent2)
+        expect(ticket_count).to be_nil
+
+        ticket_count, = Ticket.selectors(condition, limit: 10, current_user: customer1)
+        expect(ticket_count).to be_nil
+
+        ticket_count, = Ticket.selectors(condition, limit: 10, current_user: customer2)
+        expect(ticket_count).to be_nil
+
+        # search matching with empty value []
+        condition = {
+          'ticket.group_id' => {
+            operator: 'is',
+            value:    group.id,
+          },
+          'ticket.state_id' => {
+            operator: 'is',
+            value:    [],
+          },
+        }
+
+        ticket_count, = Ticket.selectors(condition, limit: 10)
+        expect(ticket_count).to be_nil
+
+        ticket_count, = Ticket.selectors(condition, limit: 10, current_user: agent1)
+        expect(ticket_count).to be_nil
+
+        ticket_count, = Ticket.selectors(condition, limit: 10, current_user: agent2)
+        expect(ticket_count).to be_nil
+
+        ticket_count, = Ticket.selectors(condition, limit: 10, current_user: customer1)
+        expect(ticket_count).to be_nil
+
+        ticket_count, = Ticket.selectors(condition, limit: 10, current_user: customer2)
+        expect(ticket_count).to be_nil
+
+        # search matching with empty value ''
+        condition = {
+          'ticket.group_id' => {
+            operator: 'is',
+            value:    group.id,
+          },
+          'ticket.state_id' => {
+            operator: 'is',
+          },
+        }
+
+        ticket_count, = Ticket.selectors(condition, limit: 10)
+        expect(ticket_count).to be_nil
+
+        ticket_count, = Ticket.selectors(condition, limit: 10, current_user: agent1)
+        expect(ticket_count).to be_nil
+
+        ticket_count, = Ticket.selectors(condition, limit: 10, current_user: agent2)
+        expect(ticket_count).to be_nil
+
+        ticket_count, = Ticket.selectors(condition, limit: 10, current_user: customer1)
+        expect(ticket_count).to be_nil
+
+        ticket_count, = Ticket.selectors(condition, limit: 10, current_user: customer2)
+        expect(ticket_count).to be_nil
+      end
+
+      it 'matches tickets by state', :aggregate_failures do # rubocop:disable RSpec/ExampleLength
+        condition = {
+          'ticket.group_id' => {
+            operator: 'is',
+            value:    group.id,
+          },
+          'ticket.state_id' => {
+            operator: 'is',
+            value:    [Ticket::State.lookup(name: 'new').id],
+          },
+        }
+
+        ticket_count, = Ticket.selectors(condition, limit: 10)
+        expect(ticket_count).to eq(2)
+
+        ticket_count, = Ticket.selectors(condition, limit: 10, current_user: agent1)
+        expect(ticket_count).to eq(2)
+
+        ticket_count, = Ticket.selectors(condition, limit: 10, current_user: agent2)
+        expect(ticket_count).to eq(0)
+
+        ticket_count, = Ticket.selectors(condition, limit: 10, current_user: customer1)
+        expect(ticket_count).to eq(1)
+
+        ticket_count, = Ticket.selectors(condition, limit: 10, current_user: customer2)
+        expect(ticket_count).to eq(1)
+
+        condition = {
+          'ticket.group_id' => {
+            operator: 'is',
+            value:    group.id,
+          },
+          'ticket.state_id' => {
+            operator: 'is not',
+            value:    [Ticket::State.lookup(name: 'open').id],
+          },
+        }
+        ticket_count, = Ticket.selectors(condition, limit: 10)
+        expect(ticket_count).to eq(2)
+
+        ticket_count, = Ticket.selectors(condition, limit: 10, current_user: agent1)
+        expect(ticket_count).to eq(2)
+
+        ticket_count, = Ticket.selectors(condition, limit: 10, current_user: agent2)
+        expect(ticket_count).to eq(0)
+
+        ticket_count, = Ticket.selectors(condition, limit: 10, current_user: customer1)
+        expect(ticket_count).to eq(1)
+
+        ticket_count, = Ticket.selectors(condition, limit: 10, current_user: customer2)
+        expect(ticket_count).to eq(1)
+
+        condition = {
+          'ticket.escalation_at' => {
+            operator: 'is not',
+            value:    nil,
+          }
+        }
+        ticket_count, = Ticket.selectors(condition, limit: 10)
+        expect(ticket_count).to eq(1)
+
+        ticket_count, = Ticket.selectors(condition, limit: 10, current_user: agent1)
+        expect(ticket_count).to eq(1)
+
+        ticket_count, = Ticket.selectors(condition, limit: 10, current_user: agent2)
+        expect(ticket_count).to eq(0)
+
+        ticket_count, = Ticket.selectors(condition, limit: 10, current_user: customer1)
+        expect(ticket_count).to eq(0)
+
+        ticket_count, = Ticket.selectors(condition, limit: 10, current_user: customer2)
+        expect(ticket_count).to eq(1)
+      end
+
+      it 'matches tickets by created_at', :aggregate_failures do # rubocop:disable RSpec/ExampleLength
+        condition = {
+          'ticket.group_id'   => {
+            operator: 'is',
+            value:    group.id,
+          },
+          'ticket.created_at' => {
+            operator: 'after (absolute)', # before (absolute)
+            value:    '2015-02-05T16:00:00.000Z',
+          },
+        }
+        ticket_count, = Ticket.selectors(condition, limit: 10, current_user: agent1)
+        expect(ticket_count).to eq(3)
+
+        ticket_count, = Ticket.selectors(condition, limit: 10, current_user: agent2)
+        expect(ticket_count).to eq(0)
+
+        ticket_count, = Ticket.selectors(condition, limit: 10, current_user: customer1)
+        expect(ticket_count).to eq(1)
+
+        ticket_count, = Ticket.selectors(condition, limit: 10, current_user: customer2)
+        expect(ticket_count).to eq(2)
+
+        condition = {
+          'ticket.group_id'   => {
+            operator: 'is',
+            value:    group.id,
+          },
+          'ticket.created_at' => {
+            operator: 'after (absolute)', # before (absolute)
+            value:    '2015-02-05T18:00:00.000Z',
+          },
+        }
+        ticket_count, = Ticket.selectors(condition, limit: 10, current_user: agent1)
+        expect(ticket_count).to eq(0)
+
+        ticket_count, = Ticket.selectors(condition, limit: 10, current_user: agent2)
+        expect(ticket_count).to eq(0)
+
+        ticket_count, = Ticket.selectors(condition, limit: 10, current_user: customer1)
+        expect(ticket_count).to eq(0)
+
+        ticket_count, = Ticket.selectors(condition, limit: 10, current_user: customer2)
+        expect(ticket_count).to eq(0)
+
+        condition = {
+          'ticket.group_id'   => {
+            operator: 'is',
+            value:    group.id,
+          },
+          'ticket.created_at' => {
+            operator: 'before (absolute)',
+            value:    '2015-02-05T18:00:00.000Z',
+          },
+        }
+        ticket_count, = Ticket.selectors(condition, limit: 10, current_user: agent1)
+        expect(ticket_count).to eq(3)
+
+        ticket_count, = Ticket.selectors(condition, limit: 10, current_user: agent2)
+        expect(ticket_count).to eq(0)
+
+        ticket_count, = Ticket.selectors(condition, limit: 10, current_user: customer1)
+        expect(ticket_count).to eq(1)
+
+        ticket_count, = Ticket.selectors(condition, limit: 10, current_user: customer2)
+        expect(ticket_count).to eq(2)
+
+        condition = {
+          'ticket.group_id'   => {
+            operator: 'is',
+            value:    group.id,
+          },
+          'ticket.created_at' => {
+            operator: 'before (absolute)',
+            value:    '2015-02-05T16:00:00.000Z',
+          },
+        }
+        ticket_count, = Ticket.selectors(condition, limit: 10, current_user: agent1)
+        expect(ticket_count).to eq(0)
+
+        ticket_count, = Ticket.selectors(condition, limit: 10, current_user: agent2)
+        expect(ticket_count).to eq(0)
+
+        ticket_count, = Ticket.selectors(condition, limit: 10, current_user: customer1)
+        expect(ticket_count).to eq(0)
+
+        ticket_count, = Ticket.selectors(condition, limit: 10, current_user: customer2)
+        expect(ticket_count).to eq(0)
+
+        condition = {
+          'ticket.group_id'   => {
+            operator: 'is',
+            value:    group.id,
+          },
+          'ticket.created_at' => {
+            operator: 'before (relative)',
+            range:    'day', # minute|hour|day|month|
+            value:    '10',
+          },
+        }
+        ticket_count, = Ticket.selectors(condition, limit: 10, current_user: agent1)
+        expect(ticket_count).to eq(3)
+
+        ticket_count, = Ticket.selectors(condition, limit: 10, current_user: agent2)
+        expect(ticket_count).to eq(0)
+
+        ticket_count, = Ticket.selectors(condition, limit: 10, current_user: customer1)
+        expect(ticket_count).to eq(1)
+
+        ticket_count, = Ticket.selectors(condition, limit: 10, current_user: customer2)
+        expect(ticket_count).to eq(2)
+
+        condition = {
+          'ticket.group_id'   => {
+            operator: 'is',
+            value:    group.id,
+          },
+          'ticket.created_at' => {
+            operator: 'till (relative)',
+            range:    'year', # minute|hour|day|month|
+            value:    '10',
+          },
+        }
+        ticket_count, = Ticket.selectors(condition, limit: 10, current_user: agent1)
+        expect(ticket_count).to eq(3)
+
+        ticket_count, = Ticket.selectors(condition, limit: 10, current_user: agent2)
+        expect(ticket_count).to eq(0)
+
+        ticket_count, = Ticket.selectors(condition, limit: 10, current_user: customer1)
+        expect(ticket_count).to eq(1)
+
+        ticket_count, = Ticket.selectors(condition, limit: 10, current_user: customer2)
+        expect(ticket_count).to eq(2)
+
+        condition = {
+          'ticket.group_id'   => {
+            operator: 'is',
+            value:    group.id,
+          },
+          'ticket.created_at' => {
+            operator: 'within last (relative)',
+            range:    'year', # minute|hour|day|month|
+            value:    '20',
+          },
+        }
+        ticket_count, = Ticket.selectors(condition, limit: 10, current_user: agent1)
+        expect(ticket_count).to eq(3)
+
+        ticket_count, = Ticket.selectors(condition, limit: 10, current_user: agent2)
+        expect(ticket_count).to eq(0)
+
+        ticket_count, = Ticket.selectors(condition, limit: 10, current_user: customer1)
+        expect(ticket_count).to eq(1)
+
+        ticket_count, = Ticket.selectors(condition, limit: 10, current_user: customer2)
+        expect(ticket_count).to eq(2)
+      end
+
+      it 'matches tickets by updated_at', :aggregate_failures do # rubocop:disable RSpec/ExampleLength
+        condition = {
+          'ticket.group_id'   => {
+            operator: 'is',
+            value:    group.id,
+          },
+          'ticket.updated_at' => {
+            operator: 'before (absolute)',
+            value:    1.day.from_now.iso8601,
+          },
+        }
+        ticket_count, = Ticket.selectors(condition, limit: 10, current_user: agent1)
+        expect(ticket_count).to eq(3)
+
+        ticket_count, = Ticket.selectors(condition, limit: 10, current_user: agent2)
+        expect(ticket_count).to eq(0)
+
+        ticket_count, = Ticket.selectors(condition, limit: 10, current_user: customer1)
+        expect(ticket_count).to eq(1)
+
+        ticket_count, = Ticket.selectors(condition, limit: 10, current_user: customer2)
+        expect(ticket_count).to eq(2)
+
+        condition = {
+          'ticket.group_id'   => {
+            operator: 'is',
+            value:    group.id,
+          },
+          'ticket.updated_at' => {
+            operator: 'before (absolute)',
+            value:    1.day.ago.iso8601,
+          },
+        }
+        ticket_count, = Ticket.selectors(condition, limit: 10, current_user: agent1)
+        expect(ticket_count).to eq(0)
+
+        ticket_count, = Ticket.selectors(condition, limit: 10, current_user: agent2)
+        expect(ticket_count).to eq(0)
+
+        ticket_count, = Ticket.selectors(condition, limit: 10, current_user: customer1)
+        expect(ticket_count).to eq(0)
+
+        ticket_count, = Ticket.selectors(condition, limit: 10, current_user: customer2)
+        expect(ticket_count).to eq(0)
+
+        condition = {
+          'ticket.group_id'   => {
+            operator: 'is',
+            value:    group.id,
+          },
+          'ticket.updated_at' => {
+            operator: 'after (absolute)',
+            value:    1.day.from_now.iso8601,
+          },
+        }
+        ticket_count, = Ticket.selectors(condition, limit: 10, current_user: agent1)
+        expect(ticket_count).to eq(0)
+
+        ticket_count, = Ticket.selectors(condition, limit: 10, current_user: agent2)
+        expect(ticket_count).to eq(0)
+
+        ticket_count, = Ticket.selectors(condition, limit: 10, current_user: customer1)
+        expect(ticket_count).to eq(0)
+
+        ticket_count, = Ticket.selectors(condition, limit: 10, current_user: customer2)
+        expect(ticket_count).to eq(0)
+
+        condition = {
+          'ticket.group_id'   => {
+            operator: 'is',
+            value:    group.id,
+          },
+          'ticket.updated_at' => {
+            operator: 'after (absolute)',
+            value:    1.day.ago.iso8601,
+          },
+        }
+        ticket_count, = Ticket.selectors(condition, limit: 10, current_user: agent1)
+        expect(ticket_count).to eq(3)
+
+        ticket_count, = Ticket.selectors(condition, limit: 10, current_user: agent2)
+        expect(ticket_count).to eq(0)
+
+        ticket_count, = Ticket.selectors(condition, limit: 10, current_user: customer1)
+        expect(ticket_count).to eq(1)
+
+        ticket_count, = Ticket.selectors(condition, limit: 10, current_user: customer2)
+        expect(ticket_count).to eq(2)
+
+        condition = {
+          'ticket.group_id'   => {
+            operator: 'is',
+            value:    group.id,
+          },
+          'ticket.updated_at' => {
+            operator: 'before (relative)',
+            range:    'day', # minute|hour|day|month|
+            value:    '10',
+          },
+        }
+        ticket_count, = Ticket.selectors(condition, limit: 10, current_user: agent1)
+        expect(ticket_count).to eq(0)
+
+        ticket_count, = Ticket.selectors(condition, limit: 10, current_user: agent2)
+        expect(ticket_count).to eq(0)
+
+        ticket_count, = Ticket.selectors(condition, limit: 10, current_user: customer1)
+        expect(ticket_count).to eq(0)
+
+        ticket_count, = Ticket.selectors(condition, limit: 10, current_user: customer2)
+        expect(ticket_count).to eq(0)
+
+        condition = {
+          'ticket.group_id'   => {
+            operator: 'is',
+            value:    group.id,
+          },
+          'ticket.updated_at' => {
+            operator: 'till (relative)',
+            range:    'year', # minute|hour|day|month|
+            value:    '10',
+          },
+        }
+        ticket_count, = Ticket.selectors(condition, limit: 10, current_user: agent1)
+        expect(ticket_count).to eq(3)
+
+        ticket_count, = Ticket.selectors(condition, limit: 10, current_user: agent2)
+        expect(ticket_count).to eq(0)
+
+        ticket_count, = Ticket.selectors(condition, limit: 10, current_user: customer1)
+        expect(ticket_count).to eq(1)
+
+        ticket_count, = Ticket.selectors(condition, limit: 10, current_user: customer2)
+        expect(ticket_count).to eq(2)
+
+        condition = {
+          'ticket.group_id'   => {
+            operator: 'is',
+            value:    group.id,
+          },
+          'ticket.updated_at' => {
+            operator: 'within last (relative)',
+            range:    'year', # minute|hour|day|month|
+            value:    '10',
+          },
+        }
+        ticket_count, = Ticket.selectors(condition, limit: 10, current_user: agent1)
+        expect(ticket_count).to eq(3)
+
+        ticket_count, = Ticket.selectors(condition, limit: 10, current_user: agent2)
+        expect(ticket_count).to eq(0)
+
+        ticket_count, = Ticket.selectors(condition, limit: 10, current_user: customer1)
+        expect(ticket_count).to eq(1)
+
+        ticket_count, = Ticket.selectors(condition, limit: 10, current_user: customer2)
+        expect(ticket_count).to eq(2)
+      end
+
+      it 'raises an error for invalid conditions' do
+        expect { Ticket.selectors(nil, limit: 10) }.to raise_error(RuntimeError)
+      end
+
+      it 'matches tickets by customer', :aggregate_failures do
+        condition = {
+          'ticket.group_id' => {
+            operator: 'is',
+            value:    group.id,
+          },
+          'customer.email'  => {
+            operator: 'contains',
+            value:    'ticket-selector-customer1',
+          },
+        }
+        ticket_count, = Ticket.selectors(condition, limit: 10, current_user: agent1)
+        expect(ticket_count).to eq(1)
+
+        ticket_count, = Ticket.selectors(condition, limit: 10, current_user: agent2)
+        expect(ticket_count).to eq(0)
+
+        ticket_count, = Ticket.selectors(condition, limit: 10, current_user: customer1)
+        expect(ticket_count).to eq(1)
+
+        ticket_count, = Ticket.selectors(condition, limit: 10, current_user: customer2)
+        expect(ticket_count).to eq(0)
+
+        condition = {
+          'ticket.group_id' => {
+            operator: 'is',
+            value:    group.id,
+          },
+          'customer.email'  => {
+            operator: 'contains not',
+            value:    'ticket-selector-customer1-not_existing',
+          },
+        }
+        ticket_count, = Ticket.selectors(condition, limit: 10, current_user: agent1)
+        expect(ticket_count).to eq(3)
+
+        ticket_count, = Ticket.selectors(condition, limit: 10, current_user: agent2)
+        expect(ticket_count).to eq(0)
+
+        ticket_count, = Ticket.selectors(condition, limit: 10, current_user: customer1)
+        expect(ticket_count).to eq(1)
+
+        ticket_count, = Ticket.selectors(condition, limit: 10, current_user: customer2)
+        expect(ticket_count).to eq(2)
+      end
+
+      it 'matches tickets by organization', :aggregate_failures do # rubocop:disable RSpec/ExampleLength
+        condition = {
+          'ticket.group_id'   => {
+            operator: 'is',
+            value:    group.id,
+          },
+          'organization.name' => {
+            operator: 'contains',
+            value:    'selector',
+          },
+        }
+        ticket_count, = Ticket.selectors(condition, limit: 10, current_user: agent1)
+        expect(ticket_count).to eq(1)
+
+        ticket_count, = Ticket.selectors(condition, limit: 10, current_user: agent2)
+        expect(ticket_count).to eq(0)
+
+        ticket_count, = Ticket.selectors(condition, limit: 10, current_user: customer1)
+        expect(ticket_count).to eq(1)
+
+        ticket_count, = Ticket.selectors(condition, limit: 10, current_user: customer2)
+        expect(ticket_count).to eq(0)
+
+        # search with organizations
+        condition = {
+          'ticket.group_id'   => {
+            operator: 'is',
+            value:    group.id,
+          },
+          'organization.name' => {
+            operator: 'contains',
+            value:    'selector',
+          },
+          'customer.email'    => {
+            operator: 'contains',
+            value:    'ticket-selector-customer1',
+          },
+        }
+        ticket_count, = Ticket.selectors(condition, limit: 10, current_user: agent1)
+        expect(ticket_count).to eq(1)
+
+        ticket_count, = Ticket.selectors(condition, limit: 10, current_user: agent2)
+        expect(ticket_count).to eq(0)
+
+        ticket_count, = Ticket.selectors(condition, limit: 10, current_user: customer1)
+        expect(ticket_count).to eq(1)
+
+        ticket_count, = Ticket.selectors(condition, limit: 10, current_user: customer2)
+        expect(ticket_count).to eq(0)
+
+        condition = {
+          'ticket.group_id'   => {
+            operator: 'is',
+            value:    group.id,
+          },
+          'organization.name' => {
+            operator: 'contains',
+            value:    'selector',
+          },
+          'customer.email'    => {
+            operator: 'contains not',
+            value:    'ticket-selector-customer1',
+          },
+        }
+        ticket_count, = Ticket.selectors(condition, limit: 10, current_user: agent1)
+        expect(ticket_count).to eq(0)
+
+        ticket_count, = Ticket.selectors(condition, limit: 10, current_user: agent2)
+        expect(ticket_count).to eq(0)
+
+        ticket_count, = Ticket.selectors(condition, limit: 10, current_user: customer1)
+        expect(ticket_count).to eq(0)
+
+        ticket_count, = Ticket.selectors(condition, limit: 10, current_user: customer2)
+        expect(ticket_count).to eq(0)
+      end
+
+      it 'matches tickets by specific or unset owner', :aggregate_failures do # rubocop:disable RSpec/ExampleLength
+        condition = {
+          'ticket.group_id' => {
+            operator: 'is',
+            value:    group.id,
+          },
+          'ticket.owner_id' => {
+            operator:      'is',
+            pre_condition: 'specific',
+            value:         agent1.id,
+          },
+        }
+        ticket_count, = Ticket.selectors(condition, limit: 10, current_user: agent1)
+        expect(ticket_count).to eq(1)
+
+        ticket_count, = Ticket.selectors(condition, limit: 10, current_user: agent2)
+        expect(ticket_count).to eq(0)
+
+        ticket_count, = Ticket.selectors(condition, limit: 10, current_user: customer1)
+        expect(ticket_count).to eq(1)
+
+        ticket_count, = Ticket.selectors(condition, limit: 10, current_user: customer2)
+        expect(ticket_count).to eq(0)
+
+        condition = {
+          'ticket.group_id' => {
+            operator: 'is',
+            value:    group.id,
+          },
+          'ticket.owner_id' => {
+            operator:      'is',
+            pre_condition: 'specific',
+            # value: agent1.id, # value is not set, no result should be shown
+          },
+        }
+        ticket_count, = Ticket.selectors(condition, limit: 10, current_user: agent1)
+        expect(ticket_count).to be_nil
+
+        ticket_count, = Ticket.selectors(condition, limit: 10, current_user: agent2)
+        expect(ticket_count).to be_nil
+
+        ticket_count, = Ticket.selectors(condition, limit: 10, current_user: customer1)
+        expect(ticket_count).to be_nil
+
+        ticket_count, = Ticket.selectors(condition, limit: 10, current_user: customer2)
+        expect(ticket_count).to be_nil
+
+        condition = {
+          'ticket.group_id' => {
+            operator: 'is',
+            value:    group.id,
+          },
+          'ticket.owner_id' => {
+            operator:      'is',
+            pre_condition: 'not_set',
+          },
+        }
+        ticket_count, = Ticket.selectors(condition, limit: 10, current_user: agent1)
+        expect(ticket_count).to eq(2)
+
+        ticket_count, = Ticket.selectors(condition, limit: 10, current_user: agent2)
+        expect(ticket_count).to eq(0)
+
+        ticket_count, = Ticket.selectors(condition, limit: 10, current_user: customer1)
+        expect(ticket_count).to eq(0)
+
+        ticket_count, = Ticket.selectors(condition, limit: 10, current_user: customer2)
+        expect(ticket_count).to eq(2)
+
+        condition = {
+          'ticket.group_id' => {
+            operator: 'is',
+            value:    group.id,
+          },
+          'ticket.owner_id' => {
+            operator:      'is not',
+            pre_condition: 'not_set',
+          },
+        }
+        ticket_count, = Ticket.selectors(condition, limit: 10, current_user: agent1)
+        expect(ticket_count).to eq(1)
+
+        ticket_count, = Ticket.selectors(condition, limit: 10, current_user: agent2)
+        expect(ticket_count).to eq(0)
+
+        ticket_count, = Ticket.selectors(condition, limit: 10, current_user: customer1)
+        expect(ticket_count).to eq(1)
+
+        ticket_count, = Ticket.selectors(condition, limit: 10, current_user: customer2)
+        expect(ticket_count).to eq(0)
+      end
+
+      it 'matches tickets by pre conditions of the current user', :aggregate_failures do # rubocop:disable RSpec/ExampleLength
+        UserInfo.current_user_id = agent1.id
+        condition = {
+          'ticket.group_id' => {
+            operator: 'is',
+            value:    group.id,
+          },
+          'ticket.owner_id' => {
+            operator:      'is',
+            pre_condition: 'current_user.id',
+          },
+        }
+        ticket_count, = Ticket.selectors(condition, limit: 10, current_user: agent1)
+        expect(ticket_count).to eq(1)
+
+        ticket_count, = Ticket.selectors(condition, limit: 10)
+        expect(ticket_count).to eq(1)
+
+        ticket_count, = Ticket.selectors(condition, limit: 10, current_user: agent2)
+        expect(ticket_count).to eq(0)
+
+        ticket_count, = Ticket.selectors(condition, limit: 10, current_user: customer1)
+        expect(ticket_count).to eq(0)
+
+        ticket_count, = Ticket.selectors(condition, limit: 10, current_user: customer2)
+        expect(ticket_count).to eq(0)
+
+        UserInfo.current_user_id = agent2.id
+        condition = {
+          'ticket.group_id' => {
+            operator: 'is',
+            value:    group.id,
+          },
+          'ticket.owner_id' => {
+            operator:      'is',
+            pre_condition: 'current_user.id',
+          },
+        }
+        ticket_count, = Ticket.selectors(condition, limit: 10, current_user: agent1)
+        expect(ticket_count).to eq(1)
+
+        ticket_count, = Ticket.selectors(condition, limit: 10, current_user: agent2)
+        expect(ticket_count).to eq(0)
+
+        ticket_count, = Ticket.selectors(condition, limit: 10)
+        expect(ticket_count).to eq(0)
+
+        ticket_count, = Ticket.selectors(condition, limit: 10, current_user: customer1)
+        expect(ticket_count).to eq(0)
+
+        ticket_count, = Ticket.selectors(condition, limit: 10, current_user: customer2)
+        expect(ticket_count).to eq(0)
+
+        UserInfo.current_user_id = customer1.id
+        condition = {
+          'ticket.group_id'    => {
+            operator: 'is',
+            value:    group.id,
+          },
+          'ticket.customer_id' => {
+            operator:      'is',
+            pre_condition: 'current_user.id',
+          },
+        }
+        ticket_count, = Ticket.selectors(condition, limit: 10, current_user: agent1)
+        expect(ticket_count).to eq(0)
+
+        ticket_count, = Ticket.selectors(condition, limit: 10, current_user: agent2)
+        expect(ticket_count).to eq(0)
+
+        ticket_count, = Ticket.selectors(condition, limit: 10, current_user: customer1)
+        expect(ticket_count).to eq(1)
+
+        ticket_count, = Ticket.selectors(condition, limit: 10)
+        expect(ticket_count).to eq(1)
+
+        ticket_count, = Ticket.selectors(condition, limit: 10, current_user: customer2)
+        expect(ticket_count).to eq(2)
+
+        UserInfo.current_user_id = customer2.id
+        condition = {
+          'ticket.group_id'    => {
+            operator: 'is',
+            value:    group.id,
+          },
+          'ticket.customer_id' => {
+            operator:      'is',
+            pre_condition: 'current_user.id',
+          },
+        }
+        ticket_count, = Ticket.selectors(condition, limit: 10, current_user: agent1)
+        expect(ticket_count).to eq(0)
+
+        ticket_count, = Ticket.selectors(condition, limit: 10, current_user: agent2)
+        expect(ticket_count).to eq(0)
+
+        ticket_count, = Ticket.selectors(condition, limit: 10, current_user: customer1)
+        expect(ticket_count).to eq(1)
+
+        ticket_count, = Ticket.selectors(condition, limit: 10, current_user: customer2)
+        expect(ticket_count).to eq(2)
+
+        ticket_count, = Ticket.selectors(condition, limit: 10)
+        expect(ticket_count).to eq(2)
+
+        UserInfo.current_user_id = customer1.id
+        condition = {
+          'ticket.group_id'        => {
+            operator: 'is',
+            value:    group.id,
+          },
+          'ticket.organization_id' => {
+            operator:      'is',
+            pre_condition: 'current_user.organization_id',
+          },
+        }
+        ticket_count, = Ticket.selectors(condition, limit: 10, current_user: agent1)
+        expect(ticket_count).to eq(0)
+
+        ticket_count, = Ticket.selectors(condition, limit: 10, current_user: agent2)
+        expect(ticket_count).to eq(0)
+
+        ticket_count, = Ticket.selectors(condition, limit: 10, current_user: customer1)
+        expect(ticket_count).to eq(1)
+
+        ticket_count, = Ticket.selectors(condition, limit: 10)
+        expect(ticket_count).to eq(1)
+
+        ticket_count, = Ticket.selectors(condition, limit: 10, current_user: customer2)
+        expect(ticket_count).to eq(0)
+
+        UserInfo.current_user_id = customer2.id
+        condition = {
+          'ticket.group_id'        => {
+            operator: 'is',
+            value:    group.id,
+          },
+          'ticket.organization_id' => {
+            operator:      'is',
+            pre_condition: 'current_user.organization_id',
+          },
+        }
+        ticket_count, = Ticket.selectors(condition, limit: 10, current_user: agent1)
+        expect(ticket_count).to eq(0)
+
+        ticket_count, = Ticket.selectors(condition, limit: 10, current_user: agent2)
+        expect(ticket_count).to eq(0)
+
+        ticket_count, = Ticket.selectors(condition, limit: 10, current_user: customer1)
+        expect(ticket_count).to eq(1)
+
+        ticket_count, = Ticket.selectors(condition, limit: 10, current_user: customer2)
+        expect(ticket_count).to eq(0)
+
+        ticket_count, = Ticket.selectors(condition, limit: 10)
+        expect(ticket_count).to eq(0)
+      end
+    end
+
+    describe 'ticket tags filter' do
+      it 'filters tickets by tags with contains all/one operators', :aggregate_failures do
+        ticket_tags_1 = Ticket.create!(
+          title:         'some title1',
+          group:         group,
+          customer_id:   customer1.id,
+          owner_id:      agent1.id,
+          state:         Ticket::State.lookup(name: 'new'),
+          priority:      Ticket::Priority.lookup(name: '2 normal'),
+          created_at:    '2015-02-05 16:37:00',
+          updated_by_id: 1,
+          created_by_id: 1,
+        )
+        ticket_tags_2 = Ticket.create!(
+          title:         'some title1',
+          group:         group,
+          customer_id:   customer1.id,
+          owner_id:      agent1.id,
+          state:         Ticket::State.lookup(name: 'new'),
+          priority:      Ticket::Priority.lookup(name: '2 normal'),
+          created_at:    '2015-02-05 16:37:00',
+          updated_by_id: 1,
+          created_by_id: 1,
+        )
+        Ticket.create!(
+          title:         'some title1',
+          group:         group,
+          customer_id:   customer1.id,
+          owner_id:      agent1.id,
+          state:         Ticket::State.lookup(name: 'new'),
+          priority:      Ticket::Priority.lookup(name: '2 normal'),
+          created_at:    '2015-02-05 16:37:00',
+          updated_by_id: 1,
+          created_by_id: 1,
+        )
+
+        Tag.tag_add(
+          object:        'Ticket',
+          o_id:          ticket_tags_1.id,
+          item:          'contains_all_1',
+          created_by_id: 1,
+        )
+        Tag.tag_add(
+          object:        'Ticket',
+          o_id:          ticket_tags_1.id,
+          item:          'contains_all_2',
+          created_by_id: 1,
+        )
+        Tag.tag_add(
+          object:        'Ticket',
+          o_id:          ticket_tags_1.id,
+          item:          'contains_all_3',
+          created_by_id: 1,
+        )
+        Tag.tag_add(
+          object:        'Ticket',
+          o_id:          ticket_tags_2.id,
+          item:          'contains_all_3',
+          created_by_id: 1,
+        )
+
+        # search all with contains all
+        condition = {
+          'ticket.tags' => {
+            operator: 'contains all',
+            value:    'contains_all_1, contains_all_2, contains_all_3',
+          },
+        }
+        ticket_count, _tickets = Ticket.selectors(condition, limit: 10, current_user: agent1)
+        expect(ticket_count).to eq(1)
+
+        condition = {
+          'ticket.tags' => {
+            operator: 'contains all',
+            value:    'contains_all_1, contains_all_2, contains_all_3, xxx',
+          },
+        }
+        ticket_count, _tickets = Ticket.selectors(condition, limit: 10, current_user: agent1)
+        expect(ticket_count).to eq(0)
+
+        # search all with contains one
+        condition = {
+          'ticket.tags' => {
+            operator: 'contains one',
+            value:    'contains_all_1, contains_all_2, contains_all_3',
+          },
+        }
+        ticket_count, _tickets = Ticket.selectors(condition, limit: 10, current_user: agent1)
+        expect(ticket_count).to eq(2)
+
+        condition = {
+          'ticket.tags' => {
+            operator: 'contains one',
+            value:    'contains_all_1, contains_all_2'
+          },
+        }
+        ticket_count, _tickets = Ticket.selectors(condition, limit: 10, current_user: agent1)
+        expect(ticket_count).to eq(1)
+
+        # search all with contains one not
+        condition = {
+          'ticket.tags' => {
+            operator: 'contains one',
+            value:    'contains_all_1, contains_all_3'
+          },
+        }
+        ticket_count, _tickets = Ticket.selectors(condition, limit: 10, current_user: agent1)
+        expect(ticket_count).to eq(2)
+
+        condition = {
+          'ticket.tags' => {
+            operator: 'contains one',
+            value:    'contains_all_1, contains_all_2, contains_all_3'
+          },
+        }
+        ticket_count, _tickets = Ticket.selectors(condition, limit: 10, current_user: agent1)
+        expect(ticket_count).to eq(2)
+      end
+    end
+
+    describe 'ticket title with certain content' do
+      it 'matches ticket titles with special characters using contains and is operators', :aggregate_failures do
+        Ticket.create!(
+          title:         'some_title1',
+          group:         group,
+          customer_id:   customer1.id,
+          owner_id:      agent1.id,
+          state:         Ticket::State.lookup(name: 'new'),
+          priority:      Ticket::Priority.lookup(name: '2 normal'),
+          created_at:    '2015-02-05 16:37:00',
+          updated_by_id: 1,
+          created_by_id: 1,
+        )
+        Ticket.create!(
+          title:         'some::title2',
+          group:         group,
+          customer_id:   customer1.id,
+          owner_id:      agent1.id,
+          state:         Ticket::State.lookup(name: 'new'),
+          priority:      Ticket::Priority.lookup(name: '2 normal'),
+          created_at:    '2015-02-05 16:37:00',
+          updated_by_id: 1,
+          created_by_id: 1,
+        )
+        Ticket.create!(
+          title:         'some-title3',
+          group:         group,
+          customer_id:   customer1.id,
+          owner_id:      agent1.id,
+          state:         Ticket::State.lookup(name: 'new'),
+          priority:      Ticket::Priority.lookup(name: '2 normal'),
+          created_at:    '2015-02-05 16:37:00',
+          updated_by_id: 1,
+          created_by_id: 1,
+        )
+
+        # search all with contains
+        condition = {
+          'ticket.title' => {
+            operator: 'contains',
+            value:    'some_title1',
+          },
+        }
+        ticket_count, _tickets = Ticket.selectors(condition, limit: 10, current_user: agent1)
+        expect(ticket_count).to eq(1)
+
+        condition = {
+          'ticket.title' => {
+            operator: 'contains',
+            value:    'some::title2',
+          },
+        }
+        ticket_count, _tickets = Ticket.selectors(condition, limit: 10, current_user: agent1)
+        expect(ticket_count).to eq(1)
+
+        condition = {
+          'ticket.title' => {
+            operator: 'contains',
+            value:    'some-title3',
+          },
+        }
+        ticket_count, _tickets = Ticket.selectors(condition, limit: 10, current_user: agent1)
+        expect(ticket_count).to eq(1)
+
+        # search all with is
+        condition = {
+          'ticket.title' => {
+            operator: 'is',
+            value:    'some_title1',
+          },
+        }
+        ticket_count, _tickets = Ticket.selectors(condition, limit: 10, current_user: agent1)
+        expect(ticket_count).to eq(1)
+
+        condition = {
+          'ticket.title' => {
+            operator: 'is',
+            value:    'some::title2',
+          },
+        }
+        ticket_count, _tickets = Ticket.selectors(condition, limit: 10, current_user: agent1)
+        expect(ticket_count).to eq(1)
+
+        condition = {
+          'ticket.title' => {
+            operator: 'is',
+            value:    'some-title3',
+          },
+        }
+        ticket_count, _tickets = Ticket.selectors(condition, limit: 10, current_user: agent1)
+        expect(ticket_count).to eq(1)
+      end
+    end
+
+    describe 'access: "ignore"' do
+      it 'bypasses the ticket permission checks when access is set to ignore', :aggregate_failures do
+        Ticket.destroy_all
+
+        Ticket.create!(
+          title:         'some title1',
+          group:         group,
+          customer_id:   customer1.id,
+          owner_id:      agent1.id,
+          state:         Ticket::State.lookup(name: 'new'),
+          priority:      Ticket::Priority.lookup(name: '2 normal'),
+          created_at:    '2015-02-05 16:37:00',
+          updated_by_id: 1,
+          created_by_id: 1,
+        )
+
+        Ticket.create!(
+          title:         'some title2',
+          group:         group,
+          customer_id:   customer1.id,
+          owner_id:      agent1.id,
+          state:         Ticket::State.lookup(name: 'new'),
+          priority:      Ticket::Priority.lookup(name: '2 normal'),
+          created_at:    '2015-02-05 16:37:00',
+          updated_by_id: agent2.id,
+          created_by_id: 1,
+        )
+
+        condition = {
+          'ticket.title' => {
+            operator: 'contains',
+            value:    'some',
+          },
+        }
+
+        # visible by owner
+        ticket_count, _tickets = Ticket.selectors(condition, limit: 10, current_user: agent1)
+        expect(ticket_count).to eq(2)
+
+        # not visible by another agent
+        ticket_count, _tickets = Ticket.selectors(condition, limit: 10, current_user: agent2)
+        expect(ticket_count).to eq(0)
+
+        # visible by another user when access: "ignore". For example, when tickets are performed after action of another user
+        ticket_count, _tickets = Ticket.selectors(condition, limit: 10, current_user: agent2, access: 'ignore')
+        expect(ticket_count).to eq(2)
+
+        condition2 = {
+          'ticket.updated_by_id' => {
+            operator:         'is',
+            pre_condition:    'current_user.id',
+            value:            '',
+            value_completion: ''
+          }
+        }
+
+        # not visible by another agent even if matches current user precondition
+        ticket_count, _tickets = Ticket.selectors(condition2, limit: 10, current_user: agent2)
+        expect(ticket_count).to eq(0)
+
+        # visible by another user when access: "ignore" if matches current user precondition
+        ticket_count, _tickets = Ticket.selectors(condition2, limit: 10, current_user: agent2, access: 'ignore')
+        expect(ticket_count).to eq(1)
+      end
     end
   end
 end

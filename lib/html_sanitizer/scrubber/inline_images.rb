@@ -19,8 +19,10 @@ class HtmlSanitizer
         case node['src']
         when %r{^(data:image/(jpg|jpeg|png);base64,.+?)$}i
           process_inline_image(node, $1)
-        when %r{^(?:/api/v1/attachments/)(\d+)$}
+        when %r{\A(?:/api/v1/attachments/)(\d+)\z}
           process_uploaded_image(node, $1)
+        when %r{\A/api/v1/ticket_attachment/\d+/\d+/(\d+)(?:\?[^\s]*)?\z}
+          process_quoted_ticket_attachment(node, $1)
         when %r{users/image/(.+)}
           process_user_avatar_image(node, $1)
         when %r{^(?:blob:)}
@@ -54,8 +56,22 @@ class HtmlSanitizer
         cid        = generate_cid
         attachment = Store.find(attachment_id)
 
+        # Check if the current user is present
+        # To allow operations in userless context, e.g. command line
+        if UserInfo.current_user_id
+          Pundit.authorize(UserInfo.current_user, attachment, :show?)
+        end
+
         @attachments_inline.push attachment(attachment.content, attachment.filename, cid, mime_type: attachment.preferences['Mime-Type'], content_type: attachment.preferences['Content-Type'])
         node['src'] = "cid:#{cid}"
+      end
+
+      # A quoted image whose copy into the upload cache did not finish while editing. One that
+      #   cannot be resolved stays a plain reference, as before.
+      def process_quoted_ticket_attachment(node, attachment_id)
+        process_uploaded_image(node, attachment_id)
+      rescue ActiveRecord::RecordNotFound, Pundit::NotAuthorizedError
+        nil
       end
 
       def process_user_avatar_image(node, image_hash)

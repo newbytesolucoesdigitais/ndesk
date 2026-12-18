@@ -1,20 +1,14 @@
 # Copyright (C) 2012-2026 Zammad Foundation, https://zammad-foundation.org/
 
 class AttachmentsController < ApplicationController
-  prepend_before_action :authorize!, only: %i[show destroy]
+  prepend_before_action :authorize!, only: %i[show destroy destroy_form create]
   prepend_before_action :authentication_check, except: %i[show destroy]
   prepend_before_action :authentication_check_only, only: %i[show destroy]
 
   def show
     return render_calendar_preview if params[:preview].present? && params[:type] == 'calendar'
 
-    view_type = params[:preview] ? 'preview' : nil
-    send_data(
-      download_file.content(view_type),
-      filename:    download_file.filename,
-      type:        download_file.content_type,
-      disposition: download_file.disposition
-    )
+    send_download_file(params[:preview] ? 'preview' : nil)
   end
 
   def create
@@ -29,16 +23,13 @@ class AttachmentsController < ApplicationController
                      end
     end
 
-    headers_store = {
-      'Content-Type' => content_type
-    }
-
-    store = Store.create!(
-      object:      'UploadCache',
-      o_id:        params[:form_id],
-      data:        file.read,
-      filename:    file.original_filename,
-      preferences: headers_store
+    store = UploadCache.new(params[:form_id]).add(
+      filename:      file.original_filename,
+      data:          file.read,
+      preferences:   {
+        'Content-Type' => content_type,
+      },
+      created_by_id: current_user.id,
     )
 
     render json: {
@@ -61,10 +52,7 @@ class AttachmentsController < ApplicationController
   end
 
   def destroy_form
-    Store.remove(
-      object: 'UploadCache',
-      o_id:   params[:form_id],
-    )
+    UploadCache.new(params[:form_id]).destroy
 
     render json: {
       success: true,
@@ -74,10 +62,10 @@ class AttachmentsController < ApplicationController
   private
 
   def render_calendar_preview
-    render json: Service::Calendar::IcsFile::Parse.new(current_user:).execute(file: download_file), status: :ok
+    render json: Service::Calendar::IcsFile::Parse.execute(file: download_file), status: :ok
   rescue => e
     logger.error e
-    render json: { error: e.message }, status: :unprocessable_entity
+    render json: { error: e.message }, status: :unprocessable_content
   end
 
   def user_not_authorized(e)

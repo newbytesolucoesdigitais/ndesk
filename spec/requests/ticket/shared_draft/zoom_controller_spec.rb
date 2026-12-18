@@ -65,7 +65,7 @@ RSpec.describe 'Ticket Shared Drafts Zoom API endpoints', authenticated_as: :age
       end
 
       it 'creates draft with attachment if does not exist' do
-        create(:store, :image, o_id: form_id)
+        create(:store, :image, o_id: form_id, created_by_id: agent.id)
 
         put path, params: params, as: :json
 
@@ -84,7 +84,7 @@ RSpec.describe 'Ticket Shared Drafts Zoom API endpoints', authenticated_as: :age
 
       it 'updates draft with attachment' do
         shared_draft = create(:ticket_shared_draft_zoom, ticket: ticket)
-        create(:store, :image, o_id: form_id)
+        create(:store, :image, o_id: form_id, created_by_id: agent.id)
 
         put path, params: params, as: :json
 
@@ -94,7 +94,7 @@ RSpec.describe 'Ticket Shared Drafts Zoom API endpoints', authenticated_as: :age
       it 'updates draft to have no attachments' do
         shared_draft = create(:ticket_shared_draft_zoom, ticket: ticket)
         create(:store, :image, o_id: shared_draft.id, object: shared_draft.class.name)
-        create(:store, :image, o_id: form_id)
+        create(:store, :image, o_id: form_id, created_by_id: agent.id)
 
         put path, params: params, as: :json
 
@@ -123,10 +123,13 @@ RSpec.describe 'Ticket Shared Drafts Zoom API endpoints', authenticated_as: :age
         expect(response).to have_http_status(:not_found)
       end
 
-      it 'raises error when user has no permissions', authenticated_as: :other_agent do
+      it 'raises error when user has no permissions', :aggregate_failures, authenticated_as: :other_agent do
+        draft = create(:ticket_shared_draft_zoom, ticket: ticket)
+
         delete path, as: :json
 
         expect(response).to have_http_status(:forbidden)
+        expect(Ticket::SharedDraftZoom).to exist(draft.id)
       end
     end
 
@@ -148,12 +151,13 @@ RSpec.describe 'Ticket Shared Drafts Zoom API endpoints', authenticated_as: :age
           .by(1)
       end
 
-      it 'returns success if draft has no attachments' do
+      it 'returns success if draft has no attachments', :aggregate_failures do
         create(:ticket_shared_draft_zoom, ticket: ticket)
 
         post import_path, params: params, as: :json
 
         expect(response).to have_http_status(:ok)
+        expect(Store.list(object: 'UploadCache', o_id: form_id)).to be_empty
       end
     end
   end
@@ -182,7 +186,7 @@ RSpec.describe 'Ticket Shared Drafts Zoom API endpoints', authenticated_as: :age
     it 'raises error if draft is not applicable in this context' do
       put_ticket_update(draft_a.ticket.id, draft_b.id)
 
-      expect(response).to have_http_status(:unprocessable_entity)
+      expect(response).to have_http_status(:unprocessable_content)
     end
 
     it 'keeps draft if not applicable in this context' do

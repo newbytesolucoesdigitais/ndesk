@@ -9,7 +9,21 @@ Doorkeeper.configure do
     # fail "Please configure doorkeeper resource_owner_authenticator block located in #{__FILE__}"
     # Put your resource owner authentication logic here.
     # Example implementation:
-    User.find_by(id: session[:user_id]) || redirect_to(root_path)
+    if (user = User.find_by(id: session[:user_id]))
+      user
+    else
+      session[:doorkeeper_return_to] = request.fullpath if request.fullpath.match?(%r{\A/oauth/authorize(?:\z|[/?#])})
+
+      login_path = if request.referer&.include?('/mobile')
+                     '/mobile/login'
+                   elsif request.referer&.include?('/desktop')
+                     '/desktop/login'
+                   else
+                     '/#login'
+                   end
+
+      redirect_to login_path
+    end
   end
 
   # If you want to restrict access to the web interface for adding oauth authorized applications, you need to declare the block below.
@@ -82,7 +96,10 @@ Doorkeeper.configure do
   # by default in non-development environments). OAuth2 delegates security in
   # communication to the HTTPS protocol so it is wise to keep this enabled.
   #
-  # force_ssl_in_redirect_uri !Rails.env.development?
+  # Native apps receive the code on a loopback IP literal over http (RFC 8252 sections 7.3 and 8.3).
+  force_ssl_in_redirect_uri do |uri|
+    !Rails.env.development? && !(uri.scheme == 'http' && %w[127.0.0.1 ::1].include?(uri.hostname))
+  end
 
   # Specify what grant flows are enabled in array of Strings. The valid
   # strings and the flows they enable are:

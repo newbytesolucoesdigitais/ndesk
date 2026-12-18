@@ -2,7 +2,7 @@
 
 require 'rails_helper'
 
-RSpec.describe Webhook, type: :request do
+RSpec.describe WebhooksController, type: :request do
   let(:agent) { create(:agent) }
   let(:admin) { create(:admin) }
 
@@ -32,6 +32,18 @@ RSpec.describe Webhook, type: :request do
         context 'with agent permissions', authenticated_as: :agent do
           it 'request is forbidden' do
             expect(response).to have_http_status(:forbidden)
+          end
+        end
+
+        context 'without configured authentication' do
+          let!(:webhooks) { create_list(:webhook, 1) }
+
+          it 'does not mask unset sensitive fields' do
+            expect(json_response.first).to include(
+              'signature_token'     => nil,
+              'basic_auth_password' => nil,
+              'bearer_token'        => nil
+            )
           end
         end
       end
@@ -106,13 +118,23 @@ RSpec.describe Webhook, type: :request do
         post '/api/v1/webhooks.json', params: { name: 'Foo', endpoint: 'http://example.com/endpoint', ssl_verify: true, active: true }
       end
 
-      it 'returns created' do
+      it 'creates the webhook', :aggregate_failures do
         expect(response).to have_http_status(:created)
+        expect(Webhook.find_by(name: 'Foo')).to have_attributes(endpoint: 'http://example.com/endpoint')
+      end
+
+      it 'does not mask unset sensitive fields' do
+        expect(json_response).to include(
+          'signature_token'     => nil,
+          'basic_auth_password' => nil,
+          'bearer_token'        => nil
+        )
       end
 
       context 'with agent permissions', authenticated_as: :agent do
-        it 'request is forbidden' do
+        it 'request is forbidden', :aggregate_failures do
           expect(response).to have_http_status(:forbidden)
+          expect(Webhook.find_by(name: 'Foo')).to be_nil
         end
       end
     end
@@ -125,8 +147,9 @@ RSpec.describe Webhook, type: :request do
         put "/api/v1/webhooks/#{webhook.id}.json", params:
       end
 
-      it 'returns ok' do
+      it 'updates the webhook', :aggregate_failures do
         expect(response).to have_http_status(:ok)
+        expect(webhook.reload.name).to eq('Foo')
       end
 
       context 'with masked fields' do
@@ -155,8 +178,9 @@ RSpec.describe Webhook, type: :request do
       end
 
       context 'with agent permissions', authenticated_as: :agent do
-        it 'request is forbidden' do
+        it 'request is forbidden', :aggregate_failures do
           expect(response).to have_http_status(:forbidden)
+          expect(webhook.reload.name).not_to eq('Foo')
         end
       end
     end
@@ -168,13 +192,15 @@ RSpec.describe Webhook, type: :request do
         delete "/api/v1/webhooks/#{webhook.id}.json"
       end
 
-      it 'returns ok' do
+      it 'destroys the webhook', :aggregate_failures do
         expect(response).to have_http_status(:ok)
+        expect(webhook).not_to exist_in_database
       end
 
       context 'with agent permissions', authenticated_as: :agent do
-        it 'request is forbidden' do
+        it 'request is forbidden', :aggregate_failures do
           expect(response).to have_http_status(:forbidden)
+          expect(webhook).to exist_in_database
         end
       end
     end

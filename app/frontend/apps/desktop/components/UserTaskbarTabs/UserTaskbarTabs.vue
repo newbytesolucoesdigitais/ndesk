@@ -19,12 +19,14 @@ import CommonSectionCollapse from '#desktop/components/CommonSectionCollapse/Com
 import { useAnnouncer } from '#desktop/composables/accessibility/useAnnouncer.ts'
 import { useAccessibleDragAndDrop } from '#desktop/composables/dragAndDrop/useAccessibleDragAndDrop.ts'
 import { useKeyboardKeysForDragAndDrop } from '#desktop/composables/dragAndDrop/useKeyboardKeysForDragAndDrop.ts'
+import { provideActiveTaskbarTabEntityKey } from '#desktop/composables/useUserTaskbarTab.ts'
 import { useUserCurrentTaskbarItemListPrioMutation } from '#desktop/entities/user/current/graphql/mutations/userCurrentTaskbarItemListPrio.api.ts'
 import { useUserCurrentTaskbarTabsStore } from '#desktop/entities/user/current/stores/taskbarTabs.ts'
 
 import UserTaskbarTabForbidden from './UserTaskbarTabForbidden.vue'
 import UserTaskbarTabNotFound from './UserTaskbarTabNotFound.vue'
 import UserTaskbarTabRemove from './UserTaskbarTabRemove.vue'
+import UserTaskbarTabsSkeleton from './UserTaskbarTabsSkeleton.vue'
 
 export interface Props {
   collapsed?: boolean
@@ -40,7 +42,10 @@ const {
   hasTaskbarTabs,
   taskbarTabContexts,
   loading,
+  activeTaskbarTabEntityKey,
 } = storeToRefs(taskbarTabStore)
+
+provideActiveTaskbarTabEntityKey(activeTaskbarTabEntityKey)
 
 const { getTaskbarTabTypePlugin } = taskbarTabStore
 
@@ -213,6 +218,9 @@ const { isTouchDevice } = useTouchDevice()
 
 <template>
   <CommonLoader no-transition :loading="loading">
+    <template #skeleton>
+      <UserTaskbarTabsSkeleton :collapsed="collapsed" />
+    </template>
     <div
       v-if="hasTaskbarTabs"
       class="flex flex-col overflow-y-hidden"
@@ -235,14 +243,14 @@ const { isTouchDevice } = useTouchDevice()
         <CommonButton
           id="user-taskbar-tabs-popover-button"
           ref="popoverTarget"
-          class="text-neutral-400 hover:outline-blue-900"
+          v-tooltip="$t('List of all user taskbar tabs')"
+          class="text-neutral-400! hover:outline-blue-900"
           icon="card-list"
           size="large"
           variant="neutral"
           :aria-controls="popoverIsOpen ? 'user-taskbar-tabs-popover' : undefined"
           aria-haspopup="true"
           :aria-expanded="popoverIsOpen"
-          :aria-label="$t('List of all user taskbar tabs')"
           :class="{
             'bg-blue-800! text-white!': popoverIsOpen,
           }"
@@ -267,6 +275,7 @@ const { isTouchDevice } = useTouchDevice()
           <!--   eslint-disable vuejs-accessibility/no-static-element-interactions       -->
           <ul
             ref="dnd-parent"
+            role="tree"
             tabindex="0"
             :aria-label="$t('User taskbar tabs')"
             :aria-activedescendant="focusedItemId"
@@ -283,6 +292,8 @@ const { isTouchDevice } = useTouchDevice()
               v-for="(tabEntityKey, index) in dndTaskbarTabListOrder"
               :id="`item-${tabEntityKey}`"
               :key="tabEntityKey"
+              role="treeitem"
+              :aria-selected="selectedItemIndex === index"
               class="group/tab relative"
               :class="{
                 draggable: !collapsed,
@@ -304,7 +315,8 @@ const { isTouchDevice } = useTouchDevice()
                 :taskbar-tab="taskbarTabListByTabEntityKey[tabEntityKey]"
                 :taskbar-tab-link="getTaskbarTabLink(tabEntityKey)"
                 :collapsed="collapsed"
-                class="group/link peer-focus-visible:trl:pl-(--tab-remove-bar-button-width) focus-visible-app-default [--tab-remove-bar-button-width:2rem] group-hover/tab:ltr:pr-(--tab-remove-bar-button-width) peer-focus-visible:ltr:pr-(--tab-remove-bar-button-width) group-hover/tab:rtl:pl-(--tab-remove-bar-button-width)"
+                :is-active="index === selectedItemIndex"
+                class="group/link focus-visible-app-default [--tab-remove-bar-button-width:2rem] group-hover/tab:ltr:pr-(--tab-remove-bar-button-width) peer-focus-visible:ltr:pr-(--tab-remove-bar-button-width) group-hover/tab:rtl:pl-(--tab-remove-bar-button-width) peer-focus-visible:rtl:pl-(--tab-remove-bar-button-width)"
                 :class="{
                   'rounded-none group-first/tab:rounded-t-[10px] group-last/tab:rounded-b-[10px] focus-visible:-outline-offset-1!':
                     collapsed,

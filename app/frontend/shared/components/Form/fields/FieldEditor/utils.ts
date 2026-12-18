@@ -9,6 +9,20 @@ import { convertFileList } from '#shared/utils/files.ts'
 
 import type { Component } from 'vue'
 
+// The editor shows a line after a line break that ends a block, HTML does not: there, the last
+//   break of a block starts no line. `htmlCleanup` removes the added break where HTML enters the editor.
+const addTrailingLineBreaks = (container: HTMLDivElement) => {
+  container.querySelectorAll('p, h1, h2, h3, h4, h5, h6').forEach((block) => {
+    // The break may be formatted, inside the marks around the end of the line.
+    let last = block.lastChild
+    while (last?.lastChild) last = last.lastChild
+
+    if (last?.nodeName === 'BR') last.after(document.createElement('br'))
+  })
+
+  return container
+}
+
 const addTableClasses = (container: HTMLDivElement) => {
   container.querySelectorAll('table').forEach((table) => {
     // Skip tables that are nested within blockquote elements.
@@ -28,6 +42,7 @@ export const transformEditorHtml = (htmlContent: string): string => {
 
   container.innerHTML = htmlContent
 
+  container = addTrailingLineBreaks(container)
   container = addTableClasses(container)
 
   return container.innerHTML
@@ -96,13 +111,21 @@ export const updateSelectedContent = (editor: Editor, content: string) => {
 /*
  * Floating-ui
  */
-export const updatePosition = (editor: Editor, element: HTMLElement) => {
-  const virtualElement = {
+/**
+ * @param anchor element the popover is placed against, for a form whose subject is not the text
+ *   under the caret — a stored video is rendered by a decoration, so the marker the caret sits in
+ *   has no size of its own to measure.
+ */
+export const updatePosition = (editor: Editor, element: HTMLElement, anchor?: HTMLElement) => {
+  const reference = anchor || {
+    // Measured asynchronously, by when the editor may be gone.
     getBoundingClientRect: () =>
-      posToDOMRect(editor.view, editor.state.selection.from, editor.state.selection.to),
+      editor.isDestroyed
+        ? new DOMRect()
+        : posToDOMRect(editor.view, editor.state.selection.from, editor.state.selection.to),
   }
 
-  computePosition(virtualElement, element, {
+  computePosition(reference, element, {
     placement: 'bottom-start',
     strategy: 'fixed',
     middleware: [shift(), flip()],
@@ -119,27 +142,32 @@ export const getActiveNodeOrMark = (editor: Editor) => {
   return domNode.nodeType === Node.TEXT_NODE ? domNode.parentElement : (domNode as HTMLElement)
 }
 
-export const setAutoUpdate = (editor: Editor, element: HTMLElement) => {
-  const anchorNode = getActiveNodeOrMark(editor)
+const setAutoUpdate = (editor: Editor, element: HTMLElement, anchor?: HTMLElement) => {
+  const anchorNode = anchor || getActiveNodeOrMark(editor)
 
   if (!anchorNode) {
     console.warn('FieldEditor: Could not find valid anchor node for autoUpdate.')
     return
   }
 
-  return autoUpdate(anchorNode, element, () => updatePosition(editor, element))
+  return autoUpdate(anchorNode, element, () => updatePosition(editor, element, anchor))
 }
 
-export const autoUpdatePosition = (editor: Editor, element: HTMLElement) => {
-  updatePosition(editor, element)
-  setAutoUpdate(editor, element)
+const autoUpdatePosition = (editor: Editor, element: HTMLElement, anchor?: HTMLElement) => {
+  updatePosition(editor, element, anchor)
+  return setAutoUpdate(editor, element, anchor)
 }
 
 const createHandleCloseOnClick = (editor: Editor, options?: SetFloatingPopoverOptions) => {
   const handleCloseOnClick = (event: MouseEvent) => {
-    if ((event.target as HTMLElement).closest('[data-id="floating-popover"]')) return
+    const target = event.target as HTMLElement
+
+    if (target.closest('[data-id="floating-popover"]')) return
     // Editor handles click itself
-    if ((event.target as HTMLElement).closest('[data-type="editor"]')) return
+    if (target.closest('[data-type="editor"]')) return
+    // A select dropdown of the popover's own form teleports to the body, so a click in it lands
+    //   outside the popover in the DOM while being inside it for the user.
+    if (target.closest('#common-select')) return
 
     document.removeEventListener('click', handleCloseOnClick)
     editor.commands.closeLinkForm()
@@ -175,16 +203,39 @@ export const setFloatingPopover = <T extends object>(
 
   document.body.appendChild(virtualComponent.element)
 
-  autoUpdatePosition(editor, virtualComponent.element as HTMLElement)
+  const stopAutoUpdate = autoUpdatePosition(
+    editor,
+    virtualComponent.element as HTMLElement,
+    options?.anchor,
+  )
 
   const clickHandler = createHandleCloseOnClick(editor, options)
 
   document.addEventListener('click', clickHandler)
 
+  // Every caller destroys the popover when it closes, so this is where the position updates and the
+  //   click handler stop.
+  const destroy = virtualComponent.destroy.bind(virtualComponent)
+
+  // Callers close the popover only through editor commands, which a destroyed editor no longer runs.
+  const handleEditorDestroy = () => {
+    virtualComponent.element?.remove()
+    virtualComponent.destroy()
+  }
+
+  virtualComponent.destroy = () => {
+    stopAutoUpdate?.()
+    document.removeEventListener('click', clickHandler)
+    editor.off('destroy', handleEditorDestroy)
+    destroy()
+  }
+
+  editor.on('destroy', handleEditorDestroy)
+
   return virtualComponent
 }
 
-export const rectUnion = (...rects: DOMRect[]) => {
+const rectUnion = (...rects: DOMRect[]) => {
   const validRects = rects.filter((rect) => rect)
 
   if (!validRects.length) return new DOMRect(-1000, -1000, 0, 0)
@@ -221,32 +272,6 @@ export const getReferenceClientRect = (editor: Editor) => {
   }
 
   return rectUnion(...selectedCells.map((cell) => cell.getBoundingClientRect()))
-}
-
-export const getPreviousNodeFromPosition = (
-  editor: Editor,
-  position: number,
-  options = {} as { fallbackToCursorPosition: boolean },
-) => {
-  const { fallbackToCursorPosition = true } = options
-
-  let previousNode = null
-  const insertPosition = editor.state.doc.resolve(position)
-
-  // We need a fallback to cursor position when inserting at position 0 and we are on root level
-  // depth checks if we are on root level
-  if (position > 0 && insertPosition.depth > 0) {
-    const prevNodePos = insertPosition.before(insertPosition.depth)
-    previousNode = editor.state.doc.nodeAt(prevNodePos)
-  }
-
-  if (!previousNode && fallbackToCursorPosition) {
-    const { $from } = editor.state.selection
-    const prevNodePos = $from.before($from.depth)
-    previousNode = editor.state.doc.nodeAt(prevNodePos)
-  }
-
-  return previousNode
 }
 
 export const clamp = (val: number, min: number, max: number) =>

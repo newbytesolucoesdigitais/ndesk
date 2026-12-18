@@ -22,9 +22,9 @@ import {
 
 import { NotificationTypes } from '#shared/components/CommonNotifications/types.ts'
 import { useNotifications } from '#shared/components/CommonNotifications/useNotifications.ts'
-import { useObjectAttributeFormFields } from '#shared/entities/object-attributes/composables/useObjectAttributeFormFields.ts'
-import { useObjectAttributeLoadFormFields } from '#shared/entities/object-attributes/composables/useObjectAttributeLoadFormFields.ts'
-import { flattenObjectAttributeValues } from '#shared/entities/object-attributes/utils.ts'
+import { useEntityAttributeFormFields } from '#shared/entities/core/attributes/composables/useEntityAttributeFormFields.ts'
+import { useEntityAttributeLoadFormFields } from '#shared/entities/core/attributes/composables/useEntityAttributeLoadFormFields.ts'
+import { flattenObjectAttributeValues } from '#shared/entities/core/attributes/utils.ts'
 import UserError from '#shared/errors/UserError.ts'
 import { extractEntityIds } from '#shared/form/utils/entity.ts'
 import type {
@@ -56,8 +56,14 @@ import FormGroup from './FormGroup.vue'
 import FormLayout from './FormLayout.vue'
 import { useFormUpdaterQuery } from './graphql/queries/formUpdater.api.ts'
 import { getFormClasses } from './initializeFormClasses.ts'
+import initializeFieldInitialValuesCleanupPlugin from './plugins/initializeFieldInitialValuesCleanupPlugin.ts'
 import { FormHandlerExecution, FormValidationVisibility } from './types.ts'
-import { getNodeByName as getFormkitFieldNode, getNodeId, setErrors } from './utils.ts'
+import {
+  autofocusFormField,
+  getNodeByName as getFormkitFieldNode,
+  getNodeId,
+  setErrors,
+} from './utils.ts'
 
 import type {
   ChangedField,
@@ -117,9 +123,9 @@ export interface Props {
   disabled?: boolean
   shouldAutofocus?: boolean
 
-  // Some special properties for working with object attribute fields inside of a form schema.
-  useObjectAttributes?: boolean
-  objectAttributeSkippedFields?: string[]
+  // Some special properties for working with entity attribute fields inside of a form schema.
+  useEntityAttributes?: boolean
+  entityAttributeSkippedFields?: string[]
 
   clearValuesAfterSubmit?: boolean
 
@@ -148,7 +154,7 @@ const props = withDefaults(defineProps<Props>(), {
     return reactive({})
   },
   validationVisibility: FormValidationVisibility.Submit,
-  useObjectAttributes: false,
+  useEntityAttributes: false,
 })
 
 const formId = props.formId ? props.formId : getUuid()
@@ -211,8 +217,7 @@ const autofocusFirstInput = (node: FormKitNode) => {
   nextTick(() => {
     const firstInput = getFirstFocusableElement(formElement.value)
 
-    firstInput?.focus()
-    firstInput?.scrollIntoView({ block: 'nearest' })
+    if (firstInput) autofocusFormField(firstInput)
 
     const formName = node.context?.id || node.name
     testFlags.set(`${formName}.focused`)
@@ -242,6 +247,7 @@ const setFormNode = (node: FormKitNode) => {
       changeInitialValue.clear()
 
       formKitInitialNodesSettled.value = true
+      if (formNode.value) formNode.value.props._formSettled = true
 
       // Reset directly after the initial request.
       updaterChangedFields.clear()
@@ -339,7 +345,7 @@ const afterSubmitHandling = (
       afterSubmitReset(values)
     }
 
-    // oxlint-disable-next-line eslint-plugin-promise(valid-params)
+    // oxlint-disable-next-line promise/valid-params
     submitReturn.finally?.()
 
     return
@@ -405,7 +411,11 @@ const delayedSubmitPlugin = (node: FormKitNode) => {
 }
 
 const localFormKitPlugins = computed(() => {
-  return [delayedSubmitPlugin, ...(props.formKitPlugins || [])]
+  return [
+    initializeFieldInitialValuesCleanupPlugin,
+    delayedSubmitPlugin,
+    ...(props.formKitPlugins || []),
+  ]
 })
 
 const formConfig = computed(() => {
@@ -598,7 +608,8 @@ const resetForm = (data: FormResetData = {}, options: FormResetOptions = {}) => 
     formNodeGroups.value.forEach((groupName: string) => {
       if (
         (!props.flattenFormGroups ||
-          (props.flattenFormGroups.includes(groupName) && nonGroupKeys.length === 0)) &&
+          !props.flattenFormGroups.includes(groupName) ||
+          nonGroupKeys.length === 0) &&
         !(groupName in valuesForReset)
       ) {
         valuesForReset[groupName] = rootNode.props._init?.[groupName] || {}
@@ -739,6 +750,8 @@ const updateChangedFields = (
   changedFields: Record<string, Partial<FormSchemaField>>,
   changesCanTriggerFormUpdater = false,
 ) => {
+  const deferredInputs: Promise<unknown>[] = []
+
   const handleUpdatedInitialFieldValue = (
     fieldName: string,
     value: FormFieldValue,
@@ -754,7 +767,7 @@ const updateChangedFields = (
     }
   }
 
-  Object.keys(changedFields).forEach(async (fieldName) => {
+  const fieldUpdates = Object.keys(changedFields).map(async (fieldName) => {
     if (!schemaData.fields[fieldName]) return
 
     const { initialValue, value, ...changedFieldProps } = changedFields[fieldName]
@@ -767,8 +780,12 @@ const updateChangedFields = (
     const showField = Boolean(!schemaData.fields[fieldName].show && field.show)
     const staticShowCondition = schemaData.fields[fieldName].staticCondition
 
+    // For post-initial show-field cases, `value` alone must not become the dirty
+    // baseline — only an explicit `initialValue` represents the real initial.
+    // Reuse the pendingValueUpdate path to apply `value` via node.input() after
+    // the field is rendered (which correctly makes it dirty relative to `_init`).
     const pendingValueUpdate =
-      !showField &&
+      (!showField || formKitInitialNodesSettled.value) &&
       (!staticShowCondition || (staticShowCondition && currentCreatedFormFields.has(fieldName))) &&
       value !== undefined &&
       !isEqual(value, values.value[fieldName])
@@ -778,12 +795,23 @@ const updateChangedFields = (
       field.pendingValueUpdate = true
     }
 
+    // A field behind a schema condition is created only after this update, the first commit of
+    //   its value must not count as a user change either.
+    const valueForLaterCreatedField =
+      staticShowCondition && !currentCreatedFormFields.has(fieldName) && value !== undefined
+
+    if (valueForLaterCreatedField) field.formUpdaterValueChange = !changesCanTriggerFormUpdater
+
     // This happens for the initial updater, when the form is not settled yet or the field was not rendered yet.
     // In this case we need to remember the changes and do it afterwards after the form is settled the first time.
     // Sometimes the value from the server is the "real" initial value, for this the `initialValue` can be used.
     handleUpdatedInitialFieldValue(
       fieldName,
-      value ?? initialValue,
+      // For post-initial show-field: only `initialValue` sets the dirty baseline in the
+      // schema. If absent, the early-return in handleUpdatedInitialFieldValue leaves
+      // field.value unset and the plugin captures the natural field default as _init.
+      // During initial load the original `value ?? initialValue` behaviour is kept.
+      showField && formKitInitialNodesSettled.value ? initialValue : (value ?? initialValue),
       showField ||
         initialValue !== undefined ||
         !!(
@@ -809,18 +837,44 @@ const updateChangedFields = (
     if (!formKitInitialNodesSettled.value) return
 
     if (pendingValueUpdate) {
-      const node = field.id ? getNode(field.id) : getNodeByName(fieldName)
-
-      // Update the value in the next tick, so that all other props are already updated.
+      // Resolve the node inside nextTick so newly shown fields (created by
+      // updateSchemaDataField above) are already registered by FormKit.
       nextTick(() => {
-        node?.input(value, false)
+        const node = field.id ? getNode(field.id) : getNodeByName(fieldName)
+
+        if (showField && node) {
+          // For newly shown fields, the node's initial empty-value commit fires
+          // before this tick and resets formUpdaterValueChange to false. Re-apply
+          // it so our input is not mistaken for a user change.
+          node.props.formUpdaterValueChange = true
+
+          // node.settled guarantees hasTicked=true inside FormKit, so the commit
+          // from node.input() will automatically trigger dirty re-evaluation.
+          // The plugin already captured _init synchronously during field creation,
+          // before settled resolves, so the baseline is correct.
+          deferredInputs.push(node.settled.then(() => node.input(value, false)))
+        } else {
+          node?.input(value, false)
+        }
       })
     }
   })
 
+  // Resolves once every field has its new value, also the ones set in a later tick.
+  return Promise.all(fieldUpdates)
+    .then(() => nextTick())
+    .then(() => Promise.all(deferredInputs))
+}
+
+const finishFormUpdate = (fieldsUpdated: Promise<unknown>) => {
   nextTick(() => {
     updaterChangedFields.clear()
     formNode.value?.store.remove('formUpdaterProcessing')
+  })
+
+  fieldsUpdated.then(() => {
+    const formName = formNode.value?.context?.id || formNode.value?.name
+    testFlags.set(`${formName}.formUpdater.applied`)
   })
 }
 
@@ -916,7 +970,7 @@ const handlesFormUpdater = (
   options?: FormUpdaterOptions,
 ) => {
   if (!props.formUpdaterId || !formUpdaterQueryHandler) return
-  // When formUpdaterInitial is set, trigger only on initial rendering and when the form was reseted.
+  // When formUpdaterInitialOnly is set, trigger only on initial rendering and when the form was reseted.
   if (
     trigger !== 'manual' &&
     trigger !== 'form-reset' &&
@@ -1018,11 +1072,13 @@ const changedInputValueHandling = (inputNode: FormKitNode) => {
       return
     }
 
-    if (
-      !formKitInitialNodesSettled.value ||
-      formResetRunning.value ||
-      (!currentCreatedFormFields.has(node.name) && !newValue) // It's the initial value commit for the field, when it's not "fully" created yet.
-    ) {
+    // The initial value commit of a field which is not "fully" created yet - a
+    //  multi-value field starts with an empty list instead of an empty value.
+    const initialEmptyCommit =
+      !currentCreatedFormFields.has(node.name) &&
+      (!newValue || (Array.isArray(newValue) && newValue.length === 0))
+
+    if (!formKitInitialNodesSettled.value || formResetRunning.value || initialEmptyCommit) {
       updaterChangedFields.delete(node.name)
       previousValues.set(node, cloneDeep(newValue))
       return
@@ -1077,7 +1133,7 @@ const changedInputValueHandling = (inputNode: FormKitNode) => {
 }
 
 const buildStaticSchema = () => {
-  const { getFormFieldSchema, getFormFieldsFromScreen } = useObjectAttributeFormFields(
+  const { getFormFieldSchema, getFormFieldsFromScreen } = useEntityAttributeFormFields(
     fixedAndSkippedFields,
     props.initialEntityObject?.policy,
   )
@@ -1161,11 +1217,11 @@ const buildStaticSchema = () => {
       }
     }
 
-    if ('object' in node && getFormFieldSchema && getFormFieldsFromScreen) {
+    if ('entity' in node && getFormFieldSchema && getFormFieldsFromScreen) {
       if ('name' in node && node.name && !node.type) {
-        const { screen, object, ...fieldNode } = node
+        const { screen, entity, ...fieldNode } = node
 
-        const resolvedField = getFormFieldSchema(fieldNode.name, object, screen)
+        const resolvedField = getFormFieldSchema(fieldNode.name, entity, screen)
 
         if (!resolvedField) return null
 
@@ -1174,7 +1230,7 @@ const buildStaticSchema = () => {
           ...fieldNode,
         } as FormSchemaField
       } else if ('screen' in node && !('name' in node)) {
-        const resolvedFields = getFormFieldsFromScreen(node.screen, node.object)
+        const resolvedFields = getFormFieldsFromScreen(node.screen, node.entity)
         const formKitFields: ResolveFormKitSchemaNode[] = []
         resolvedFields.forEach((screenField) => {
           updateSchemaDataField(screenField)
@@ -1335,25 +1391,21 @@ const initializeFormSchema = () => {
 
     formUpdaterScope.run(() => {
       formUpdaterQueryHandler = new QueryHandler(
-        useFormUpdaterQuery(formUpdaterVariables as Ref<FormUpdaterQueryVariables>, {
+        useFormUpdaterQuery(formUpdaterVariables as Ref<FormUpdaterQueryVariables>, () => ({
           context: {
             batch: {
               active: false,
             },
             websocket: {
-              active: true,
+              // Send the initial form load over HTTP — the WebSocket connection
+              // is busy with many other messages during the initial render and
+              // becomes a bottleneck. Subsequent refetches stay on ActionCable.
+              active: !formUpdaterVariables.value?.meta.initial,
             },
-            skipSubscription: 'userCurrentTaskbarItemStateUpdates',
-            skipSubscriptionAddCallback: (variables: FormUpdaterQueryVariables) => {
-              return (
-                !variables.meta.initial &&
-                !variables.meta.reset &&
-                !variables.meta.additionalData.applyTaskbarState
-              )
-            },
+            skipSubscriptions: ['userCurrentTaskbarItemStateUpdates'],
           },
           fetchPolicy: 'no-cache',
-        }),
+        })),
       )
     })
 
@@ -1373,10 +1425,12 @@ const initializeFormSchema = () => {
       if (queryResult?.data?.formUpdater) {
         Object.assign(schemaData.flags, queryResult.data.formUpdater.flags)
 
-        updateChangedFields(
-          changeFields.value
-            ? merge(queryResult.data.formUpdater.fields, changeFields.value)
-            : queryResult.data.formUpdater.fields,
+        finishFormUpdate(
+          updateChangedFields(
+            changeFields.value
+              ? merge(queryResult.data.formUpdater.fields, changeFields.value)
+              : queryResult.data.formUpdater.fields,
+          ),
         )
       }
 
@@ -1384,7 +1438,7 @@ const initializeFormSchema = () => {
     })
   } else {
     executeFormHandler(FormHandlerExecution.Initial, localInitialValues)
-    if (changeFields.value) updateChangedFields(changeFields.value)
+    if (changeFields.value) finishFormUpdate(updateChangedFields(changeFields.value))
 
     setFormSchemaInitialized()
   }
@@ -1395,48 +1449,48 @@ const initializeFormSchema = () => {
 if (props.schema) {
   showInitialLoadingAnimation.value = true
 
-  if (props.useObjectAttributes) {
-    // TODO: rebuild schema, when object attributes
+  if (props.useEntityAttributes) {
+    // TODO: rebuild schema, when entity attributes
     // was changed from outside(not such important,
     // because we have currently the reload solution like in the desktop view).
-    if (props.objectAttributeSkippedFields) {
-      fixedAndSkippedFields.push(...props.objectAttributeSkippedFields)
+    if (props.entityAttributeSkippedFields) {
+      fixedAndSkippedFields.push(...props.entityAttributeSkippedFields)
     }
 
-    const objectAttributeObjects: EnumObjectManagerObjects[] = []
+    const entityAttributeEntities: EnumObjectManagerObjects[] = []
 
-    const addObjectAttributeToObjects = (object: EnumObjectManagerObjects) => {
-      if (objectAttributeObjects.includes(object)) return
+    const addEntityAttributeEntity = (entity: EnumObjectManagerObjects) => {
+      if (entityAttributeEntities.includes(entity)) return
 
-      objectAttributeObjects.push(object)
+      entityAttributeEntities.push(entity)
     }
 
-    const detectObjectAttributeObjects = (schema: FormSchemaNode[] = props.schema) => {
+    const detectEntityAttributeEntities = (schema: FormSchemaNode[] = props.schema) => {
       schema.forEach((item) => {
         if (typeof item === 'string') return
 
-        if ('object' in item) {
+        if ('entity' in item) {
           if ('name' in item && item.name && !item.type) {
             fixedAndSkippedFields.push(item.name)
           }
 
-          addObjectAttributeToObjects(item.object)
+          addEntityAttributeEntity(item.entity)
         }
 
         if ('children' in item && Array.isArray(item.children)) {
-          detectObjectAttributeObjects(item.children)
+          detectEntityAttributeEntities(item.children)
         }
       })
     }
 
-    detectObjectAttributeObjects()
+    detectEntityAttributeEntities()
 
-    // We need only to fetch object attributes, when there are used in the given schema.
-    if (objectAttributeObjects.length > 0) {
-      const { objectAttributesLoading } = useObjectAttributeLoadFormFields(objectAttributeObjects)
+    // We need only to fetch entity attributes, when there are used in the given schema.
+    if (entityAttributeEntities.length > 0) {
+      const { entityAttributesLoading } = useEntityAttributeLoadFormFields(entityAttributeEntities)
 
       const unwatchTriggerFormInitialize = watch(
-        objectAttributesLoading,
+        entityAttributesLoading,
         (loading) => {
           if (!loading) {
             nextTick(() => unwatchTriggerFormInitialize())
@@ -1496,11 +1550,13 @@ export default {
     :plugins="localFormKitPlugins"
     :sections-schema="formKitSectionsSchema"
     :disabled="disabled"
+    :aria-busy="formUpdaterProcessing || undefined"
     @node="setFormNode"
     @submit="onSubmit"
     @submit-raw="onSubmitRaw"
   >
     <FormKitMessages
+      :node="formNode"
       :sections-schema="{
         messages: {
           $el: 'div',
@@ -1517,9 +1573,7 @@ export default {
               else: '$message.type',
             },
           },
-          slots: {
-            default: '$message.value',
-          },
+          children: '$fns.t($message.value)',
         },
       }"
     />

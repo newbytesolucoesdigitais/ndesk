@@ -51,7 +51,7 @@ const { delegateFocus } = useDelegateFocus(
 <template>
   <output
     :id="context.id"
-    class="block rounded-lg bg-blue-200 focus:outline focus:outline-1 focus:outline-offset-1 focus:outline-blue-800 hover:focus:outline-blue-800 dark:bg-gray-700"
+    class="block rounded-lg bg-blue-200 focus:outline-1 focus:outline-offset-1 focus:outline-blue-800 hover:focus:outline-blue-800 dark:bg-gray-700"
     role="list"
     :class="context.classes.input"
     :name="context.node.name"
@@ -89,21 +89,21 @@ const { delegateFocus } = useDelegateFocus(
               {
                 $cmp: 'CommonLabel',
                 props: {
-                  class: 'text-black dark:text-white',
+                  class: 'text-contrast',
                 },
                 children: '$label',
               },
               {
                 $cmp: 'CommonLabel',
                 props: {
-                  class: 'text-stone-200 dark:text-neutral-500',
+                  class: 'text-muted',
                 },
                 children: i18n.t(option.description),
               },
             ],
           },
         }"
-        @update:model-value="updateValue(option.value, $event)"
+        @update:model-value="updateValue(option.value, $event as boolean | undefined)"
         @blur="index === 0 ? context.handlers.blur : undefined"
       />
     </div>

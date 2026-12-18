@@ -11,8 +11,11 @@ import { useNotifications } from '#shared/components/CommonNotifications/index.t
 import { ApplicationBuildChecksumDocument } from '#shared/graphql/queries/applicationBuildChecksum.api.ts'
 import { AppMaintenanceDocument } from '#shared/graphql/subscriptions/appMaintenance.api.ts'
 import { EnumAppMaintenanceType } from '#shared/graphql/types.ts'
+import { reloadPage } from '#shared/utils/navigation.ts'
 
 import useAppMaintenanceCheck from '../useAppMaintenanceCheck.ts'
+
+vi.mock('#shared/utils/navigation.ts')
 
 let subscriptionAppMaintenance: ExtendedIMockSubscription
 
@@ -42,6 +45,7 @@ describe('useAppMaintenanceCheck', () => {
 
   afterEach(() => {
     useNotifications().clearAllNotifications()
+    vi.unstubAllGlobals()
   })
 
   it('reacts to config_updated message', async () => {
@@ -106,6 +110,19 @@ describe('useAppMaintenanceCheck', () => {
     expect(notifications.value[0].message).toBe(
       'A newer version of the app is available. Please reload at your earliest.',
     )
+  })
+
+  it('reacts to force_refresh message by reloading without showing a notification', async () => {
+    await subscriptionAppMaintenance.next({
+      data: {
+        appMaintenance: {
+          type: EnumAppMaintenanceType.ForceRefresh,
+        },
+      },
+    })
+
+    expect(reloadPage).toHaveBeenCalledOnce()
+    expect(useNotifications().notifications.value).toHaveLength(0)
   })
 
   it('does not raise unhandled exceptions if the payload structure is wrong', async (context) => {

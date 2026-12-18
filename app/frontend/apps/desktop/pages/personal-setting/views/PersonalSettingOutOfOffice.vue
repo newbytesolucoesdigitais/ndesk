@@ -25,6 +25,7 @@ import CommonButton from '#desktop/components/CommonButton/CommonButton.vue'
 import LayoutContent from '#desktop/components/layout/LayoutContent.vue'
 
 import { useBreadcrumb } from '../composables/useBreadcrumb.ts'
+import { usePersonalSettingTabs } from '../composables/usePersonalSettingTabs.ts'
 import { useUserCurrentOutOfOfficeMutation } from '../graphql/mutations/userCurrentOutOfOffice.api.ts'
 
 import type { OutOfOfficeFormData } from '../types/out-of-office.ts'
@@ -45,12 +46,12 @@ const schema = defineFormSchema([
         placeholder: __('e.g. Easter holiday'),
       },
       {
-        type: 'date',
+        type: 'daterange',
         name: 'date_range',
         label: __('Start and end date'),
         props: {
           clearable: true,
-          range: true,
+          partialRange: false,
         },
       },
       {
@@ -118,7 +119,7 @@ onChangedField('enabled', (newValue: FormFieldValue) => {
   Object.assign(formChangeFields, buildFormChangesHash(!!newValue))
 })
 
-const { breadcrumbItems } = useBreadcrumb(__('Out of office'))
+const { breadcrumbItems } = useBreadcrumb()
 
 const formDataToInput = (formData: FormSubmitData<OutOfOfficeFormData>): OutOfOfficeInput => {
   const replacementId = formData.replacement_id
@@ -153,10 +154,17 @@ const submitForm = async (formData: FormSubmitData<OutOfOfficeFormData>) => {
     .send({ input: formDataToInput(formData) })
     .then(() => showSuccessNotification)
 }
+
+const { tabs, activeTab } = usePersonalSettingTabs()
 </script>
 
 <template>
-  <LayoutContent :breadcrumb-items="breadcrumbItems" width="narrow">
+  <LayoutContent
+    :active-tab="activeTab"
+    :tabs="tabs"
+    :breadcrumb-items="breadcrumbItems"
+    width="narrow"
+  >
     <div class="mb-4">
       <Form
         ref="form"
@@ -169,7 +177,7 @@ const submitForm = async (formData: FormSubmitData<OutOfOfficeFormData>) => {
         <template #after-fields>
           <div class="mt-5 flex items-center justify-end gap-2">
             <CommonButton variant="submit" type="submit" size="medium" :disabled="isDisabled">
-              {{ $t('Save out of office') }}
+              {{ $t('Save changes') }}
             </CommonButton>
           </div>
         </template>

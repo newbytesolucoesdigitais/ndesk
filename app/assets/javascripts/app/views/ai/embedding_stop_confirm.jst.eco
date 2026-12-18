@@ -1,0 +1,2 @@
+<p><%- @T('Semantic search will stop working until another provider is selected for it.') %></p>
+<p><%- @T('The knowledge base index is kept, so selecting the same provider again requires no re-index.') %></p>

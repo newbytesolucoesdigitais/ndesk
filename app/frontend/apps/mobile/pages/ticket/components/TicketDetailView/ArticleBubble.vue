@@ -3,7 +3,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 
-import CommonFilePreview from '#shared/components/CommonFilePreview/CommonFilePreview.vue'
 import CommonUserAvatar from '#shared/components/CommonUserAvatar/CommonUserAvatar.vue'
 import { useArticleToggleMore } from '#shared/composables/useArticleToggleMore.ts'
 import { useAttachments } from '#shared/composables/useAttachments.ts'
@@ -18,7 +17,9 @@ import { i18n } from '#shared/i18n.ts'
 import { useSessionStore } from '#shared/stores/session.ts'
 import type { ConfidentTake } from '#shared/types/utils.ts'
 import stopEvent from '#shared/utils/events.ts'
-import { textToHtml } from '#shared/utils/helpers.ts'
+import { textToHtml, ensureImagesKeepAspectRatio } from '#shared/utils/helpers.ts'
+
+import CommonFilePreview from '#mobile/components/CommonFilePreview/CommonFilePreview.vue'
 
 import { useArticleSeen } from '../../composable/useArticleSeen.ts'
 
@@ -39,7 +40,9 @@ interface Props {
   attachments: Attachment[]
   remoteContentWarning?: string
   mediaError?: boolean | null
+  bodyRenderingError?: boolean | null
   reaction?: string
+  actionPending?: boolean
 }
 
 const props = defineProps<Props>()
@@ -83,10 +86,14 @@ const username = computed(() => {
 })
 
 const body = computed(() => {
+  if (props.bodyRenderingError) {
+    return textToHtml(i18n.t(props.content))
+  }
   if (props.contentType !== 'text/html') {
     return textToHtml(props.content)
   }
-  return props.content
+
+  return ensureImagesKeepAspectRatio(props.content)
 })
 
 const colorsClasses = computed(() => {
@@ -151,6 +158,8 @@ onMounted(() => {
 useArticleSeen(bubbleElement, emit)
 
 const onContextClick = () => {
+  if (props.actionPending) return
+
   emit('show-context')
   nextTick(() => {
     // remove selection because pointerdown event will leave it as is,
@@ -175,7 +184,7 @@ const onContextClick = () => {
     :data-created-by="user?.id"
   >
     <div
-      class="h-6 w-6 self-end"
+      class="size-6 self-end"
       :class="{
         'ltr:mr-2 rtl:ml-2': position === 'left',
         'ltr:ml-2 rtl:mr-2': position === 'right',
@@ -189,7 +198,7 @@ const onContextClick = () => {
         :class="[bubbleClasses, colorClasses]"
       >
         <div class="flex items-center text-xs font-bold" data-test-id="article-username">
-          <span class="truncate break-words">
+          <span class="truncate wrap-break-word">
             {{ username }}
           </span>
         </div>
@@ -210,11 +219,7 @@ const onContextClick = () => {
         ></div>
         <div v-if="attachments.length" class="mt-1 mb-2" :class="colorsClasses.top">
           <div class="py-1 text-xs" :class="colorsClasses.amount">
-            {{
-              attachments.length === 1
-                ? $t('1 attached file')
-                : $t('%s attached files', attachments.length)
-            }}
+            {{ $t('%s attached file(s)', attachments.length) }}
           </div>
           <CommonFilePreview
             v-for="attachment of articleAttachments"
@@ -222,7 +227,6 @@ const onContextClick = () => {
             :file="attachment"
             :download-url="attachment.downloadUrl"
             :preview-url="attachment.preview"
-            :no-preview="!$c.ui_ticket_zoom_attachments_preview"
             :wrapper-class="colorsClasses.file"
             :icon-class="colorsClasses.icon"
             :size-class="colorsClasses.amount"
@@ -268,14 +272,22 @@ const onContextClick = () => {
             {{ shownMore ? $t('See less') : $t('See more') }}
           </button>
           <button
-            :class="[colorClasses, 'flex h-7 w-7 items-center justify-center rounded-md']"
+            :class="[colorClasses, 'flex size-7 items-center justify-center rounded-md']"
             type="button"
             data-name="article-context"
             :aria-label="$t('Article actions')"
+            :aria-busy="actionPending"
+            :disabled="actionPending"
             @pointerdown="onContextClick()"
             @keydown.enter.prevent="onContextClick()"
           >
-            <CommonIcon name="more-vertical" size="small" decorative data-ignore-click />
+            <CommonIcon
+              :name="actionPending ? 'loading' : 'more-vertical'"
+              :animation="actionPending ? 'spin' : undefined"
+              size="small"
+              decorative
+              data-ignore-click
+            />
           </button>
         </div>
       </div>

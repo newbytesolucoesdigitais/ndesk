@@ -1,13 +1,14 @@
 # Copyright (C) 2012-2026 Zammad Foundation, https://zammad-foundation.org/
 
 require 'rails_helper'
-
-# Without `export TZ="Europe/London"` in the environment, the tests will fail. :(
+require 'models/concerns/has_audit_logs_examples'
 
 RSpec.describe Calendar, type: :model do
   subject(:calendar) { create(:calendar) }
 
   let(:feed) { Digest::MD5.hexdigest(calendar.ical_url) }
+
+  it_behaves_like 'HasAuditLogs', update_attribute: 'name', update_value: 'Some updated name'
 
   describe 'attributes' do
     describe '#default' do
@@ -65,10 +66,19 @@ RSpec.describe Calendar, type: :model do
 
     describe '#public_holidays' do
       subject(:calendar) do
-        create(:calendar, ical_url: Rails.root.join('test/data/calendar/calendar1.ics'))
+        create(:calendar, ical_url: 'http://test/calendar1.ics')
       end
 
-      before { travel_to Time.zone.parse('2017-08-24T01:04:44Z0') }
+      before do
+        allow(HostnameSafetyCheck).to receive(:validate!).and_return('1.2.3.4')
+        stub_request(:get, 'http://test/calendar1.ics')
+          .to_return(body: Rails.root.join('test/data/calendar/calendar1.ics').read)
+        stub_request(:get, 'http://test/calendar3.ics')
+          .to_return(body: Rails.root.join('test/data/calendar/calendar3.ics').read)
+        stub_request(:get, 'http://test/calendar4.ics')
+          .to_return(body: Rails.root.join('test/data/calendar/calendar4.ics').read)
+        travel_to Time.zone.parse('2017-08-24T01:04:44Z0')
+      end
 
       context 'on creation' do
         it 'is computed from iCal event data (implicitly via #sync), from one year before to three years after' do
@@ -77,12 +87,19 @@ RSpec.describe Calendar, type: :model do
             '2017-12-24' => { 'active' => true, 'summary' => 'Christmas1', 'feed' => feed },
             '2018-12-24' => { 'active' => true, 'summary' => 'Christmas1', 'feed' => feed },
             '2019-12-24' => { 'active' => true, 'summary' => 'Christmas1', 'feed' => feed },
+            '2020-12-24' => { 'active' => true, 'summary' => 'Christmas1', 'feed' => feed },
           )
+        end
+
+        context 'when the host time zone is east of UTC', time_zone: 'Europe/Berlin' do
+          it 'keeps recurring all-day events on their day' do
+            expect(calendar.public_holidays.keys).to eq(%w[2016-12-24 2017-12-24 2018-12-24 2019-12-24 2020-12-24])
+          end
         end
 
         context 'with one-time and n-time (recurring) events' do
           subject(:calendar) do
-            create(:calendar, ical_url: Rails.root.join('test/data/calendar/calendar3.ics'))
+            create(:calendar, ical_url: 'http://test/calendar3.ics')
           end
 
           it 'accurately computes/imports events' do
@@ -93,10 +110,30 @@ RSpec.describe Calendar, type: :model do
               '2017-01-26' => { 'active' => true, 'summary' => 'day3', 'feed' => feed },
               '2017-02-26' => { 'active' => true, 'summary' => 'day3', 'feed' => feed },
               '2017-03-26' => { 'active' => true, 'summary' => 'day3', 'feed' => feed },
-              '2017-04-25' => { 'active' => true, 'summary' => 'day3', 'feed' => feed },
+              '2017-04-26' => { 'active' => true, 'summary' => 'day3', 'feed' => feed },
               '2017-12-24' => { 'active' => true, 'summary' => 'Christmas1', 'feed' => feed },
               '2018-12-24' => { 'active' => true, 'summary' => 'Christmas1', 'feed' => feed },
               '2019-12-24' => { 'active' => true, 'summary' => 'Christmas1', 'feed' => feed },
+              '2020-12-24' => { 'active' => true, 'summary' => 'Christmas1', 'feed' => feed },
+            )
+          end
+        end
+
+        context 'with timed recurring events' do
+          subject(:calendar) do
+            create(:calendar, ical_url: 'http://test/calendar4.ics')
+          end
+
+          it 'stores each occurrence on its day in the event time zone' do
+            expect(calendar.public_holidays).to eq(
+              '2017-01-05' => { 'active' => true, 'summary' => 'night shift', 'feed' => feed },
+              '2017-01-12' => { 'active' => true, 'summary' => 'custom zone shift', 'feed' => feed },
+              '2017-01-19' => { 'active' => true, 'summary' => 'evening shift', 'feed' => feed },
+              '2017-02-05' => { 'active' => true, 'summary' => 'night shift', 'feed' => feed },
+              '2017-02-12' => { 'active' => true, 'summary' => 'custom zone shift', 'feed' => feed },
+              '2017-02-19' => { 'active' => true, 'summary' => 'evening shift', 'feed' => feed },
+              '2017-03-05' => { 'active' => true, 'summary' => 'night shift', 'feed' => feed },
+              '2017-04-05' => { 'active' => true, 'summary' => 'night shift', 'feed' => feed },
             )
           end
         end
@@ -104,31 +141,38 @@ RSpec.describe Calendar, type: :model do
     end
   end
 
-  describe '#sync' do
+  describe '#sync_ical' do
     subject(:calendar) do
-      create(:calendar, ical_url: Rails.root.join('test/data/calendar/calendar1.ics'), default: false)
+      create(:calendar, ical_url: 'http://test/calendar1.ics', default: false)
     end
 
-    before { travel_to Time.zone.parse('2017-08-24T01:04:44Z0') }
+    before do
+      allow(HostnameSafetyCheck).to receive(:validate!).and_return('1.2.3.4')
+      stub_request(:get, 'http://test/calendar1.ics')
+        .to_return(body: Rails.root.join('test/data/calendar/calendar1.ics').read)
+      stub_request(:get, 'http://test/calendar2.ics')
+        .to_return(body: Rails.root.join('test/data/calendar/calendar2.ics').read)
+      travel_to Time.zone.parse('2017-08-24T01:04:44Z0')
+    end
 
     context 'when called explicitly after creation' do
       it 'writes #public_holidays to the cache (valid for 1 day)' do
         expect(Rails.cache.read("CalendarIcal::#{calendar.id}")).to be_nil
 
-        expect { calendar.sync }
+        expect { calendar.sync_ical }
           .to change { Rails.cache.read("CalendarIcal::#{calendar.id}") }
           .to(calendar.attributes.slice('public_holidays', 'ical_url').symbolize_keys)
       end
 
       context 'and neither current date nor iCal URL have changed' do
         it 'is idempotent' do
-          expect { calendar.sync }
+          expect { calendar.sync_ical }
             .not_to change(calendar, :public_holidays)
         end
 
         it 'does not create a background job for escalation rebuild' do
           calendar # create and sync (1 inital background job is created)
-          expect { calendar.sync } # a second sync right after calendar create
+          expect { calendar.sync_ical } # a second sync right after calendar create
             .to not_change { Delayed::Job.count }
         end
       end
@@ -140,12 +184,12 @@ RSpec.describe Calendar, type: :model do
         end
 
         it 'is idempotent' do
-          expect { calendar.sync }
+          expect { calendar.sync_ical }
             .not_to change(calendar, :public_holidays)
         end
 
         it 'does not create a background job for escalation rebuild' do
-          expect { calendar.sync }
+          expect { calendar.sync_ical }
             .not_to change(Delayed::Job, :count)
         end
       end
@@ -158,22 +202,23 @@ RSpec.describe Calendar, type: :model do
         end
 
         it 'appends newly computed event data to #public_holidays' do
-          expect { calendar.sync }.to change(calendar, :public_holidays).to(
+          expect { calendar.sync_ical }.to change(calendar, :public_holidays).to(
             '2016-12-24' => { 'active' => true, 'summary' => 'Christmas1', 'feed' => feed },
             '2017-12-24' => { 'active' => true, 'summary' => 'Christmas1', 'feed' => feed },
             '2018-12-24' => { 'active' => true, 'summary' => 'Christmas1', 'feed' => feed },
             '2019-12-24' => { 'active' => true, 'summary' => 'Christmas1', 'feed' => feed },
             '2020-12-24' => { 'active' => true, 'summary' => 'Christmas1', 'feed' => feed },
+            '2021-12-24' => { 'active' => true, 'summary' => 'Christmas1', 'feed' => feed },
           )
         end
 
         it 'does create a background job for escalation rebuild' do
-          expect { calendar.sync }.to have_enqueued_job(TicketEscalationRebuildJob)
+          expect { calendar.sync_ical }.to have_enqueued_job(TicketEscalationRebuildJob)
         end
       end
 
       context 'and iCal URL has changed' do
-        before { calendar.assign_attributes(ical_url: Rails.root.join('test/data/calendar/calendar2.ics')) }
+        before { calendar.assign_attributes(ical_url: 'http://test/calendar2.ics') }
 
         it 'replaces #public_holidays with event data computed from new iCal URL' do
           expect { calendar.save }
@@ -186,14 +231,18 @@ RSpec.describe Calendar, type: :model do
               '2018-12-25' => { 'active' => true, 'summary' => 'Christmas2', 'feed' => feed },
               '2019-12-24' => { 'active' => true, 'summary' => 'Christmas1', 'feed' => feed },
               '2019-12-25' => { 'active' => true, 'summary' => 'Christmas2', 'feed' => feed },
+              '2020-12-24' => { 'active' => true, 'summary' => 'Christmas1', 'feed' => feed },
+              '2020-12-25' => { 'active' => true, 'summary' => 'Christmas2', 'feed' => feed },
             )
         end
       end
 
       context 'when verifying that no duplicate events are synced' do
         before do
-          calendar.assign_attributes(ical_url: Rails.root.join('test/data/calendar/calendar_duplicate_check.ics'))
-          calendar.sync
+          stub_request(:get, 'http://test/calendar_duplicate_check.ics')
+            .to_return(body: Rails.root.join('test/data/calendar/calendar_duplicate_check.ics').read)
+          calendar.assign_attributes(ical_url: 'http://test/calendar_duplicate_check.ics')
+          calendar.sync_ical
         end
 
         it 'does not create duplicate events' do
@@ -202,6 +251,29 @@ RSpec.describe Calendar, type: :model do
             '2019-04-22' => { 'active' => true, 'feed' => feed, 'summary' => 'Ostermontag' },
           )
         end
+      end
+    end
+  end
+
+  describe '#fetch_ical' do
+    subject(:calendar) do
+      create(:calendar, ical_url: 'http://test/calendar1.ics', default: false)
+    end
+
+    before do
+      allow(HostnameSafetyCheck).to receive(:validate!).and_return('1.2.3.4')
+      stub_request(:get, 'http://test/calendar1.ics')
+        .to_return(body: Rails.root.join('test/data/calendar/calendar1.ics').read)
+    end
+
+    context 'when ical_url has not changed' do
+      it 'does not sync on save' do
+        calendar # force creation before setting expectation
+        allow(described_class).to receive(:fetch_parse).and_call_original
+
+        calendar.update!(name: "#{calendar.name} updated")
+
+        expect(described_class).not_to have_received(:fetch_parse)
       end
     end
   end
@@ -477,6 +549,55 @@ RSpec.describe Calendar, type: :model do
   describe '.timezones' do
     it 'includes known zones' do
       expect(described_class.timezones.keys).to include('GMT', 'Europe/Berlin', 'Atlantic/Reykjavik')
+    end
+  end
+
+  describe '#sync_ical error handling' do
+    let(:calendar) { create(:calendar) }
+
+    it 'logs errors to last_log on invalid HTTP response' do
+      error = instance_double(UserAgent::Result, success?: false, error: 'No such file https://example.com/cal.ics, 404!')
+      allow(UserAgent).to receive(:get).and_return(error)
+
+      calendar.update_column(:ical_url, 'https://example.com/cal.ics')
+      expect { calendar.sync_ical }.not_to raise_error
+      expect(calendar.last_log).to include('No such file')
+    end
+
+    it 'logs errors to last_log on HostnameSafetyCheck error' do
+      allow(HostnameSafetyCheck).to receive(:validate!).and_raise(
+        HostnameSafetyCheck::LoopbackIpError.new('127.0.0.1')
+      )
+
+      calendar.update_column(:ical_url, 'http://127.0.0.1/cal.ics')
+      expect { calendar.sync_ical }.not_to raise_error
+      expect(calendar.last_log).to include('The hostname is a loopback IP')
+    end
+  end
+
+  describe '#validate_ical_url_format' do
+    it 'accepts a blank ical_url' do
+      expect(build(:calendar, ical_url: nil)).to be_valid
+    end
+
+    it 'accepts an https URL' do
+      expect(build(:calendar, ical_url: 'https://example.com/cal.ics')).to be_valid
+    end
+
+    it 'accepts an http URL' do
+      expect(build(:calendar, ical_url: 'http://example.com/cal.ics')).to be_valid
+    end
+
+    it 'rejects a local file path' do
+      calendar = build(:calendar, ical_url: '/etc/passwd')
+      expect(calendar).not_to be_valid
+      expect(calendar.errors[:ical_url]).to be_present
+    end
+
+    it 'rejects a plain string without scheme' do
+      calendar = build(:calendar, ical_url: 'example.com/cal.ics')
+      expect(calendar).not_to be_valid
+      expect(calendar.errors[:ical_url]).to be_present
     end
   end
 end

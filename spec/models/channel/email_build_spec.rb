@@ -137,11 +137,11 @@ RSpec.describe Channel::EmailBuild, type: :model do
         let(:expected_body) { '<div>&gt; Welcome!</div><div>&gt;</div><div>&gt; Thank you for installing Zammad. äöüß</div><div>&gt;</div>' }
 
         it 'builds a mail with a text part' do
-          expect(mail.text_part.body.to_s).to eq expected_text
+          expect(mail.text_part.body.encoded).to eq expected_text
         end
 
         it 'builds a mail with a html part' do
-          expect(mail.html_part.body.to_s).to eq expected_html
+          expect(mail.html_part.body.encoded).to eq expected_html
         end
 
         it 'builds a mail that is parsed correctly' do
@@ -156,7 +156,7 @@ RSpec.describe Channel::EmailBuild, type: :model do
         let(:content_type) { 'text/plain' }
 
         it 'builds a mail with a text part' do
-          expect(mail.body.to_s).to eq expected_text
+          expect(mail.body.encoded).to eq expected_text
         end
 
         it 'does not build a html part' do
@@ -236,7 +236,7 @@ RSpec.describe Channel::EmailBuild, type: :model do
         end
 
         context 'when attachment is a calendar file' do
-          let(:filename)  { 'schedule.ics' }
+          let(:filename) { 'schedule.ics' }
           let(:mime_type)                { 'text/calendar' }
           let(:preferences_content_type) { "#{mime_type}; charset=UTF-8; filename=#{filename}" }
           let(:content)                  { 'xxxxxxx' }
@@ -274,6 +274,95 @@ RSpec.describe Channel::EmailBuild, type: :model do
           it_behaves_like 'adding the email html part as an attachment'
 
           include_context 'with attachment checks'
+
+          context 'with inline attachment' do
+            let(:content_id) { 'inline-image@example.com' }
+            let(:mail_body)  { %(<img src="cid:#{content_id}">) }
+            let(:filename)   { 'inline image äöü.jpg' }
+            let(:mime_type)  { 'image/jpeg' }
+            let(:store_attributes) do
+              super().merge(
+                preferences: {
+                  'Content-Type'        => mime_type,
+                  'Content-ID'          => content_id,
+                  'Content-Disposition' => 'inline',
+                }
+              )
+            end
+
+            let(:inline_part) do
+              Mail.new(mail.to_s).all_parts.find { |part| part.content_id == "<#{content_id}>" }
+            end
+
+            it 'includes the filename in the inline part headers (#6429)', :aggregate_failures do
+              encoded_filename = Mail::Encodings.decode_encode filename, :encode
+
+              expect(inline_part.content_type_parameters).to include('name' => encoded_filename)
+              expect(inline_part.content_disposition).to eq(%(inline; filename="#{encoded_filename}"))
+              expect(inline_part.mime_type).to eq(mime_type)
+            end
+
+            it 'keeps the filename when the mail is parsed again' do
+              expect(file_attachment).to include(
+                'filename'    => filename,
+                'preferences' => include('Content-ID' => content_id, 'Mime-Type' => mime_type)
+              )
+            end
+          end
+
+          context 'when referenced inline attachment content is missing' do
+            let(:content_id) { 'missing-inline-image@example.com' }
+            let(:mail_body)  { %(<img src="cid:#{content_id}">) }
+            let(:filename)   { 'missing-inline-image.jpg' }
+            let(:mime_type)  { 'image/jpeg' }
+            let(:store_attributes) do
+              super().merge(
+                preferences: {
+                  'Content-Type'        => mime_type,
+                  'Content-ID'          => content_id,
+                  'Content-Disposition' => 'inline',
+                }
+              )
+            end
+
+            before do
+              Store::Provider::DB.find_by!(sha: store.store_file.sha).destroy!
+              allow(Rails.logger).to receive(:error)
+            end
+
+            it 'skips the attachment' do
+              expect(mail.to_s).not_to include("Content-ID: <#{content_id}>")
+            end
+
+            it 'logs the missing content' do
+              mail
+
+              expect(Rails.logger).to have_received(:error).with(
+                "Skipping attachment #{store.id} (Store::File #{store.store_file_id}, #{filename.inspect}) because its content is missing."
+              )
+            end
+          end
+
+          context 'when regular attachment content is missing' do
+            let(:filename) { 'missing-attachment.txt' }
+
+            before do
+              Store::Provider::DB.find_by!(sha: store.store_file.sha).destroy!
+              allow(Rails.logger).to receive(:error)
+            end
+
+            it 'skips the attachment' do
+              expect(file_attachment).to be_nil
+            end
+
+            it 'logs the missing content' do
+              mail
+
+              expect(Rails.logger).to have_received(:error).with(
+                "Skipping attachment #{store.id} (Store::File #{store.store_file_id}, #{filename.inspect}) because its content is missing."
+              )
+            end
+          end
         end
       end
 

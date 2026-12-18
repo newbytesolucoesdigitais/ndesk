@@ -20,7 +20,7 @@ RSpec.describe Gql::Queries::User::Current::AccessToken::List, type: :graphql do
       gql.execute(query)
     end
 
-    it_behaves_like 'graphql responds with error if unauthenticated'
+    it_behaves_like 'graphql responds with forbidden'
   end
 
   context 'when authorized', authenticated_as: :user do
@@ -28,7 +28,7 @@ RSpec.describe Gql::Queries::User::Current::AccessToken::List, type: :graphql do
     let(:token) { create(:token, user: user) }
 
     it 'returns objects from the service' do
-      allow_any_instance_of(Service::User::AccessToken::List)
+      allow(Service::User::AccessToken::List)
         .to receive(:execute)
         .and_return([token])
 

@@ -3,8 +3,6 @@
 require 'rails_helper'
 
 RSpec.describe Gql::Queries::KnowledgeBase::Answer::Suggestions, current_user_id: 1, type: :graphql do
-  include KnowledgeBaseRichTextHelper
-
   context 'when searching' do
     let(:agent)    { create(:agent) }
     let(:customer) { create(:customer) }
@@ -24,7 +22,8 @@ RSpec.describe Gql::Queries::KnowledgeBase::Answer::Suggestions, current_user_id
             }
             content {
               body
-              bodyPrepared
+              bodyWithUrls
+              bodyExcerpt
               hasAttachments
             }
           }
@@ -55,7 +54,8 @@ RSpec.describe Gql::Queries::KnowledgeBase::Answer::Suggestions, current_user_id
             ],
             'content'                 => {
               'body'           => knowledge_base_answer_translation.content.body,
-              'bodyPrepared'   => prepare_rich_text(knowledge_base_answer_translation.content.body_with_urls),
+              'bodyWithUrls'   => KnowledgeBaseRichText.prepare(knowledge_base_answer_translation.content.body_with_urls, &:desktop_url),
+              'bodyExcerpt'    => knowledge_base_answer_translation.content.body_excerpt,
               'hasAttachments' => true,
             },
           }
@@ -77,6 +77,8 @@ RSpec.describe Gql::Queries::KnowledgeBase::Answer::Suggestions, current_user_id
 
     context 'with a customer', authenticated_as: :customer do
       let(:search_query) { knowledge_base_answer_translation.title[0..2] }
+
+      it_behaves_like 'graphql responds with forbidden'
 
       it_behaves_like 'graphql responds with error if unauthenticated'
     end

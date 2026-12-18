@@ -89,16 +89,37 @@ RSpec.describe Gql::Queries::AutocompleteSearch::Tag, authenticated_as: :agent, 
 
     context 'when tags are being excluded from the results' do
       let(:except_tags)  { %w[TagAutoComplete1 TagAutoComplete2] }
-      let(:query_string) { 'Tag*' }
+      let(:query_string) { 'TagAutoComplete*' }
       let(:variables)    { { input: { query: query_string, limit: limit, exceptTags: except_tags } } }
 
       it 'returns filtered tags without excluded entries' do
-        expect(gql.result.data).to include(
-          include(
-            'value' => not_include('TagAutoComplete1', 'TagAutoComplete2'),
-            'label' => not_include('TagAutoComplete1', 'TagAutoComplete2'),
-          )
-        )
+        expect(gql.result.data).to eq([{ 'value' => 'TagAutoComplete0', 'label' => 'TagAutoComplete0' }])
+      end
+    end
+
+    context 'with a customer', authenticated_as: :customer do
+      let(:customer) { create(:customer) }
+
+      it 'raises authorization error' do
+        expect(gql.result.error_type).to eq(Exceptions::Forbidden)
+      end
+    end
+
+    context 'with a knowledge base editor without agent permission', authenticated_as: :kb_editor do
+      let(:role)      { create(:role, permission_names: %w[knowledge_base.editor]) }
+      let(:kb_editor) { create(:customer, roles: [role]) }
+
+      it 'finds all tags' do
+        expect(gql.result.data.length).to eq(tags.length)
+      end
+    end
+
+    context 'with an admin with tag administration permission', authenticated_as: :admin do
+      let(:role)  { create(:role, permission_names: %w[admin.tag]) }
+      let(:admin) { create(:user, roles: [role]) }
+
+      it 'finds all tags' do
+        expect(gql.result.data.length).to eq(tags.length)
       end
     end
 
