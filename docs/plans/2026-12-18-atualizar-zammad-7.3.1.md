@@ -447,9 +447,13 @@ Aqui o git não ajuda. Para cada linha: ler o diff do 7.3.1 no arquivo, rodar o 
       `lock!` e o `allow_other_host` do callback, porque o 7.3.1 não traz nenhum dos três. Só a gem `benchmark` sai.
 - [ ] **7.2 Specs próprios:** rodar o mesmo conjunto da linha de base (0.2) mais `spec/db`, `spec/lib/active_record`,
       `spec/lib/sessions` e `spec/controllers`.
-- [ ] **7.3 QUnit das Coleções:** subir com `teste bundle exec rails s -p 3100 -P tmp/pids/teste.pid`,
-      abrir `http://localhost:3100/tests_taskbar_collections` e ver zero falhas. Rodar **sem login**: com sessão
-      aberta, os testes gravam Abas de mentira no banco. Encerrar o servidor em seguida.
+- [ ] **7.3 QUnit da tela clássica:** abrir `http://localhost:3100/tests_<arquivo>` para `taskbar_collections`,
+      `article_audio_player`, `ticket_macro` e `form_ticket_perform_action`, esperando zero falhas. Três cuidados:
+  - **Banco de teste, em inglês.** No de desenvolvimento, o português dá falha falsa e os testes gravam Abas de mentira.
+  - **Atendente logado** para `taskbar` e `form`, como faz `spec/system/js/q_unit_spec.rb`.
+  - **`RAILS_ENV=development`** apontado para o banco de teste. O ambiente de teste serve o JavaScript pré-compilado,
+    que pode ser anterior à correção.
+
 - [ ] **7.4 Traduções próprias:** nenhuma linha na saída.
 
 ```bash
