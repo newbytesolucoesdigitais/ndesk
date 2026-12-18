@@ -260,6 +260,40 @@ RSpec.describe 'Ticket Article Attachments', authenticated_as: -> { agent }, typ
                preferences: { 'Content-Type' => 'text/plain' })
       end
 
+      it 'announces range support in the full response' do
+        get "/api/v1/ticket_attachment/#{ticket1.id}/#{article1.id}/#{store_file.id}"
+
+        expect(response).to have_http_status(:ok)
+        expect(response.body).to eq(store_file_content)
+        expect(response.headers['Accept-Ranges']).to eq('bytes')
+      end
+
+      it 'keeps the download security headers in the partial response', :aggregate_failures do
+        get "/api/v1/ticket_attachment/#{ticket1.id}/#{article1.id}/#{store_file.id}",
+            headers: { 'Range' => 'bytes=0-4' }
+
+        expect(response).to have_http_status(:partial_content)
+        expect(response.headers['Content-Security-Policy']).to eq("default-src 'none'; frame-ancestors 'self'")
+        expect(response.headers['X-Content-Type-Options']).to eq('nosniff')
+      end
+
+      it 'serves the last bytes for a suffix range', :aggregate_failures do
+        get "/api/v1/ticket_attachment/#{ticket1.id}/#{article1.id}/#{store_file.id}",
+            headers: { 'Range' => 'bytes=-5' }
+
+        expect(response).to have_http_status(:partial_content)
+        expect(response.body).to eq('ests!')
+        expect(response.headers['Content-Range']).to eq("bytes 42-46/#{store_file_content.bytesize}")
+      end
+
+      it 'answers a malformed range with the whole file', :aggregate_failures do
+        get "/api/v1/ticket_attachment/#{ticket1.id}/#{article1.id}/#{store_file.id}",
+            headers: { 'Range' => 'bytes=0-1,3-4' }
+
+        expect(response).to have_http_status(:ok)
+        expect(response.body).to eq(store_file_content)
+      end
+
       it 'serves partial content for valid range' do
         get "/api/v1/ticket_attachment/#{ticket1.id}/#{article1.id}/#{store_file.id}",
             headers: { 'Range' => 'bytes=0-4' }

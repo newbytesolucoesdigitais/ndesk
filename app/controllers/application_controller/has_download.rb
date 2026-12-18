@@ -25,7 +25,32 @@ module ApplicationController::HasDownload
     resized_content = download_file.resized_content(view_type)
     return send_data(resized_content, **options) if resized_content
 
+    # NDesk: the audio player seeks by byte range and Safari does not play without it.
+    response.headers['Accept-Ranges'] = 'bytes'
+    range = requested_byte_range(bytesize)
+    return send_byte_range(store_file, range, bytesize:, **options) if range
+
     send_store_file(store_file, bytesize:, **options)
+  end
+
+  # Returns nil for a missing or malformed header, which is answered with the whole file.
+  def requested_byte_range(bytesize)
+    match = request.headers['Range'].to_s.match(%r{\Abytes=(\d*)-(\d*)\z})
+    return if !match || (match[1].empty? && match[2].empty?)
+    return ([bytesize - match[2].to_i, 0].max..(bytesize - 1)) if match[1].empty?
+
+    last = match[2].empty? ? bytesize - 1 : [match[2].to_i, bytesize - 1].min
+    (match[1].to_i..last)
+  end
+
+  def send_byte_range(store_file, range, bytesize:, **)
+    if range.none?
+      response.headers['Content-Range'] = "bytes */#{bytesize}"
+      return head :range_not_satisfiable
+    end
+
+    response.headers['Content-Range'] = "bytes #{range.first}-#{range.last}/#{bytesize}"
+    send_data(store_file.content.byteslice(range), status: :partial_content, **)
   end
 
   def send_store_file(store_file, filename:, type:, disposition:, bytesize: store_file_bytesize!(store_file))
