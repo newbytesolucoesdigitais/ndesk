@@ -40,14 +40,16 @@ module Gql::Mutations
 
     private
 
-    # Tells the agent which tickets are missing the complexity, one per line below the reason.
+    # Tells the agent which tickets are missing the complexity, one per line below the reason. A group can be open to
+    # changes but not to reading, so the tickets behind the refusal are not necessarily ones the agent may see.
     def ticket_names(tickets)
       names = tickets
+        .select { |ticket| Pundit.policy(context.current_user, ticket).show? }
         .sort_by(&:id)
         .first(MAX_NAMED_TICKETS)
         .map { |ticket| "#{Setting.get('ticket_hook')}#{ticket.number} - #{ticket.title}" }
 
-      names << '…' if tickets.size > MAX_NAMED_TICKETS
+      names << '…' if names.size < tickets.size
 
       names.map { |message| { message: } }
     end
