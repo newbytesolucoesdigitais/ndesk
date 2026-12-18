@@ -111,7 +111,9 @@ jobs:
       image: ruby:3.4.13-slim
     services:
       postgresql:
-        image: postgres:17-alpine
+        # Not the Alpine image: without language collations it sorts accented titles after Z, and the knowledge base
+        # specs of Zammad 7.3 expect the language order. Zammad's own CI uses the Debian image as well.
+        image: postgres:17
         env:
           POSTGRES_USER: zammad
           POSTGRES_PASSWORD: zammad

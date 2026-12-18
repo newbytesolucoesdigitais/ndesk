@@ -345,4 +345,6 @@ Alteracoes:
 - **Player de audio**: o 7.3.1 redesenha o artigo inteiro quando o tempo contabilizado muda. Com audio no artigo, so as
   celulas do tempo sao trocadas, e o player mantem posicao, velocidade e volume.
 - **CI**: Node 24, Vitest so no projeto `unit` e sem o job Minitest (o 7.3.1 apagou `test/unit`).
+  O PostgreSQL do CI deixou de ser Alpine, que nao tem regra de idioma e joga titulos com acento para depois do Z. Em
+  producao (se for Alpine), isso aparece na base de conhecimento, so em conteudo novo: o existente mantem a ordem manual.
 - **CD**: smoke test em `/api/v1/signshow`, porque `/getting_started` passou a exigir `admin.wizard`.
