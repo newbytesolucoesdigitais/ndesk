@@ -104,6 +104,59 @@ window.onload = function() {
     }, 50)
   })
 
+  QUnit.test('accounted time changed while the article details open, close or stay closed', function(assert) {
+    var done    = assert.async()
+    var view    = build(1)
+    var clip    = view.el.find('.article-meta-clip.bottom')
+    var details = view.el.find('.article-content-meta.bottom')
+    view.el.width(320)
+
+    var toggle = function() {
+      view.item.toggleMeta({
+        target: view.el.find('.textBubble').get(0), preventDefault: function() {}, stopPropagation: function() {},
+      })
+    }
+    var change = function(entries) { view.item.updateTimeAccountings(entries) }
+    var fits   = function() { return Math.abs(clip.height() - details.outerHeight()) <= 1 }
+
+    // runs the steps one by one, each as soon as no animation is left
+    var run = function(steps) {
+      if (!steps.length) return done()
+      var waited = 0
+      var timer  = setInterval(function() {
+        waited += 50
+        var moving = view.el.find('.velocity-animating').length || view.el.hasClass('velocity-animating')
+        if (moving && waited < 5000) return
+        clearInterval(timer)
+        assert.notOk(moving, 'animation finished')
+        steps[0]()
+        run(steps.slice(1))
+      }, 50)
+    }
+
+    toggle()
+    change([{ ticket_article_id: 1, time_unit: '15.0' }])
+
+    run([
+      function() {
+        assert.ok(clip.height() > 0 && fits(), 'changed while opening: ends with the height of the content')
+        toggle()
+        change([])
+      },
+      function() {
+        assert.equal(clip.height(), 0, 'changed while closing: still closes')
+        assert.ok(details.hasClass('hide'), 'details are hidden')
+        change([{ ticket_article_id: 1, time_unit: '42.0' }])
+        assert.equal(clip.height(), 0, 'changed while closed: stays closed')
+        toggle()
+      },
+      function() {
+        assert.ok(/42/.test(details.text()), 'opens with the value set while closed')
+        assert.ok(clip.height() > 0 && fits(), 'opens with the height of the content')
+      },
+    ])
+  })
+
   QUnit.test('an article without audio still shows the accounted time', function(assert) {
     var view = build(2)
     view.item.updateTimeAccountings([{ ticket_article_id: 2, time_unit: '7.0' }])
