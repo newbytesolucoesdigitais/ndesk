@@ -7,6 +7,7 @@ import { defineComponent, nextTick, ref } from 'vue'
 
 import renderComponent from '#tests/support/components/renderComponent.ts'
 
+import { useNotifications } from '#shared/components/CommonNotifications/index.ts'
 import { convertToGraphQLId } from '#shared/graphql/utils.ts'
 
 import {
@@ -145,6 +146,49 @@ describe('useDragAndDropBulk', () => {
       perform: {
         macroId: convertToGraphQLId('Macro', macroInternalId),
       },
+    })
+  })
+
+  // NDesk: the distribution macro refuses the whole batch when a ticket has no complexity.
+  it('shows the reason and no success message when the server refuses the batch', async () => {
+    const { notifications, clearAllNotifications } = useNotifications()
+    clearAllNotifications()
+
+    mockTicketUpdateBulkMutation({
+      ticketUpdateBulk: {
+        async: null,
+        total: null,
+        failedCount: null,
+        invalidTicketIds: null,
+        inaccessibleTicketIds: null,
+        errors: [
+          { message: 'Fill in the complexity before handing over.', field: null, exception: null },
+          { message: 'Ticket#48005 - No complexity', field: null, exception: null },
+        ],
+      },
+    })
+
+    const ticketIds = [convertToGraphQLId('Ticket', 1), convertToGraphQLId('Ticket', 2)]
+
+    renderDragAndDropBulk({
+      checkedTicketIds: ref(new Set(ticketIds)),
+      bulkSelector: ref({ entityIds: ticketIds }),
+    })
+
+    const macroTarget = document.createElement('li')
+    macroTarget.dataset.internalId = '2'
+    macroTarget.dataset.type = 'macro'
+
+    await triggerDragAndDrop({ rowItemId: '1', target: macroTarget })
+    await waitForTicketUpdateBulkMutationCalls()
+
+    await vi.waitFor(() => expect(notifications.value).toHaveLength(1))
+
+    // It stays until it is closed, as nothing was handed over.
+    expect(notifications.value[0]).toMatchObject({
+      type: 'error',
+      persistent: true,
+      message: 'Fill in the complexity before handing over. Ticket#48005 - No complexity',
     })
   })
 

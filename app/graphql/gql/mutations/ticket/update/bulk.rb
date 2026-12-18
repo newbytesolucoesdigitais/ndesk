@@ -4,6 +4,8 @@ module Gql::Mutations
   class Ticket::Update::Bulk < BaseMutation
     include Gql::Mutations::Ticket::Concerns::HandlesGroup
 
+    MAX_NAMED_TICKETS = 10
+
     description 'Bulk-update tickets.'
 
     argument :selector, Gql::Types::Input::Ticket::Bulk::SelectorInputType, description: 'The selector for bulk ticket update.'
@@ -30,11 +32,25 @@ module Gql::Mutations
         .execute(selector:, perform:)
 
       convert_to_global_ids(result)
-    rescue ::Ticket::Distribution::ComplexityMissingError, ::Ticket::Distribution::InvalidModeError => e
-      error_response(message: e.message)
+    rescue ::Ticket::Distribution::ComplexityMissingError => e
+      error_response({ message: e.message }, *ticket_names(e.tickets))
+    rescue ::Ticket::Distribution::InvalidModeError => e
+      error_response({ message: e.message })
     end
 
     private
+
+    # Tells the agent which tickets are missing the complexity, one per line below the reason.
+    def ticket_names(tickets)
+      names = tickets
+        .sort_by(&:id)
+        .first(MAX_NAMED_TICKETS)
+        .map { |ticket| "#{Setting.get('ticket_hook')}#{ticket.number} - #{ticket.title}" }
+
+      names << '…' if tickets.size > MAX_NAMED_TICKETS
+
+      names.map { |message| { message: } }
+    end
 
     def convert_to_global_ids(result)
       %i[invalid_tickets inaccessible_tickets].each do |key|

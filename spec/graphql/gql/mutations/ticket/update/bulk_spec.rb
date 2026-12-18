@@ -277,8 +277,10 @@ RSpec.describe Gql::Mutations::Ticket::Update::Bulk, :aggregate_failures, type: 
           input_payload.merge(objectAttributeValues: [{ name: 'complexidades', value: }])
         end
 
-        def expect_refusal(message)
-          expect(gql.result.data[:errors].pluck(:message)).to eq([message])
+        def expect_refusal(message, *tickets)
+          names = tickets.map { |ticket| "Ticket##{ticket.number} - #{ticket.title}" }
+
+          expect(gql.result.data[:errors].pluck(:message)).to eq([message, *names])
           expect(gql.result.data[:total]).to be_nil
         end
 
@@ -296,8 +298,16 @@ RSpec.describe Gql::Mutations::Ticket::Update::Bulk, :aggregate_failures, type: 
 
           gql.execute(query, variables:)
 
-          expect_refusal(refusal)
+          expect_refusal(refusal, ticket2)
           expect_nothing_written
+        end
+
+        it 'names only the first tickets of a large batch' do
+          stub_const("#{described_class}::MAX_NAMED_TICKETS", 1)
+
+          gql.execute(query, variables: with_perform(input: complexity_input('')))
+
+          expect(gql.result.data[:errors].pluck(:message)).to eq([refusal, "Ticket##{ticket1.number} - Ticket 1", '…'])
         end
 
         it 'refuses the whole batch before writing anything when the macro has the action saved as invalid' do
@@ -352,7 +362,7 @@ RSpec.describe Gql::Mutations::Ticket::Update::Bulk, :aggregate_failures, type: 
 
           gql.execute(query, variables: vars)
 
-          expect_refusal(refusal)
+          expect_refusal(refusal, ticket1, ticket2)
           expect_nothing_written
         end
 
@@ -394,7 +404,7 @@ RSpec.describe Gql::Mutations::Ticket::Update::Bulk, :aggregate_failures, type: 
 
             expect { gql.execute(query, variables:) }.not_to have_enqueued_job(TicketBulkUpdateJob)
 
-            expect_refusal(refusal)
+            expect_refusal(refusal, ticket2)
             expect_nothing_written
           end
 

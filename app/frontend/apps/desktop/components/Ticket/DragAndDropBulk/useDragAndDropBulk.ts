@@ -161,7 +161,8 @@ export const useDragAndDropBulk = (
     resetState()
   }
 
-  const { sendBulkUpdate, notifyBulkSuccess, notifyBulkError } = useTicketBulkUpdate()
+  const { sendBulkUpdate, notifyBulkSuccess, notifyBulkError, notifyBulkRefusal } =
+    useTicketBulkUpdate()
 
   const extractDataFromNode = (node: HTMLElement): BulkData | null => {
     const assignNode = node.closest<HTMLElement>('[data-type][data-internal-id]')
@@ -201,11 +202,17 @@ export const useDragAndDropBulk = (
   const executeBulkUpdate = async (data: BulkData) => {
     if (isRunning.value) return
 
+    // The selection is cleared while the request is running.
+    const ticketCount = checkedTicketIds.value.size
+
     const result = await sendBulkUpdate(
       bulkSelector.value,
       buildPerformInput(data),
-      checkedTicketIds.value.size,
-    )
+      ticketCount,
+    ).catch((error) => {
+      notifyBulkRefusal(error, ticketCount)
+      return null
+    })
 
     if (!result || result.async) return
 

@@ -1,6 +1,7 @@
 import * as Types from '#shared/graphql/types.ts';
 
 import gql from 'graphql-tag';
+import { ErrorsFragmentDoc } from '../../../../../../shared/graphql/fragments/errors.api';
 import * as VueApolloComposable from '@vue/apollo-composable/compat';
 import * as VueCompositionApi from 'vue';
 export type ReactiveFunction<TParam> = () => TParam;
@@ -13,9 +14,12 @@ export const TicketUpdateBulkDocument = gql`
     failedCount
     inaccessibleTicketIds
     invalidTicketIds
+    errors {
+      ...errors
+    }
   }
 }
-    `;
+    ${ErrorsFragmentDoc}`;
 export function useTicketUpdateBulkMutation(options: VueApolloComposable.UseMutationOptions<Types.TicketUpdateBulkMutation, Types.TicketUpdateBulkMutationVariables> | ReactiveFunction<VueApolloComposable.UseMutationOptions<Types.TicketUpdateBulkMutation, Types.TicketUpdateBulkMutationVariables>> = {}) {
   return VueApolloComposable.useMutation<Types.TicketUpdateBulkMutation, Types.TicketUpdateBulkMutationVariables>(TicketUpdateBulkDocument, options);
 }

@@ -4,11 +4,13 @@ import {
   NotificationTypes,
   useNotifications,
 } from '#shared/components/CommonNotifications/index.ts'
+import UserError from '#shared/errors/UserError.ts'
 import {
   EnumBulkUpdateStatusStatus,
   type TicketBulkPerformInput,
   type TicketBulkSelectorInput,
 } from '#shared/graphql/types.ts'
+import { i18n } from '#shared/i18n.ts'
 import MutationHandler from '#shared/server/apollo/handler/MutationHandler.ts'
 
 import { useTicketUpdateBulkMutation } from '#desktop/entities/ticket/graphql/mutations/updateBulk.api.ts'
@@ -45,6 +47,21 @@ export const useTicketBulkUpdate = () => {
     })
   }
 
+  // NDesk: the server can refuse the whole batch (ticket distribution without a complexity). The reason comes first,
+  //   followed by the tickets it is about. It stays until it is closed, as nothing was changed.
+  const notifyBulkRefusal = (error: unknown, count: number) => {
+    if (!(error instanceof UserError) || !error.generalErrors.length) return notifyBulkError(count)
+
+    const [reason, ...tickets] = error.generalErrors
+
+    notify({
+      id: 'ticket-bulk-update-failed',
+      type: NotificationTypes.Error,
+      message: [i18n.t(reason), tickets.join(', ')].filter(Boolean).join(' '),
+      persistent: true,
+    })
+  }
+
   const sendBulkUpdate = async (
     selector: TicketBulkSelectorInput,
     perform: TicketBulkPerformInput,
@@ -74,5 +91,5 @@ export const useTicketBulkUpdate = () => {
     }
   }
 
-  return { sendBulkUpdate, notifyBulkSuccess, notifyBulkError }
+  return { sendBulkUpdate, notifyBulkSuccess, notifyBulkError, notifyBulkRefusal }
 }

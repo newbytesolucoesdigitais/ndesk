@@ -5,5 +5,8 @@ mutation ticketUpdateBulk($selector: TicketBulkSelectorInput!, $perform: TicketB
     failedCount
     inaccessibleTicketIds
     invalidTicketIds
+    errors {
+      ...errors
+    }
   }
 }

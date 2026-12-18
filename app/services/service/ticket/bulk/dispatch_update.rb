@@ -33,7 +33,9 @@ class Service::Ticket::Bulk::DispatchUpdate < Service::Base
     missing = guard.tickets_missing_complexity(macro, ::Ticket.where(id: ticket_ids), input: perform[:input])
 
     # Tickets the agent may not update are reported as inaccessible by the update itself.
-    raise ::Ticket::Distribution::ComplexityMissingError if missing.any? { |ticket| TicketPolicy.new(current_user, ticket).agent_update_access? }
+    refused = missing.select { |ticket| TicketPolicy.new(current_user, ticket).agent_update_access? }
+
+    raise ::Ticket::Distribution::ComplexityMissingError.new(tickets: refused) if refused.any?
   end
 
   def ticket_ids

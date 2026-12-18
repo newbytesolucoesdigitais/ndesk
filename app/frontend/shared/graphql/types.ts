@@ -519,7 +519,7 @@ export type TicketUpdateBulkMutationVariables = Exact<{
 }>;
 
 
-export type TicketUpdateBulkMutation = { ticketUpdateBulk: { __typename: 'TicketUpdateBulkPayload', async: boolean | null | undefined, total: number | null | undefined, failedCount: number | null | undefined, inaccessibleTicketIds: Array<string> | null | undefined, invalidTicketIds: Array<string> | null | undefined } | null | undefined };
+export type TicketUpdateBulkMutation = { ticketUpdateBulk: { __typename: 'TicketUpdateBulkPayload', async: boolean | null | undefined, total: number | null | undefined, failedCount: number | null | undefined, inaccessibleTicketIds: Array<string> | null | undefined, invalidTicketIds: Array<string> | null | undefined, errors: Array<{ __typename: 'UserError', message: string, messagePlaceholder: Array<string> | null | undefined, field: string | null | undefined, exception: Types.EnumUserErrorException | null | undefined }> | null | undefined } | null | undefined };
 
 export type UserCurrentOverviewUpdateLastUsedMutationVariables = Exact<{
   overviewsLastUsed: Array<Types.UserCurrentOverviewLastUsed> | Types.UserCurrentOverviewLastUsed;
