@@ -37,7 +37,7 @@ class RackAttackSetup
         next if !req.post?
         next if !RackAttackSetup.path_matches?(req.path, url)
 
-        RackAttackSetup.normalize_param(req.params[field])
+        RackAttackSetup.normalize_param(RackAttackSetup.field_value(req, field))
       end
     end
 

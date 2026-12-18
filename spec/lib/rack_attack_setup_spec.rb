@@ -50,6 +50,24 @@ RSpec.describe RackAttackSetup do
     end
   end
 
+  describe '.field_value' do
+    def request(**)
+      Rack::Request.new(Rack::MockRequest.env_for('/some/path', method: 'POST', **))
+    end
+
+    it 'reads a form field' do
+      expect(described_class.field_value(request(params: { 'username' => 'nicole' }), 'username')).to eq('nicole')
+    end
+
+    it 'reads a JSON field' do
+      expect(described_class.field_value(request(input: '{"username":"nicole"}', 'CONTENT_TYPE' => 'application/json'), 'username')).to eq('nicole')
+    end
+
+    it 'does not raise for a malformed JSON body' do
+      expect(described_class.field_value(request(input: '{"username": ', 'CONTENT_TYPE' => 'application/json'), 'username')).to be_nil
+    end
+  end
+
   describe '.normalize_param' do
     it 'normalizes the parameter by downcasing and removing whitespace' do
       expect(described_class.normalize_param('  ExAmPlE PaRaMeTeR  ')).to eq('exampleparameter')

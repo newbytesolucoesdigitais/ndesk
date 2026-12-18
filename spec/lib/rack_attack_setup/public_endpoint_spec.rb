@@ -68,7 +68,8 @@ RSpec.describe RackAttackSetup::PublicEndpoint do
   end
 
   describe '.setup_field_throttling', :aggregate_failures do
-    let(:request)        { instance_double(Rack::Request, ip: '127.0.0.1', path: request_path, post?: post, params: request_params) }
+    # A real request: the field is read through ActionDispatch, which needs the Rack env.
+    let(:request)        { Rack::Request.new(Rack::MockRequest.env_for(request_path, method: post ? 'POST' : 'GET', params: request_params)) }
     let(:throttle_path)  { '/some/path/to/throttle' }
     let(:request_path)   { throttle_path }
     let(:request_params) { { 'field' => 'Some Value', 'other' => '123' } }
@@ -82,6 +83,20 @@ RSpec.describe RackAttackSetup::PublicEndpoint do
 
           expect(Rack::Attack).to have_received(:throttle) do |&block|
             expect(block.call(request)).to eq('somevalue')
+          end
+        end
+
+        context 'when the request body is JSON' do
+          let(:request) do
+            Rack::Request.new(Rack::MockRequest.env_for(request_path, method: 'POST', input: request_params.to_json, 'CONTENT_TYPE' => 'application/json'))
+          end
+
+          it 'yield block returns normalized field value' do
+            described_class.setup_field_throttling(throttle_path, 'field')
+
+            expect(Rack::Attack).to have_received(:throttle) do |&block|
+              expect(block.call(request)).to eq('somevalue')
+            end
           end
         end
 
