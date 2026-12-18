@@ -77,7 +77,7 @@ describe('Ticket detail view - article reply pinned state', () => {
 
     const view = await visitView('/tickets/1')
 
-    await view.events.click(await view.findByRole('button', { name: 'Add internal note' }))
+    await view.events.click(await view.findByTestId('ticket-detail-show-article-form-button'))
 
     const complementary = await view.findByRole('complementary', { name: 'Reply' })
 
@@ -90,7 +90,7 @@ describe('Ticket detail view - article reply pinned state', () => {
 
     const view = await visitView('/tickets/1')
 
-    await view.events.click(await view.findByRole('button', { name: 'Add internal note' }))
+    await view.events.click(await view.findByTestId('ticket-detail-show-article-form-button'))
 
     const complementary = await view.findByRole('complementary', { name: 'Reply' })
 

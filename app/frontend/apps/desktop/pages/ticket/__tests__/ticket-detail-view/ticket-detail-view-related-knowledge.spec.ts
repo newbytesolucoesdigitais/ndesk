@@ -75,7 +75,7 @@ describe('Ticket detail view related knowledge', () => {
 
     expect(view.queryByRole('heading', { name: 'Related knowledge' })).not.toBeInTheDocument()
 
-    await view.events.click(await view.findByRole('button', { name: 'Add internal note' }))
+    await view.events.click(await view.findByTestId('ticket-detail-show-article-form-button'))
 
     await getNode('form-ticket-edit-1')?.settled
 

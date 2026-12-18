@@ -12,18 +12,8 @@ export const useArticleReply = (
 ) => {
   const { isTicketCustomer } = useTicketView(ticket)
 
-  const createArticleType = computed(() => ticket.value.createArticleType?.name)
-
-  const currentTicketArticleType = computed(() => {
-    if (isTicketCustomer.value) return 'web'
-
-    if (createArticleType.value && ['phone', 'web'].includes(createArticleType.value))
-      return 'email'
-
-    return createArticleType.value
-  })
-
-  const allowedArticleTypes = computed(() => ['note', 'phone', currentTicketArticleType.value])
+  // NDesk: agents answer by phone call only. Email and note are hidden in their plugins as well.
+  const allowedArticleTypes = computed(() => (isTicketCustomer.value ? ['web'] : ['phone']))
 
   const availableArticleTypes = computed(() => {
     const filtered = ticketArticleTypes.value.filter((type) =>
@@ -39,8 +29,8 @@ export const useArticleReply = (
     }))
   })
 
-  const noteArticleType = computed(() =>
-    availableArticleTypes.value.find((t) => t.articleType === 'note'),
+  const agentReplyArticleType = computed(() =>
+    availableArticleTypes.value.find((t) => t.articleType === 'phone'),
   )
 
   const customerReplyArticleType = computed(() =>
@@ -48,8 +38,8 @@ export const useArticleReply = (
   )
 
   const defaultArticleType = computed(() =>
-    isTicketCustomer.value ? customerReplyArticleType.value : noteArticleType.value,
+    isTicketCustomer.value ? customerReplyArticleType.value : agentReplyArticleType.value,
   )
 
-  return { noteArticleType, customerReplyArticleType, defaultArticleType }
+  return { agentReplyArticleType, customerReplyArticleType, defaultArticleType }
 }

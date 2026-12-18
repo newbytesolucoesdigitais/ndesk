@@ -70,10 +70,10 @@ const handleShowArticleForm = () => {
   >
     <template v-if="defaultArticleType" #primary-action>
       <CommonButton
-        v-tooltip="isAgentUser ? $t('Add internal note') : $t('Add reply')"
+        v-tooltip="$t(defaultArticleType.label)"
         size="medium"
         :variant="isAgentUser ? 'tertiary' : 'primary'"
-        :icon="isAgentUser ? 'pencil-square' : 'web'"
+        :icon="defaultArticleType.icon"
         class="rounded-[(--toolbar-radius)-(--toolbar-p)]! border! border-neutral-100 text-normal dark:border-gray-900"
         @click="handleShowArticleForm"
       />

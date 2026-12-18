@@ -10,7 +10,7 @@ import { mockPermissions } from '#tests/support/mock-permissions.ts'
 import { createArticleTranslationMock } from '#shared/entities/ticket-article/__tests__/mocks/articleTranslation.ts'
 import { createDummyArticle } from '#shared/entities/ticket-article/__tests__/mocks/ticket-articles.ts'
 import { createDummyTicket } from '#shared/entities/ticket-article/__tests__/mocks/ticket.ts'
-import { replyToEmail } from '#shared/entities/ticket-article/action/plugins/email/reply.ts'
+import type { TicketArticleActionPlugin } from '#shared/entities/ticket-article/action/plugins/types.ts'
 import {
   mockTicketArticleTranslationTargetLocalesQuery,
   mockTicketArticleTranslationTargetLocalesQueryError,
@@ -24,9 +24,24 @@ import { GraphQLErrorTypes } from '#shared/types/error.ts'
 import { provideTicketInformationMocks } from '#desktop/entities/ticket/__tests__/mocks/provideTicketInformationMocks.ts'
 import ArticleBubbleActionList from '#desktop/pages/ticket/components/TicketDetailView/ArticleBubble/ArticleBubbleActionList.vue'
 
-vi.mock('#shared/entities/ticket-article/action/plugins/email/reply.ts', () => ({
-  replyToEmail: vi.fn(),
-}))
+// NDesk hides the email actions, so the behavior of the bar itself is exercised with the reply of a Facebook article.
+const { performReply } = vi.hoisted(() => ({ performReply: vi.fn() }))
+
+vi.mock('#shared/entities/ticket-article/action/plugins/facebook.ts', async (importOriginal) => {
+  const { default: plugin } = await importOriginal<{ default: TicketArticleActionPlugin }>()
+
+  return {
+    default: {
+      ...plugin,
+      addActions: (...args: Parameters<NonNullable<TicketArticleActionPlugin['addActions']>>) =>
+        plugin.addActions!(...args).map((action) =>
+          Object.assign(action, { perform: performReply }),
+        ),
+    },
+  }
+})
+
+const facebookArticle = { articleType: 'facebook feed comment' }
 
 // The tab's translation state, as the bubble injects it.
 let articleTranslation = createArticleTranslationMock()
@@ -102,65 +117,34 @@ const renderArticleBubbleActionList = (options?: {
 
 describe('ArticleBubbleActionList', () => {
   it('shows top level actions without hover', () => {
-    const wrapper = renderArticleBubbleActionList()
+    const wrapper = renderArticleBubbleActionList({ articleOverrides: facebookArticle })
 
     expect(wrapper.getByTestId('top-level-article-action-container')).toBeVisible()
   })
 
-  it('has reply action', async () => {
-    const wrapper = renderArticleBubbleActionList()
-
-    expect(wrapper.getByRole('button', { name: 'Follow up' })).toBeInTheDocument()
-  })
-
-  it('shows "Follow up" and not "Reply" for agent articles', () => {
-    const wrapper = renderArticleBubbleActionList()
-
-    expect(wrapper.getByRole('button', { name: 'Follow up' })).toBeInTheDocument()
-    expect(wrapper.queryByRole('button', { name: 'Reply' })).not.toBeInTheDocument()
-  })
-
-  it('shows "Reply" and not "Follow up" for customer articles', () => {
-    const wrapper = renderArticleBubbleActionList({
-      articleOverrides: { senderName: EnumTicketArticleSenderName.Customer },
-    })
-
-    expect(wrapper.getByRole('button', { name: 'Reply' })).toBeInTheDocument()
-    expect(wrapper.queryByRole('button', { name: 'Follow up' })).not.toBeInTheDocument()
-  })
-
-  it('shows "Follow up to all" for agent articles with multiple recipients', () => {
-    const wrapper = renderArticleBubbleActionList({
-      articleOverrides: {
-        to: {
-          raw: '',
-          parsed: [
-            { emailAddress: 'a@example.com', isSystemAddress: false },
-            { emailAddress: 'b@example.com', isSystemAddress: false },
-          ],
+  it.each([EnumTicketArticleSenderName.Agent, EnumTicketArticleSenderName.Customer])(
+    'has no reply action for email articles of the %s',
+    (senderName) => {
+      const wrapper = renderArticleBubbleActionList({
+        articleOverrides: {
+          senderName,
+          to: {
+            raw: '',
+            parsed: [
+              { emailAddress: 'a@example.com', isSystemAddress: false },
+              { emailAddress: 'b@example.com', isSystemAddress: false },
+            ],
+          },
         },
-      },
-    })
+      })
 
-    expect(wrapper.getByRole('button', { name: 'Follow up to all' })).toBeInTheDocument()
-  })
+      expect(wrapper.queryByTestId('top-level-article-action-container')).not.toBeInTheDocument()
 
-  it('shows "Reply all" for customer articles with multiple recipients', () => {
-    const wrapper = renderArticleBubbleActionList({
-      articleOverrides: {
-        senderName: EnumTicketArticleSenderName.Customer,
-        to: {
-          raw: '',
-          parsed: [
-            { emailAddress: 'a@example.com', isSystemAddress: false },
-            { emailAddress: 'b@example.com', isSystemAddress: false },
-          ],
-        },
-      },
-    })
-
-    expect(wrapper.getByRole('button', { name: 'Reply all' })).toBeInTheDocument()
-  })
+      for (const name of ['Follow up', 'Follow up to all', 'Reply', 'Reply all']) {
+        expect(wrapper.queryByRole('button', { name })).not.toBeInTheDocument()
+      }
+    },
+  )
 
   it('shows "Follow up" and not "Reply" for agent Facebook articles', () => {
     const wrapper = renderArticleBubbleActionList({
@@ -186,14 +170,12 @@ describe('ArticleBubbleActionList', () => {
     expect(wrapper.queryByRole('button', { name: 'Follow up' })).not.toBeInTheDocument()
   })
 
-  it('shows all popover actions', async () => {
+  it('shows the download actions in the popover, but not the forward action', async () => {
     const wrapper = renderArticleBubbleActionList()
 
     await wrapper.events.click(wrapper.getByRole('button', { name: 'Action menu button' }))
 
-    const items = wrapper.getAllByRole('menuitem')
-    expect(items.length).toBeGreaterThanOrEqual(3)
-    expect(wrapper.getByRole('menuitem', { name: 'Forward' })).toBeInTheDocument()
+    expect(wrapper.queryByRole('menuitem', { name: 'Forward' })).not.toBeInTheDocument()
     expect(wrapper.getByRole('menuitem', { name: 'Download original email' })).toBeInTheDocument()
     expect(wrapper.getByRole('menuitem', { name: 'Download raw email' })).toBeInTheDocument()
   })
@@ -204,17 +186,14 @@ describe('ArticleBubbleActionList', () => {
     expect(wrapper.queryByRole('button', { name: 'Reply all' })).not.toBeInTheDocument()
   })
 
-  it('shows two popover actions when original email unavailable', async () => {
+  it('shows only the raw download when original email unavailable', async () => {
     const wrapper = renderArticleBubbleActionList({
       articleOverrides: { attachmentsWithoutInline: [] },
     })
 
     await wrapper.events.click(wrapper.getByRole('button', { name: 'Action menu button' }))
 
-    const items = wrapper.getAllByRole('menuitem')
-
-    expect(items.length).toBeGreaterThanOrEqual(2)
-    expect(wrapper.getByRole('menuitem', { name: 'Forward' })).toBeInTheDocument()
+    expect(wrapper.queryByRole('menuitem', { name: 'Forward' })).not.toBeInTheDocument()
     expect(wrapper.getByRole('menuitem', { name: 'Download raw email' })).toBeInTheDocument()
     expect(
       wrapper.queryByRole('menuitem', { name: 'Download original email' }),
@@ -222,7 +201,10 @@ describe('ArticleBubbleActionList', () => {
   })
 
   it('renders right-position actions with reversed order class', () => {
-    const wrapper = renderArticleBubbleActionList({ position: 'right' })
+    const wrapper = renderArticleBubbleActionList({
+      position: 'right',
+      articleOverrides: facebookArticle,
+    })
 
     expect(wrapper.getByTestId('top-level-article-action-container')).toHaveClass('order-first')
   })
@@ -245,7 +227,7 @@ describe('ArticleBubbleActionList', () => {
     const mockPendingReply = () => {
       let resolveReply!: () => void
 
-      vi.mocked(replyToEmail).mockReturnValueOnce(
+      performReply.mockReset().mockReturnValueOnce(
         new Promise<void>((resolve) => {
           resolveReply = resolve
         }),
@@ -257,7 +239,10 @@ describe('ArticleBubbleActionList', () => {
     it('shows the busy state on the triggering button and blocks the other actions until it settles', async () => {
       const resolveReply = mockPendingReply()
 
-      const wrapper = renderArticleBubbleActionList({ provideOverrides: { form: ref() } })
+      const wrapper = renderArticleBubbleActionList({
+        articleOverrides: facebookArticle,
+        provideOverrides: { form: ref() },
+      })
 
       const followUp = wrapper.getByRole('button', { name: 'Follow up' })
       const menu = wrapper.getByRole('button', { name: 'Action menu button' })
@@ -278,7 +263,10 @@ describe('ArticleBubbleActionList', () => {
     it('ignores further clicks while the action is pending', async () => {
       const resolveReply = mockPendingReply()
 
-      const wrapper = renderArticleBubbleActionList({ provideOverrides: { form: ref() } })
+      const wrapper = renderArticleBubbleActionList({
+        articleOverrides: facebookArticle,
+        provideOverrides: { form: ref() },
+      })
 
       const followUp = wrapper.getByRole('button', { name: 'Follow up' })
 
@@ -286,7 +274,7 @@ describe('ArticleBubbleActionList', () => {
       // The disabled button takes no pointer events, so the click is dispatched directly.
       await fireEvent.click(followUp)
 
-      expect(replyToEmail).toHaveBeenCalledOnce()
+      expect(performReply).toHaveBeenCalledOnce()
 
       resolveReply()
     })

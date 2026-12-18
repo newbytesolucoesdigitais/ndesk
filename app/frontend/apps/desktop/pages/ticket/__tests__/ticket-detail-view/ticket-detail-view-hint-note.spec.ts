@@ -45,7 +45,7 @@ describe('article reply hint note', () => {
     },
   })
 
-  const openInternalNoteReply = async () => {
+  const openPhoneCallReply = async () => {
     mockTicketQuery({
       ticket: createDummyTicket({
         defaultPolicy: { update: true, agentReadAccess: true },
@@ -55,7 +55,7 @@ describe('article reply hint note', () => {
 
     const view = await visitView('/tickets/1')
     await waitForFormUpdaterQueryCalls()
-    await view.events.click(await view.findByRole('button', { name: 'Add internal note' }))
+    await view.events.click(await view.findByTestId('ticket-detail-show-article-form-button'))
     const complementary = await view.findByRole('complementary', { name: 'Reply' })
     await getNode('form-ticket-edit-1')?.settled
     return { view, complementary }
@@ -63,49 +63,44 @@ describe('article reply hint note', () => {
 
   it('shows the hint note when ui_ticket_add_article_hint is configured for the current article type and visibility', async () => {
     mockApplicationConfig({
-      ui_ticket_zoom_article_note_new_internal: true,
       ui_ticket_add_article_hint: {
-        'note-internal': 'Please keep internal notes concise.',
+        'phone-public': 'Please keep phone calls concise.',
       },
     })
 
-    const { complementary } = await openInternalNoteReply()
+    const { complementary } = await openPhoneCallReply()
 
-    // Reply form defaults to Internal — hint should be visible.
-    expect(
-      await within(complementary).findByText('Please keep internal notes concise.'),
-    ).toBeVisible()
+    // A phone call defaults to public, so its hint should be visible.
+    expect(await within(complementary).findByText('Please keep phone calls concise.')).toBeVisible()
   })
 
   it('does not show the hint note when ui_ticket_add_article_hint has no entry for the current type and visibility', async () => {
     mockApplicationConfig({
-      ui_ticket_zoom_article_note_new_internal: true,
       ui_ticket_add_article_hint: {
-        'note-public': 'Public note hint.',
+        'phone-internal': 'Internal phone call hint.',
       },
     })
 
-    const { complementary } = await openInternalNoteReply()
+    const { complementary } = await openPhoneCallReply()
 
-    expect(within(complementary).queryByText('Public note hint.')).not.toBeInTheDocument()
+    expect(within(complementary).queryByText('Internal phone call hint.')).not.toBeInTheDocument()
   })
 
   it('updates the hint note when visibility is changed', async () => {
     mockApplicationConfig({
-      ui_ticket_zoom_article_note_new_internal: true,
       ui_ticket_add_article_hint: {
-        'note-public': 'Public note hint.',
+        'phone-internal': 'Internal phone call hint.',
       },
     })
 
-    const { view, complementary } = await openInternalNoteReply()
+    const { view, complementary } = await openPhoneCallReply()
 
-    expect(within(complementary).queryByText('Public note hint.')).not.toBeInTheDocument()
+    expect(within(complementary).queryByText('Internal phone call hint.')).not.toBeInTheDocument()
 
-    // Toggling the visibility switch flips the internal note to public.
+    // Toggling the visibility switch flips the public phone call to internal.
     await view.events.click(within(complementary).getByLabelText('Visibility'))
     await getNode('form-ticket-edit-1')?.settled
 
-    expect(await within(complementary).findByText('Public note hint.')).toBeVisible()
+    expect(await within(complementary).findByText('Internal phone call hint.')).toBeVisible()
   })
 })

@@ -189,7 +189,7 @@ describe('Ticket detail view', () => {
       const floatingToolbar = view.getByRole('toolbar', { name: 'Ticket actions' })
 
       await view.events.click(
-        await within(floatingToolbar).findByRole('button', { name: 'Add internal note' }),
+        await within(floatingToolbar).findByRole('button', { name: 'Add phone call' }),
       )
 
       const editor = await view.findByRole('textbox', { name: 'Text' })

@@ -81,24 +81,25 @@ describe('ArticleReply', () => {
     localStorage.clear()
   })
 
-  it('shows add note button and hint text for agents', () => {
+  it('shows only the phone call button for agents', () => {
     const wrapper = renderArticleReply()
 
-    expect(wrapper.getByRole('button', { name: 'Add internal note' })).toBeInTheDocument()
+    expect(wrapper.getByRole('button', { name: 'Add phone call' })).toBeInTheDocument()
+    expect(wrapper.getByIconName('telephone')).toBeInTheDocument()
 
-    expect(wrapper.getByText('or use the reply actions on articles.')).toBeInTheDocument()
-
-    expect(wrapper.queryByRole('button', { name: 'Add phone call' })).not.toBeInTheDocument()
+    expect(wrapper.queryByRole('button', { name: 'Add internal note' })).not.toBeInTheDocument()
+    expect(wrapper.queryByRole('button', { name: 'Add email' })).not.toBeInTheDocument()
   })
 
-  it('shows add note button for agents regardless of ticket create article type', () => {
-    const wrapper = renderArticleReply({
-      createArticleType: 'phone',
-    })
+  it.each(['phone', 'web', 'email'])(
+    'shows the phone call button for agents in a ticket created by %s',
+    (createArticleType) => {
+      const wrapper = renderArticleReply({ createArticleType })
 
-    expect(wrapper.getByRole('button', { name: 'Add internal note' })).toBeInTheDocument()
-    expect(wrapper.queryByRole('button', { name: 'Add reply' })).not.toBeInTheDocument()
-  })
+      expect(wrapper.getByRole('button', { name: 'Add phone call' })).toBeInTheDocument()
+      expect(wrapper.queryByRole('button', { name: 'Add reply' })).not.toBeInTheDocument()
+    },
+  )
 
   it('shows add reply button for customers without hint text', () => {
     vi.spyOn(useTicketView, 'useTicketView').mockReturnValue({
@@ -125,7 +126,7 @@ describe('ArticleReply', () => {
     expect(wrapper.getByRole('button', { name: 'Add reply' })).toBeInTheDocument()
 
     expect(wrapper.queryByRole('button', { name: 'Add internal note' })).not.toBeInTheDocument()
-    expect(wrapper.queryByText('or use the reply actions on articles.')).not.toBeInTheDocument()
+    expect(wrapper.queryByRole('button', { name: 'Add phone call' })).not.toBeInTheDocument()
 
     vi.resetAllMocks()
   })

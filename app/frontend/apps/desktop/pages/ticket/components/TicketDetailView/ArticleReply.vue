@@ -3,7 +3,6 @@
 <script setup lang="ts">
 import { toRef } from 'vue'
 
-import CommonLabel from '#shared/components/CommonLabel/CommonLabel.vue'
 import { useTicketView } from '#shared/entities/ticket/composables/useTicketView.ts'
 import type { TicketById } from '#shared/entities/ticket/types'
 import type { AppSpecificTicketArticleType } from '#shared/entities/ticket-article/action/plugins/types.ts'
@@ -27,7 +26,7 @@ const props = defineProps<Props>()
 const currentTicket = toRef(props, 'ticket')
 const { isTicketCustomer } = useTicketView(currentTicket)
 
-const { noteArticleType, customerReplyArticleType } = useArticleReply(
+const { agentReplyArticleType, customerReplyArticleType } = useArticleReply(
   currentTicket,
   toRef(props, 'ticketArticleTypes'),
 )
@@ -52,10 +51,14 @@ const showCustomerReplyForm = () => {
   )
 }
 
-const showNoteReplyForm = () => {
-  if (!noteArticleType.value) return
+const showAgentReplyForm = () => {
+  if (!agentReplyArticleType.value) return
 
-  emit('show-article-form', noteArticleType.value.articleType, noteArticleType.value.performReply)
+  emit(
+    'show-article-form',
+    agentReplyArticleType.value.articleType,
+    agentReplyArticleType.value.performReply,
+  )
 }
 </script>
 
@@ -90,23 +93,16 @@ const showNoteReplyForm = () => {
         {{ $t(customerReplyArticleType.label) }}
       </CommonButton>
 
-      <template v-else-if="!isTicketCustomer && noteArticleType">
-        <div class="flex flex-row items-center gap-3">
-          <CommonButton
-            variant="tertiary"
-            size="small"
-            data-test-id="ticket-detail-show-article-form-button"
-            :prefix-icon="noteArticleType.icon"
-            @click="showNoteReplyForm"
-          >
-            {{ $t(noteArticleType.label) }}
-          </CommonButton>
-
-          <CommonLabel size="small" class="text-center text-sm text-muted!">
-            {{ $t('or use the reply actions on articles.') }}
-          </CommonLabel>
-        </div>
-      </template>
+      <CommonButton
+        v-else-if="!isTicketCustomer && agentReplyArticleType"
+        variant="tertiary"
+        size="small"
+        data-test-id="ticket-detail-show-article-form-button"
+        :prefix-icon="agentReplyArticleType.icon"
+        @click="showAgentReplyForm"
+      >
+        {{ $t(agentReplyArticleType.label) }}
+      </CommonButton>
     </div>
   </div>
 </template>

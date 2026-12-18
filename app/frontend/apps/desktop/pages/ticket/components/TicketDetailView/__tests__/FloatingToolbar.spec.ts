@@ -10,11 +10,11 @@ import FloatingToolbar, { type Props } from '../FloatingToolbar.vue'
 
 const agentTicketArticleTypes: AppSpecificTicketArticleType[] = [
   {
-    value: 'note',
-    label: 'Note',
-    buttonLabel: 'Add internal note',
-    icon: 'pencil-square',
-    internal: true,
+    value: 'phone',
+    label: 'Phone',
+    buttonLabel: 'Add phone call',
+    icon: 'phone',
+    internal: false,
     view: { agent: ['change'] },
     fields: {},
   },
@@ -57,8 +57,10 @@ describe('FloatingToolbar', () => {
       const wrapper = renderToolbar()
 
       expect(wrapper.getByRole('toolbar')).toBeVisible()
-      expect(wrapper.getByRole('button', { name: 'Add internal note' })).toBeVisible()
-      expect(wrapper.getByIconName('pencil-square')).toBeVisible()
+      expect(wrapper.getByRole('button', { name: 'Add phone call' })).toBeVisible()
+      expect(wrapper.getByIconName('telephone')).toBeVisible()
+      // The phone call is public: a button announcing an internal note would mislead the agent.
+      expect(wrapper.queryByRole('button', { name: 'Add internal note' })).not.toBeInTheDocument()
 
       expect(wrapper.getByRole('button', { name: 'Scroll to start' })).toBeVisible()
       expect(wrapper.getByRole('button', { name: 'Scroll to unread article' })).toBeVisible()
@@ -68,7 +70,7 @@ describe('FloatingToolbar', () => {
     it('hides scroll to bottom and article action when reaching the bottom', () => {
       const wrapper = renderToolbar({ isReachingBottom: true })
 
-      expect(wrapper.queryByRole('button', { name: 'Add internal note' })).not.toBeInTheDocument()
+      expect(wrapper.queryByRole('button', { name: 'Add phone call' })).not.toBeInTheDocument()
       expect(wrapper.queryByRole('button', { name: 'Scroll to start' })).toBeVisible()
       expect(wrapper.queryByRole('button', { name: 'Scroll to end' })).not.toBeInTheDocument()
       expect(
@@ -83,7 +85,7 @@ describe('FloatingToolbar', () => {
       const wrapper = renderToolbar({ isReachingTop: true })
 
       expect(wrapper.queryByRole('button', { name: 'Scroll to start' })).not.toBeInTheDocument()
-      expect(wrapper.getByRole('button', { name: 'Add internal note' })).toBeVisible()
+      expect(wrapper.getByRole('button', { name: 'Add phone call' })).toBeVisible()
       expect(wrapper.getByRole('button', { name: 'Scroll to unread article' })).toBeVisible()
     })
 
@@ -96,17 +98,17 @@ describe('FloatingToolbar', () => {
     it('hides the reply action when a new article is present', () => {
       const wrapper = renderToolbar({ newArticlePresent: true })
 
-      expect(wrapper.queryByRole('button', { name: 'Add internal note' })).not.toBeInTheDocument()
+      expect(wrapper.queryByRole('button', { name: 'Add phone call' })).not.toBeInTheDocument()
       expect(wrapper.getByRole('button', { name: 'Scroll to unread article' })).toBeVisible()
       expect(wrapper.getByRole('status', { name: 'Unread messages count' })).toHaveTextContent('3')
     })
 
-    it('emits show-article-form with the article type when the note button is clicked', async () => {
+    it('emits show-article-form with the article type when the phone call button is clicked', async () => {
       const wrapper = renderToolbar()
 
-      await wrapper.events.click(wrapper.getByRole('button', { name: 'Add internal note' }))
+      await wrapper.events.click(wrapper.getByRole('button', { name: 'Add phone call' }))
 
-      expect(wrapper.emitted('show-article-form')).toEqual([['note', expect.any(Function)]])
+      expect(wrapper.emitted('show-article-form')).toEqual([['phone', expect.any(Function)]])
     })
 
     it('emits scroll-to-start when the scroll up button is clicked', async () => {

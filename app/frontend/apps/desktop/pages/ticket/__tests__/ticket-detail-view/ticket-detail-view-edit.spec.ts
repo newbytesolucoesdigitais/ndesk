@@ -9,10 +9,6 @@ import { mockApplicationConfig } from '#tests/support/mock-applicationConfig.ts'
 import { mockPermissions } from '#tests/support/mock-permissions.ts'
 import { waitForNextTick } from '#tests/support/utils.ts'
 
-import {
-  mockAutocompleteSearchRecipientQuery,
-  waitForAutocompleteSearchRecipientQueryCalls,
-} from '#shared/components/Form/fields/FieldRecipient/graphql/queries/autocompleteSearch/recipient.mocks.ts'
 import { mockFormUpdaterQuery } from '#shared/components/Form/graphql/queries/formUpdater.mocks.ts'
 import {
   mockTicketUpdateMutation,
@@ -207,7 +203,7 @@ describe('Ticket detail view', () => {
   })
 
   describe('Article actions', () => {
-    it('adds an internal note', async () => {
+    it('adds a phone call', async () => {
       mockApplicationConfig({
         ui_ticket_zoom_article_note_new_internal: true,
       })
@@ -307,7 +303,7 @@ describe('Ticket detail view', () => {
 
       const view = await visitView('/tickets/1')
 
-      await view.events.click(await view.findByRole('button', { name: 'Add internal note' }))
+      await view.events.click(await view.findByTestId('ticket-detail-show-article-form-button'))
 
       const complementary = await view.findByRole('complementary', {
         name: 'Reply',
@@ -317,9 +313,8 @@ describe('Ticket detail view', () => {
 
       await getNode('form-ticket-edit-1')?.settled
 
-      expect(getByLabelText(complementary, 'Visibility')).toBeChecked()
-
-      expect(view.getByTestId('article-reply-internal-indicator')).toHaveClass('bg-stripes')
+      // A phone call is public, unlike the note the button of the upstream opens.
+      expect(getByLabelText(complementary, 'Visibility')).not.toBeChecked()
 
       const editor = await view.findByRole('textbox', { name: 'Text' })
 
@@ -337,348 +332,7 @@ describe('Ticket detail view', () => {
       expect(calls?.at(-1)?.variables).toEqual(
         expect.objectContaining({
           input: expect.objectContaining({
-            article: expect.objectContaining({ body: 'Foo note' }),
-          }),
-        }),
-      )
-    })
-
-    it('replies to an article', async () => {
-      mockTicketQuery({
-        ticket: createDummyTicket({
-          group: {
-            id: convertToGraphQLId('Group', 1),
-            emailAddress: {
-              name: 'Zammad Helpdesk',
-              emailAddress: 'zammad@localhost',
-            },
-          },
-          articleType: 'email',
-          defaultPolicy: {
-            update: true,
-            agentReadAccess: true,
-          },
-        }),
-      })
-
-      mockTicketArticlesQuery({
-        articles: {
-          totalCount: 1,
-          edges: [
-            {
-              node: createDummyArticle({
-                articleType: 'email',
-                internal: false,
-              }),
-            },
-          ],
-        },
-      })
-
-      mockFormUpdaterQuery({
-        formUpdater: {
-          fields: {
-            group_id: {
-              options: [
-                {
-                  value: 1,
-                  label: 'Users',
-                },
-                {
-                  value: 2,
-                  label: 'test group',
-                },
-              ],
-            },
-            owner_id: {
-              options: [
-                {
-                  value: 3,
-                  label: 'Test Admin Agent',
-                },
-              ],
-            },
-            state_id: {
-              options: [
-                {
-                  value: 4,
-                  label: 'closed',
-                },
-                {
-                  value: 2,
-                  label: 'open',
-                },
-                {
-                  value: 6,
-                  label: 'pending close',
-                },
-                {
-                  value: 3,
-                  label: 'pending reminder',
-                },
-              ],
-            },
-            pending_time: {
-              show: false,
-            },
-            priority_id: {
-              options: [
-                {
-                  value: 1,
-                  label: '1 low',
-                },
-                {
-                  value: 2,
-                  label: '2 normal',
-                },
-                {
-                  value: 3,
-                  label: '3 high',
-                },
-              ],
-            },
-          },
-          flags: {
-            newArticlePresent: false,
-          },
-        },
-      })
-
-      const view = await visitView('/tickets/1')
-
-      const articles = await view.findAllByRole('article')
-
-      await view.events.click(await within(articles[0]).findByRole('button', { name: 'Reply' }))
-
-      await view.events.type(await view.findByRole('textbox', { name: 'Text' }), 'Foo email')
-
-      await getNode('form-ticket-edit-1')?.settled
-
-      await view.events.click(view.getByRole('button', { name: 'Update' }))
-
-      const calls = await waitForTicketUpdateMutationCalls()
-
-      expect(calls?.at(-1)?.variables).toEqual(
-        expect.objectContaining({
-          input: expect.objectContaining({
-            article: expect.objectContaining({ body: 'Foo email' }),
-          }),
-        }),
-      )
-    })
-
-    it('hides CC behind an "Add CC" link until revealed', async () => {
-      mockTicketQuery({
-        ticket: createDummyTicket({
-          group: {
-            id: convertToGraphQLId('Group', 1),
-            emailAddress: {
-              name: 'Zammad Helpdesk',
-              emailAddress: 'zammad@localhost',
-            },
-          },
-          articleType: 'email',
-          defaultPolicy: {
-            update: true,
-            agentReadAccess: true,
-          },
-        }),
-      })
-
-      mockTicketArticlesQuery({
-        articles: {
-          totalCount: 1,
-          edges: [
-            {
-              node: createDummyArticle({
-                articleType: 'email',
-                internal: false,
-              }),
-            },
-          ],
-        },
-      })
-
-      mockFormUpdaterQuery({
-        formUpdater: {
-          fields: {},
-          flags: {
-            newArticlePresent: false,
-          },
-        },
-      })
-
-      const view = await visitView('/tickets/1')
-
-      const articles = await view.findAllByRole('article')
-
-      await view.events.click(await within(articles[0]).findByRole('button', { name: 'Reply' }))
-
-      // Recipient is visible by default; CC stays hidden behind the "Add CC" link.
-      expect(await view.findByLabelText('To')).toBeInTheDocument()
-      expect(view.getByLabelText('CC').closest('.formkit-outer')).toHaveClass('hidden')
-
-      await view.events.click(view.getByRole('link', { name: 'Add CC' }))
-
-      // Revealing CC unhides the field, opens its dropdown for typing, and removes the link.
-      expect(view.getByLabelText('CC').closest('.formkit-outer')).not.toHaveClass('hidden')
-      await waitFor(() =>
-        expect(view.getByLabelText('CC')).toHaveAttribute('aria-expanded', 'true'),
-      )
-      await waitFor(() =>
-        expect(
-          getByRole(
-            view.getByLabelText('CC').closest('.formkit-outer') as HTMLElement,
-            'searchbox',
-          ),
-        ).toHaveFocus(),
-      )
-      expect(view.queryByRole('link', { name: 'Add CC' })).not.toBeInTheDocument()
-    })
-
-    it('forwards to an article', async () => {
-      mockTicketQuery({
-        ticket: createDummyTicket({
-          group: {
-            id: convertToGraphQLId('Group', 1),
-            emailAddress: {
-              name: 'Zammad Helpdesk',
-              emailAddress: 'zammad@localhost',
-            },
-          },
-          articleType: 'email',
-          defaultPolicy: {
-            update: true,
-            agentReadAccess: true,
-          },
-        }),
-      })
-
-      mockTicketArticlesQuery({
-        articles: {
-          totalCount: 1,
-          edges: [
-            {
-              node: createDummyArticle({
-                articleType: 'email',
-                internal: false,
-              }),
-            },
-          ],
-        },
-      })
-
-      mockFormUpdaterQuery({
-        formUpdater: {
-          fields: {
-            group_id: {
-              options: [
-                {
-                  value: 1,
-                  label: 'Users',
-                },
-                {
-                  value: 2,
-                  label: 'test group',
-                },
-              ],
-            },
-            owner_id: {
-              options: [
-                {
-                  value: 3,
-                  label: 'Test Admin Agent',
-                },
-              ],
-            },
-            state_id: {
-              options: [
-                {
-                  value: 4,
-                  label: 'closed',
-                },
-                {
-                  value: 2,
-                  label: 'open',
-                },
-                {
-                  value: 6,
-                  label: 'pending close',
-                },
-                {
-                  value: 3,
-                  label: 'pending reminder',
-                },
-              ],
-            },
-            pending_time: {
-              show: false,
-            },
-            priority_id: {
-              options: [
-                {
-                  value: 1,
-                  label: '1 low',
-                },
-                {
-                  value: 2,
-                  label: '2 normal',
-                },
-                {
-                  value: 3,
-                  label: '3 high',
-                },
-              ],
-            },
-          },
-          flags: {
-            newArticlePresent: false,
-          },
-        },
-      })
-
-      const view = await visitView('/tickets/1')
-
-      const articles = await view.findAllByRole('article')
-
-      await view.events.click(
-        await within(articles[0]).findByRole('button', {
-          name: 'Action menu button',
-        }),
-      )
-
-      await view.events.click(
-        await view.findByRole('button', {
-          name: 'Forward',
-        }),
-      )
-
-      const to = view.getByLabelText('To')
-
-      await view.events.click(to)
-
-      mockAutocompleteSearchRecipientQuery({
-        autocompleteSearchRecipient: [],
-      })
-
-      await view.events.type(within(to).getByRole('searchbox'), 'nicole.braun@zammad.org')
-
-      await waitForAutocompleteSearchRecipientQueryCalls()
-
-      await view.events.click(view.getByRole('button', { name: 'add new email address' }))
-
-      await getNode('form-ticket-edit-1')?.settled
-
-      await view.events.click(await view.findByRole('button', { name: 'Update' }))
-
-      const calls = await waitForTicketUpdateMutationCalls()
-
-      expect(calls?.at(-1)?.variables).toEqual(
-        expect.objectContaining({
-          input: expect.objectContaining({
-            article: expect.objectContaining({
-              body: expect.stringContaining('---Begin forwarded message:---'),
-            }),
+            article: expect.objectContaining({ body: 'Foo note', type: 'phone', internal: false }),
           }),
         }),
       )
@@ -703,7 +357,7 @@ describe('Ticket detail view', () => {
 
       await getNode('form-ticket-edit-1')?.settled
 
-      await view.events.click(await view.findByRole('button', { name: 'Add internal note' }))
+      await view.events.click(await view.findByTestId('ticket-detail-show-article-form-button'))
 
       expect(await view.findByRole('heading', { level: 2, name: 'Reply' })).toBeInTheDocument()
 
@@ -823,7 +477,7 @@ describe('Ticket detail view', () => {
       await getNode('form-ticket-edit-1')?.settled
 
       // Discard changes inside the reply form
-      await view.events.click(await view.findByRole('button', { name: 'Add internal note' }))
+      await view.events.click(await view.findByTestId('ticket-detail-show-article-form-button'))
 
       expect(await view.findByRole('heading', { level: 2, name: 'Reply' })).toBeInTheDocument()
 
@@ -971,7 +625,7 @@ describe('Ticket detail view', () => {
       const toolbar = view.getByRole('toolbar', { name: 'Ticket actions' })
 
       // Discard changes inside the reply form
-      await view.events.click(within(toolbar).getByRole('button', { name: 'Add internal note' }))
+      await view.events.click(within(toolbar).getByRole('button', { name: 'Add phone call' }))
 
       await waitFor(() => expect(view.queryByRole('textbox', { name: 'Text' })).toBeInTheDocument())
 
@@ -993,7 +647,7 @@ describe('Ticket detail view', () => {
         ).not.toBeInTheDocument()
       })
 
-      await view.events.click(within(toolbar).getByRole('button', { name: 'Add internal note' }))
+      await view.events.click(within(toolbar).getByRole('button', { name: 'Add phone call' }))
 
       await view.events.click(view.getByRole('button', { name: 'Discard unsaved reply' }))
 
@@ -1010,135 +664,6 @@ describe('Ticket detail view', () => {
           }),
         ).not.toBeInTheDocument()
       })
-    })
-
-    it('shows alert for missing attachments', async () => {
-      mockTicketQuery({
-        ticket: createDummyTicket({
-          group: {
-            id: convertToGraphQLId('Group', 1),
-            emailAddress: {
-              name: 'Zammad Helpdesk',
-              emailAddress: 'zammad@localhost',
-            },
-          },
-          articleType: 'email',
-          defaultPolicy: {
-            update: true,
-            agentReadAccess: true,
-          },
-        }),
-      })
-
-      mockTicketArticlesQuery({
-        articles: {
-          totalCount: 1,
-          edges: [
-            {
-              node: createDummyArticle({
-                articleType: 'email',
-                internal: false,
-              }),
-            },
-          ],
-        },
-      })
-
-      mockFormUpdaterQuery({
-        formUpdater: {
-          fields: {
-            group_id: {
-              options: [
-                {
-                  value: 1,
-                  label: 'Users',
-                },
-                {
-                  value: 2,
-                  label: 'test group',
-                },
-              ],
-            },
-            owner_id: {
-              options: [
-                {
-                  value: 3,
-                  label: 'Test Admin Agent',
-                },
-              ],
-            },
-            state_id: {
-              options: [
-                {
-                  value: 4,
-                  label: 'closed',
-                },
-                {
-                  value: 2,
-                  label: 'open',
-                },
-                {
-                  value: 6,
-                  label: 'pending close',
-                },
-                {
-                  value: 3,
-                  label: 'pending reminder',
-                },
-              ],
-            },
-            pending_time: {
-              show: false,
-            },
-            priority_id: {
-              options: [
-                {
-                  value: 1,
-                  label: '1 low',
-                },
-                {
-                  value: 2,
-                  label: '2 normal',
-                },
-                {
-                  value: 3,
-                  label: '3 high',
-                },
-              ],
-            },
-          },
-          flags: {
-            newArticlePresent: false,
-          },
-        },
-      })
-
-      const view = await visitView('/tickets/1')
-
-      await getNode('form-ticket-edit-1')?.settled
-
-      const articles = await view.findAllByRole('article')
-
-      await view.events.click(await within(articles[0]).findByRole('button', { name: 'Reply' }))
-
-      await view.events.type(
-        await view.findByRole('textbox', { name: 'Text' }),
-        'Reply. Check attachment.',
-      )
-
-      await getNode('form-ticket-edit-1')?.settled
-
-      await view.events.click(view.getByRole('button', { name: 'Update' }))
-
-      const dialog = await view.findByRole('dialog', {
-        name: 'Confirmation',
-      })
-      expect(dialog).toBeInTheDocument()
-
-      const dialogView = within(dialog)
-      expect(
-        dialogView.getByText('Did you plan to include attachments with this message?'),
-      ).toBeInTheDocument()
     })
   })
 
