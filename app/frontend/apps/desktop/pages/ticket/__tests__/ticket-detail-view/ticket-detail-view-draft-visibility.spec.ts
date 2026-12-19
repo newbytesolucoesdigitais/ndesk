@@ -1,6 +1,7 @@
 // Copyright (C) 2012-2026 Zammad Foundation, https://zammad-foundation.org/
 
 import { getNode } from '@formkit/core'
+import { omit } from 'lodash-es'
 
 import { visitView } from '#tests/support/components/visitView.ts'
 import { mockPermissions } from '#tests/support/mock-permissions.ts'
@@ -52,20 +53,28 @@ const storedReply = ({ text, internal }: StoredReply) => ({
   },
 })
 
+// Zammad leaves blank values out of a shared draft, so a public one says nothing about the visibility.
+const sharedDraft = (draft: StoredReply) => {
+  const { formUpdater } = storedReply(draft)
+  if (draft.internal) return { formUpdater }
+
+  return { formUpdater: { ...formUpdater, fields: omit(formUpdater.fields, 'internal') } }
+}
+
 const withoutReply = (newArticlePresent: boolean) => ({
   formUpdater: { fields: ticketFields, flags: { newArticlePresent } },
 })
 
 // The server brings a draft exactly once. Answering with it again would hide a visibility that got lost
 //   the first time.
-const answerOnceWith = (stored: StoredReply) => {
+const answerOnceWith = (draft: StoredReply) => {
   let answered = false
 
   mockFormUpdaterQuery(() => {
     if (answered) return withoutReply(true)
     answered = true
 
-    return storedReply(stored)
+    return sharedDraft(draft)
   })
 }
 
@@ -162,14 +171,23 @@ describe('visibility of a stored reply', () => {
         )
         expect(formNode()?.find('internal', 'name')?.value).toBe(expected.internal)
       }, 20_000)
-
-      it('is kept when a second draft follows', async () => {
-        const view = await openTicket()
-        await applyDraft({ text: 'first text', internal: !internal })
-        await applyDraft(draft)
-
-        expect(await sentArticle(view)).toMatchObject(expected)
-      }, 20_000)
     },
   )
+
+  it('becomes internal when an internal draft follows a public one', async () => {
+    const view = await openTicket()
+    await applyDraft({ text: 'first text', internal: false })
+    await applyDraft({ text: 'second text', internal: true })
+
+    expect(await sentArticle(view)).toMatchObject({ type: 'phone', internal: true })
+  }, 20_000)
+
+  // The same as before the upgrade, and the safe way around: the agent has to open up the reply.
+  it('stays internal when a public draft follows an internal one', async () => {
+    const view = await openTicket()
+    await applyDraft({ text: 'first text', internal: true })
+    await applyDraft({ text: 'second text', internal: false })
+
+    expect(await sentArticle(view)).toMatchObject({ type: 'phone', internal: true })
+  }, 20_000)
 })
