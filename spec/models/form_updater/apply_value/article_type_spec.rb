@@ -17,6 +17,8 @@ RSpec.describe 'FormUpdater::ApplyValue::ArticleType', type: :model do
     updater.resolve[:fields]
   end
 
+  let(:article) { { 'internal' => true, 'body' => 'stored text', 'type' => 'note' } }
+
   shared_examples 'replacing the types an agent does not have' do
     [['note', true], ['note', false], ['email', true], ['email', false]].each do |type, internal|
       context "with the type #{type} (internal: #{internal})" do
@@ -24,13 +26,18 @@ RSpec.describe 'FormUpdater::ApplyValue::ArticleType', type: :model do
 
         it 'brings phone and leaves the visibility as it was stored', :aggregate_failures do
           expect(fields['articleType']).to eq(value: 'phone')
-          expect(fields.dig('internal', :value) || false).to eq(internal)
+          expect(fields['internal']).to eq(internal ? { value: true } : public_visibility)
           expect(fields.dig('body', :value)).to include('stored text')
         end
       end
     end
 
-    %w[phone web whatsapp].each do |type|
+    # The form takes the fields in this order, and a new channel resets the visibility to its own default.
+    it 'sends the visibility after the channel, also when it was stored before it' do
+      expect(fields.keys & %w[articleType internal]).to eq(%w[articleType internal])
+    end
+
+    ['phone', 'web', 'whatsapp message'].each do |type|
       context "with the type #{type}" do
         let(:article) { { 'body' => 'stored text', 'type' => type, 'internal' => true } }
 
@@ -43,6 +50,9 @@ RSpec.describe 'FormUpdater::ApplyValue::ArticleType', type: :model do
   end
 
   context 'with a shared draft' do
+    # Zammad leaves out blank values of a draft, so a public one does not touch the visibility of the form.
+    let(:public_visibility) { nil }
+
     let(:draft) { create(:ticket_shared_draft_zoom, ticket:, new_article: article, ticket_attributes: {}) }
     let(:meta)  { { dirty_fields: [], form_id: SecureRandom.uuid, additional_data: { 'sharedDraftId' => Gql::ZammadSchema.id_from_object(draft), 'draftType' => 'detail-view' } } }
 
@@ -50,6 +60,8 @@ RSpec.describe 'FormUpdater::ApplyValue::ArticleType', type: :model do
   end
 
   context 'with a stored reply' do
+    let(:public_visibility) { { value: false } }
+
     let(:taskbar) { create(:taskbar, key: "Ticket-#{ticket.id}", callback: 'TicketZoom', user_id: agent.id, state: { 'article' => article }) }
     let(:meta)    { { initial: true, dirty_fields: [], form_id: SecureRandom.uuid, additional_data: { 'taskbarId' => Gql::ZammadSchema.id_from_object(taskbar) } } }
 
