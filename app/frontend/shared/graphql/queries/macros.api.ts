@@ -1,14 +1,15 @@
 import * as Types from '#shared/graphql/types.ts';
 
 import gql from 'graphql-tag';
-import * as VueApolloComposable from '@vue/apollo-composable';
+import * as VueApolloComposable from '@vue/apollo-composable/compat';
 import * as VueCompositionApi from 'vue';
 export type ReactiveFunction<TParam> = () => TParam;
 
 export const MacrosDocument = gql`
-    query macros($groupIds: [ID!]!) {
-  macros(groupIds: $groupIds) {
+    query macros($selector: TicketMacrosSelectorInput!) {
+  macros(selector: $selector) {
     id
+    internalId
     active
     name
     uxFlowNextUp

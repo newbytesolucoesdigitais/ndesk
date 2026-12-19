@@ -8,11 +8,11 @@ RSpec.describe 'Richtext Bubble Menu', authenticated_as: :authenticate, type: :s
   let(:ai_assistance_text_tools) { true }
   let(:ui_richtext_bubble_menu)  { true }
   let(:input)                    { 'Teh qwik braun foxx jumpz ova da laizi doge.' }
-  let(:output)                   { Struct.new(:content, :stored_result, :ai_analytics_run, :fresh, keyword_init: true).new(content: 'The quick brown fox jumps over the lazy dog.', stored_result: nil, ai_analytics_run: create(:ai_analytics_run), fresh: false) }
+  let(:output)                   { Struct.new(:content, :stored_result, :ai_analytics_run, :fresh).new(content: 'The quick brown fox jumps over the lazy dog.', stored_result: nil, ai_analytics_run: create(:ai_analytics_run), fresh: false) }
   let(:text_tool_name)           { Faker::Lorem.unique.sentence }
 
   def authenticate
-    skip('does not work with chrome driver') if Capybara.current_driver == :zammad_chrome
+    skip('does not work with Chromium-based drivers') if %i[zammad_chromium zammad_chromium_mobile].include?(Capybara.current_driver)
 
     allow(AI::Provider::ZammadAI).to receive(:ping!).and_return(true)
 
@@ -31,7 +31,7 @@ RSpec.describe 'Richtext Bubble Menu', authenticated_as: :authenticate, type: :s
   end
 
   before do
-    allow_any_instance_of(AI::Service::TextTool).to receive(:execute).and_return(output)
+    allow_any_instance_of(Service::AI::Feature::TextTool).to receive(:execute).and_return(output)
   end
 
   shared_examples 'showing text tools dropdown and replacing selected text' do

@@ -30,6 +30,8 @@ class App.TicketZoomArticleNew extends App.Controller
     'focus .js-textarea':            'openTextarea'
     'input .js-textarea':            'updateLetterCount'
     'blur .js-textarea':             'blurTextarea'
+    'keyup .js-textarea':            'rememberSelection'
+    'mouseup .js-textarea':          'rememberSelection'
     'click .js-active-toggle':       'toggleButton'
     'click .js-active-toggle-type':  'toggleTypeButton'
     'click .js-startRecord':         'startAudioRecord'
@@ -43,6 +45,13 @@ class App.TicketZoomArticleNew extends App.Controller
     'click .js-audioPreviewDiscard': 'discardAudioPreview'
     'click .js-quoteReplyClose':     'clearQuoteReply'
     'click .js-toggleCompose':       'toggleCompose'
+
+  # The related knowledge widget offers its insert action only while the article is open. It is rebuilt
+  # with the sidebar, so besides the announcement it has to be able to look the state up.
+  @openTicketIds: {}
+
+  @isOpen: (ticketId) ->
+    Boolean(@openTicketIds[ticketId])
 
   constructor: ->
     super
@@ -111,7 +120,16 @@ class App.TicketZoomArticleNew extends App.Controller
       return if data.ticket?.id?.toString() isnt @ticket_id.toString() && data.form_id isnt @form_id
       return if _.isEmpty(data.attachments)
       for file in data.attachments
+        continue if _.some(@attachments, (attachment) -> attachment.id.toString() is file.id.toString())
+
+        @attachments.push(file)
         @renderAttachment(file)
+    )
+
+    @controllerBind('ui::ticket::insertKnowledgeBaseAnswer', (data) =>
+      return if data.ticket_id.toString() isnt @ticket_id.toString()
+
+      @insertKnowledgeBaseAnswer(data.translation_id)
     )
 
     # reset new article screen
@@ -139,6 +157,13 @@ class App.TicketZoomArticleNew extends App.Controller
 
       @updateSecurityType()
       @updateSecurityOptions()
+    )
+
+    # update signature when group changes
+    @controllerBind('ui::ticket::updateSignature', (data) =>
+      return if data.taskKey isnt @taskKey
+
+      @updateSignatureByGroup(data.newGroupId)
     )
 
     # Listen to security setting changes.
@@ -224,6 +249,9 @@ class App.TicketZoomArticleNew extends App.Controller
     @releaseGlobalClickEvents()
     ticket = App.Ticket.fullLocal(@ticket_id)
 
+    @lastSelection = undefined
+    @announceOpen(false)
+
     @html App.view('ticket_zoom/article_new')(
       ticket:           ticket
       articleTypes:     @articleTypes
@@ -294,6 +322,7 @@ class App.TicketZoomArticleNew extends App.Controller
           user:   App.Session.get()
           config: App.Config.all()
         taskKey: @taskKey
+        relatedKnowledgeBaseAnswers: -> App.WidgetLinkKbAnswer.relatedAnswersForInsertion(ticket.id)
       )
       if !@subscribeIdTextModule
         callback = (ticket) =>
@@ -593,12 +622,17 @@ class App.TicketZoomArticleNew extends App.Controller
 
     @updateSecurityTypeToolbar()
 
-  setArticleTypePost: (type, signaturePosition = 'bottom') =>
+  setArticleTypePost: (type, signaturePosition = undefined) =>
     for localConfig in @actions()
       if localConfig && localConfig.setArticleTypePost
         localConfig.setArticleTypePost(@type, @ticket, @, signaturePosition)
 
     @evaluateAttachmentsList()
+
+  updateSignatureByGroup: (newGroupId) =>
+    for localConfig in @actions()
+      if localConfig && localConfig.updateSignatureByGroup
+        localConfig.updateSignatureByGroup(@type, @ticket, @, newGroupId)
 
   isScrolledToBottom: ->
     return @el.scrollParent().scrollTop() + @el.scrollParent().height() is @el.scrollParent().prop('scrollHeight')
@@ -627,7 +661,66 @@ class App.TicketZoomArticleNew extends App.Controller
       .addClass className
 
   blurTextarea: =>
+    @rememberSelection()
     App.Event.trigger('ui::ticket::articleNew::change', { ticket_id: @ticket.id })
+
+  # A click outside of the article, on the related knowledge widget's insert action for example, takes
+  # the selection along, so the answer is inserted where it was last.
+  rememberSelection: =>
+    range = @textarea.data('plugin_ce')?.getSelection().ranges[0]
+    return if !range
+
+    @lastSelection = range.cloneRange()
+
+  # Over the last selection. Without one, at the start of the article, above the signature.
+  insertionRange: ->
+    textarea = @textarea.get(0)
+
+    return @lastSelection.cloneRange() if @lastSelection and textarea.contains(@lastSelection.startContainer)
+
+    range = document.createRange()
+    range.setStart(textarea, 0)
+    range
+
+  # The same as picking the answer via `??`. The range is taken now, not once the answer arrived.
+  insertKnowledgeBaseAnswer: (translationId) =>
+    translation = App.KnowledgeBaseAnswerTranslation.find(translationId)
+    range       = @insertionRange()
+    formId      = @form_id
+
+    # Submitting the article meanwhile resets it under a new form ID; the answer belonged to the old one.
+    isStale = => @form_id isnt formId
+
+    App.KnowledgeBaseAnswerTranslation.fetchForInsertion(
+      translation.contentUrl(),
+      translation.id,
+      formId,
+      (body, attachments) =>
+        return if isStale()
+
+        @textarea.trigger('focus')
+        @textarea.data('plugin_ce').restoreSelection([range])
+        @textarea.data('plugin_textmodule').paste(body)
+        @rememberSelection()
+
+        App.Event.trigger('ui::ticket::addArticleAttachment', {
+          attachments: attachments
+          form_id:     formId
+        })
+      (xhr) =>
+        # Logging out cancels all pending requests.
+        return if xhr?.statusText is 'abort'
+        return if isStale()
+
+        @notify(
+          type: 'error'
+          msg:  __('The knowledge base answer could not be inserted.')
+        )
+    )
+
+  announceOpen: (open) ->
+    App.TicketZoomArticleNew.openTicketIds[@ticket_id] = open
+    App.Event.trigger('ui::ticket::articleNew::open', { ticket_id: @ticket_id, open: open })
 
   updateInitials: (value) =>
     if value is undefined
@@ -648,6 +741,7 @@ class App.TicketZoomArticleNew extends App.Controller
       duration = 0
 
     @articleNewEdit.addClass('is-open')
+    @announceOpen(true)
 
     @textarea.velocity
       properties:
@@ -708,7 +802,10 @@ class App.TicketZoomArticleNew extends App.Controller
       options:
         duration: duration
 
-  closeTextarea: =>
+  closeTextarea: (event) =>
+    # An empty article stays open for the answer the related knowledge widget is about to insert.
+    return if $(event?.target).closest('.js-kb-insert').length
+
     if !@textarea.text().trim() && !@attachments.length && not @isIE10()
       $(window).off 'click.ticket-zoom-textarea'
 
@@ -718,7 +815,9 @@ class App.TicketZoomArticleNew extends App.Controller
         options:
           duration: 300
           easing: 'easeOutQuad'
-          complete: => @articleNewEdit.removeClass('is-open')
+          complete: =>
+            @articleNewEdit.removeClass('is-open')
+            @announceOpen(false)
 
       @textBubble.velocity
         properties:

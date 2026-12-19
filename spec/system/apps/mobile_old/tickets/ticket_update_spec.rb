@@ -58,9 +58,9 @@ RSpec.describe 'Mobile > Ticket > Update', app: :mobile, authenticated_as: :agen
     it 'does not show "save" button, but shows form as menu with sections' do
       visit "/tickets/#{ticket.id}/information"
 
+      expect(find('section', text: %r{Tags})).to have_text('foo, bar')
       expect(page).to have_no_button('Save')
       expect(page).to have_no_css('output', text: 'Tags')
-      expect(find('section', text: %r{Tags})).to have_text('foo, bar')
       expect(find('section', text: %r{Group})).to have_text(ticket.group.name)
       expect(find('section', text: %r{State})).to have_text(ticket.state.name)
     end
@@ -145,7 +145,9 @@ RSpec.describe 'Mobile > Ticket > Update', app: :mobile, authenticated_as: :agen
 
           expect(page).to have_css('[role="status"][aria-label="Validation failed"]')
 
-          date_input.type_datetime(date)
+          date_input.select_datetime(date)
+
+          expect(date_input).to have_datetime(date)
         end
 
         ticket.reload
@@ -301,11 +303,13 @@ RSpec.describe 'Mobile > Ticket > Update', app: :mobile, authenticated_as: :agen
           find_button('Go back').click
           find_button('Add reply').click
 
-          within_form(form_updater_gql_number: 1) do
-            find_editor('Text').type('Foobar')
-          end
+          wait_for_test_flag('ticket-article-reply.opened')
 
-          find_button('Done').click
+          # Wait for form_updater to finish populating the article group before typing.
+          wait_for_form_updater 2
+          find_editor('Text').type('Foobar')
+
+          find_button('Done', disabled: false).click
 
           wait_for_form_updater 3
 
@@ -324,11 +328,13 @@ RSpec.describe 'Mobile > Ticket > Update', app: :mobile, authenticated_as: :agen
           find_button('Go back').click
           find_button('Add reply').click
 
-          within_form(form_updater_gql_number: 1) do
-            find_editor('Text').type('Foobar')
-          end
+          wait_for_test_flag('ticket-article-reply.opened')
 
-          find_button('Done').click
+          # Wait for form_updater to finish populating the article group before typing.
+          wait_for_form_updater 2
+          find_editor('Text').type('Foobar')
+
+          find_button('Done', disabled: false).click
 
           wait_for_form_updater 3
 

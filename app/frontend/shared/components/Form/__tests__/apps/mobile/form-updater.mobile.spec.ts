@@ -14,7 +14,7 @@ import { waitForNextTick, waitUntil } from '#tests/support/utils.ts'
 
 import Form from '#shared/components/Form/Form.vue'
 import type { Props } from '#shared/components/Form/Form.vue'
-import { ObjectManagerFrontendAttributesDocument } from '#shared/entities/object-attributes/graphql/queries/objectManagerFrontendAttributes.api.ts'
+import { ObjectManagerFrontendAttributesDocument } from '#shared/entities/core/attributes/graphql/queries/objectManagerFrontendAttributes.api.ts'
 import frontendObjectAttributes from '#shared/entities/ticket/__tests__/mocks/frontendObjectAttributes.json'
 import {
   EnumFormUpdaterId,
@@ -23,6 +23,7 @@ import {
   type ObjectManagerFrontendAttributesPayload,
   type FormUpdaterQuery,
 } from '#shared/graphql/types.ts'
+import type { DeepPartial } from '#shared/types/utils.ts'
 
 import { FormUpdaterDocument } from '../../../graphql/queries/formUpdater.api.ts'
 import additionalFrontendObjectAttributes from '../../mocks/additionalFrontendObjectAttributes.json'
@@ -205,7 +206,7 @@ const mergedObjectAttributes = mergeFrontendObjectAttributes(
 )
 
 const renderForm = async (
-  formUpdaterQueryResponse: FormUpdaterQuery | FormUpdaterQuery[],
+  formUpdaterQueryResponse: DeepPartial<FormUpdaterQuery> | DeepPartial<FormUpdaterQuery>[],
   options: ExtendedMountingOptions<Props> = {},
   objectManagerFrontendAttributes = mergedObjectAttributes,
 ) => {
@@ -220,14 +221,14 @@ const renderForm = async (
     ...wrapperParameters,
     ...options,
     props: {
-      useObjectAttributes: true,
+      useEntityAttributes: true,
       schema: [
         {
-          object: EnumObjectManagerObjects.Ticket,
+          entity: EnumObjectManagerObjects.Ticket,
           name: 'title',
         },
         {
-          object: EnumObjectManagerObjects.Ticket,
+          entity: EnumObjectManagerObjects.Ticket,
           screen: 'create_middle',
         },
         {
@@ -1192,8 +1193,8 @@ describe('Form.vue - Form Updater - special situations', () => {
         example: '',
         group_id: undefined,
         multiselect: [],
-        multitreeselect: undefined,
-        number: '',
+        multitreeselect: [],
+        number: undefined,
         shared: false,
         start_date: undefined,
         state_id: 1,

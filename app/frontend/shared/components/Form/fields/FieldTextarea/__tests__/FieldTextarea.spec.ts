@@ -12,7 +12,6 @@ import { i18n } from '#shared/i18n.ts'
 
 const wrapperParameters = {
   form: true,
-  formField: true,
 }
 
 describe('Form - Field - Textarea (Formkit-BuildIn)', () => {
@@ -78,23 +77,32 @@ describe('Form - Field - Textarea (Formkit-BuildIn)', () => {
     expect(emittedInput[11][0]).toBe('example body')
   })
 
-  it('can be disabled', async () => {
+  it('renders the disabled state as readonly, so content stays reachable', async () => {
     const textarea = wrapper.getByLabelText('Body')
 
-    expect(textarea).toBeEnabled()
+    expect(textarea).not.toHaveAttribute('readonly')
+    expect(textarea).not.toHaveAttribute('tabindex')
+    expect(textarea).not.toHaveAttribute('aria-disabled')
 
     await wrapper.rerender({
       disabled: true,
     })
 
-    expect(textarea).toBeDisabled()
+    // Readonly instead of disabled, so overflowing content stays scrollable,
+    //   selectable and resizable (#6494).
+    expect(textarea).not.toHaveAttribute('disabled')
+    expect(textarea).toHaveAttribute('readonly')
+    expect(textarea).toHaveAttribute('tabindex', '-1')
+    expect(textarea).toHaveAttribute('aria-disabled', 'true')
 
-    // Rest the disabled state again and check if it's enabled again.
+    // Reset the disabled state again and check if it's enabled again.
     await wrapper.rerender({
       disabled: false,
     })
 
-    expect(textarea).toBeEnabled()
+    expect(textarea).not.toHaveAttribute('readonly')
+    expect(textarea).not.toHaveAttribute('tabindex')
+    expect(textarea).not.toHaveAttribute('aria-disabled')
   })
 })
 
@@ -178,5 +186,36 @@ describe('Form - Field - Textarea (Formkit-BuildIn) - Translations', () => {
     })
 
     expect(wrapper.getByLabelText('Anderer Text Example Placeholder')).toBeInTheDocument()
+  })
+})
+
+describe('Form - Field - Messages - Translations', () => {
+  it('translates a message set from outside, e.g. a server side user error', async () => {
+    i18n.setTranslationMap(
+      new Map([
+        [
+          'These permissions are invalid because they would lock you out.',
+          'Ungültige Berechtigungen.',
+        ],
+      ]),
+    )
+
+    const wrapper = renderComponent(FormKit, {
+      ...wrapperParameters,
+      props: {
+        name: 'textarea',
+        type: 'textarea',
+        id: 'messages-textarea',
+        label: 'Body',
+      },
+    })
+
+    getNode('messages-textarea')!.setErrors([
+      'These permissions are invalid because they would lock you out.',
+    ])
+
+    // The backend sends the source string — it only marks it for extraction — so the field has to
+    //   translate it, like the form level messages do.
+    expect(await wrapper.findByText('Ungültige Berechtigungen.')).toBeInTheDocument()
   })
 })

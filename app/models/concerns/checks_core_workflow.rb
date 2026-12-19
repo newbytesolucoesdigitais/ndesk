@@ -3,11 +3,25 @@
 module ChecksCoreWorkflow
   extend ActiveSupport::Concern
 
+  # keep in sync with App.Model@_validate_is_empty
+  EMPTY_VALUES = [nil, {}, [], [''], ''].freeze
+
   included do
     before_create :validate_workflows
     before_update :validate_workflows
 
     attr_accessor :screen
+  end
+
+  # For saves the system makes on a record already validated in this request (article counters):
+  #   they change no user input, so the screen's workflows need not run again.
+  def without_core_workflow_validation
+    previous_screen = screen
+    @screen = nil
+
+    yield
+  ensure
+    @screen = previous_screen
   end
 
   private
@@ -23,6 +37,12 @@ module ChecksCoreWorkflow
     def core_workflow_admin_screens(*screens)
       @core_workflow_admin_screens ||= screens
     end
+
+    # defines which permissions may use core workflow for this object; admins
+    # are always allowed, additional (lower) permissions can be granted here.
+    def core_workflow_permission(*permissions)
+      @core_workflow_permission ||= (['admin'] + permissions).uniq
+    end
   end
 
   def validate_workflows
@@ -35,7 +55,7 @@ module ChecksCoreWorkflow
                                             'class_name' => self.class.to_s,
                                             'screen'     => screen,
                                             'params'     => attributes
-                                          }, user: UserInfo.current_user, assets: false)
+                                          }, user: UserInfo.current_user, assets: false, policy: false)
 
     check_restrict_values(perform_result)
     check_mandatory(perform_result)
@@ -64,7 +84,7 @@ module ChecksCoreWorkflow
       next if field_visible?(perform_result, key)
       next if !field_mandatory?(perform_result, key)
       next if !column_empty?(key)
-      next if !colum_default?(key)
+      next if column_default?(key)
 
       raise Exceptions::ApplicationModel.new(self, "Missing required value for field '#{key}'!")
     end
@@ -79,10 +99,10 @@ module ChecksCoreWorkflow
   end
 
   def column_empty?(key)
-    self[key].nil? || ([true, false].exclude?(self[key]) && self[key].blank?)
+    EMPTY_VALUES.include?(self[key])
   end
 
-  def colum_default?(key)
-    self.class.column_defaults[key].nil?
+  def column_default?(key)
+    EMPTY_VALUES.exclude?(self.class.column_defaults[key])
   end
 end

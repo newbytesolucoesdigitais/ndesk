@@ -65,8 +65,7 @@ class App.TaskbarWidget extends App.CollectionController
     # carregadas: recarrega o documento da sessão (força — cobre troca de usuário
     # sem reload de página) e reconcilia
     @controllerBind('taskbar:init', =>
-      App.TaskbarCollections.init(force: true)
-      App.TaskbarCollections.reconcile(_.map(App.TaskManager.all(), (task) -> task.key))
+      App.TaskbarCollections.restore()
       @queue.push ['renderAll']
       @uIRunner()
     )

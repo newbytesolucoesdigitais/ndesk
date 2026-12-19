@@ -29,7 +29,7 @@ returns
       end
 
       if params.nil?
-        raise Exceptions::UnprocessableEntity, "No params for #{self}!"
+        raise Exceptions::UnprocessableContent, "No params for #{self}!"
       end
 
       # cleanup each member of array
@@ -58,12 +58,12 @@ returns
 
       # only use object attributes
       clean_params = ActiveSupport::HashWithIndifferentAccess.new
-      new.attributes.each_key do |attribute|
+      attribute_names.each do |attribute|
         next if !data.key?(attribute)
 
         # check reference records, referenced by _id attributes
         if attribute_associations[attribute].present? && data[attribute].present? && !attribute_associations[attribute].klass.lookup(id: data[attribute])
-          raise Exceptions::UnprocessableEntity, "Invalid value for param '#{attribute}': #{data[attribute].inspect}" if exceptions
+          raise Exceptions::UnprocessableContent, "Invalid value for param '#{attribute}': #{data[attribute].inspect}" if exceptions
 
           next
         end
@@ -71,7 +71,7 @@ returns
         clean_params[attribute] = data[attribute]
       end
 
-      clean_params['form_id'] = data['form_id'] if data.key?('form_id') && new.respond_to?(:form_id)
+      clean_params['form_id'] = data['form_id'] if data.key?('form_id') && method_defined?(:form_id)
 
       if inside_nested
         clean_params['id'] = params[:id] if params[:id].present?

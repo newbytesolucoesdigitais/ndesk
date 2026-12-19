@@ -5,7 +5,7 @@ import { computed } from 'vue'
 
 import CommonOrganizationAvatar from '#shared/components/CommonOrganizationAvatar/CommonOrganizationAvatar.vue'
 import type { AvatarOrganization } from '#shared/components/CommonOrganizationAvatar/index.ts'
-import ObjectAttributes from '#shared/components/ObjectAttributes/ObjectAttributes.vue'
+import EntityAttributes from '#shared/components/EntityAttributes/EntityAttributes.vue'
 import { useOnlineNotificationSeen } from '#shared/composables/useOnlineNotification/useOnlineNotificationSeen.ts'
 import { useOrganizationDetail } from '#shared/entities/organization/composables/useOrganizationDetail.ts'
 import { useErrorHandler } from '#shared/errors/useErrorHandler.ts'
@@ -37,8 +37,8 @@ const {
   organization,
   organizationMembers,
   loading,
-  objectAttributes,
-  organizationQuery,
+  loadingWithoutCachedResult,
+  entityAttributes,
   fetchMoreMembers,
 } = useOrganizationDetail(organizationId, 3, 100, errorCallback)
 
@@ -51,7 +51,7 @@ useHeader({
   backUrl: '/',
   actionTitle: __('Edit'),
   actionHidden: computed(() => organization.value == null || !organization.value.policy.update),
-  refetch: computed(() => organization.value != null && organizationQuery.loading().value),
+  refetch: computed(() => organization.value != null && loading.value),
   onAction() {
     if (!organization.value || !organization.value.policy.update) return
     openEditOrganizationDialog(organization.value)
@@ -73,9 +73,9 @@ const ticketData = computed(() => getTicketData(organization.value))
       </div>
     </div>
 
-    <ObjectAttributes
+    <EntityAttributes
       :object="organization"
-      :attributes="objectAttributes"
+      :attributes="entityAttributes"
       :skip-attributes="['name']"
     />
 
@@ -89,5 +89,9 @@ const ticketData = computed(() => getTicketData(organization.value))
       :tickets-link-query="ticketData.query"
     />
   </div>
-  <CommonLoader v-else-if="loading" class="w-full p-4" :loading="loading" />
+  <CommonLoader
+    v-else-if="loadingWithoutCachedResult"
+    class="w-full p-4"
+    :loading="loadingWithoutCachedResult"
+  />
 </template>

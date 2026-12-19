@@ -2,7 +2,7 @@ import * as Types from '#shared/graphql/types.ts';
 
 import gql from 'graphql-tag';
 import { ErrorsFragmentDoc } from '../../../../../../shared/graphql/fragments/errors.api';
-import * as VueApolloComposable from '@vue/apollo-composable';
+import * as VueApolloComposable from '@vue/apollo-composable/compat';
 import * as VueCompositionApi from 'vue';
 export type ReactiveFunction<TParam> = () => TParam;
 
@@ -16,6 +16,10 @@ export const TicketExternalReferencesIssueTrackerItemAddDocument = gql`
     issueTrackerItem {
       assignees
       issueId
+      issueType {
+        color
+        name
+      }
       labels {
         color
         textColor

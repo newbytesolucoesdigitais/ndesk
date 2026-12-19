@@ -3,7 +3,7 @@
 import { mockGraphQLApi } from '#tests/support/mock-graphql-api.ts'
 import { nullableMock } from '#tests/support/utils.ts'
 
-import { ObjectManagerFrontendAttributesDocument } from '#shared/entities/object-attributes/graphql/queries/objectManagerFrontendAttributes.api.ts'
+import { ObjectManagerFrontendAttributesDocument } from '#shared/entities/core/attributes/graphql/queries/objectManagerFrontendAttributes.api.ts'
 import type {
   ObjectManagerFrontendAttributesPayload,
   OrganizationQuery,
@@ -12,7 +12,7 @@ import { convertToGraphQLId } from '#shared/graphql/utils.ts'
 import type { ConfidentTake } from '#shared/types/utils.ts'
 
 export const defaultOrganization = (): ConfidentTake<OrganizationQuery, 'organization'> =>
-  nullableMock({
+  nullableMock<ConfidentTake<OrganizationQuery, 'organization'>>({
     __typename: 'Organization',
     id: convertToGraphQLId('Organization', 100),
     internalId: 100,

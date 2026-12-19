@@ -6,7 +6,7 @@ RSpec.describe Service::Template::Interpolation::Interpolator::Webhook do
 
   # rubocop:disable Lint/InterpolationCheck
   describe '#execute' do
-    subject(:execute) { described_class.new(template: template, tracks: tracks, additional_track_generate_data: webhook_data).execute }
+    subject(:service_result) { described_class.execute(template: template, tracks: tracks, additional_track_generate_data: webhook_data) }
 
     let(:ticket)                   { create(:ticket, time_unit: 123) }
     let(:article)                  { create(:ticket_article, body: "Text with\nnew line.") }
@@ -26,7 +26,7 @@ RSpec.describe Service::Template::Interpolation::Interpolator::Webhook do
       let(:json_data) { {} }
 
       it 'returns an empty JSON object' do
-        expect(execute).to eq(json_data)
+        expect(service_result).to eq(json_data)
       end
     end
 
@@ -35,7 +35,7 @@ RSpec.describe Service::Template::Interpolation::Interpolator::Webhook do
       let(:json_data) { { 'ticket' => '#{}' } }
 
       it 'returns the placeholder' do
-        expect(execute).to eq(json_data)
+        expect(service_result).to eq(json_data)
       end
     end
 
@@ -44,7 +44,7 @@ RSpec.describe Service::Template::Interpolation::Interpolator::Webhook do
       let(:json_data) { { 'ticket' => '#{ticket.title', 'article' => '#{article.id article.note}' } }
 
       it 'returns the placeholder' do
-        expect(execute).to eq(json_data)
+        expect(service_result).to eq(json_data)
       end
     end
 
@@ -53,7 +53,7 @@ RSpec.describe Service::Template::Interpolation::Interpolator::Webhook do
       let(:json_data) { { 'ticket' => '#{no object provided}' } }
 
       it 'returns the placeholder reporting "no object provided"' do
-        expect(execute).to eq(json_data)
+        expect(service_result).to eq(json_data)
       end
 
     end
@@ -63,7 +63,7 @@ RSpec.describe Service::Template::Interpolation::Interpolator::Webhook do
       let(:json_data) { { 'user' => '#{user / no such object}' } }
 
       it 'returns the placehodler reporting "no such object"' do
-        expect(execute).to eq(json_data)
+        expect(service_result).to eq(json_data)
       end
     end
 
@@ -72,7 +72,7 @@ RSpec.describe Service::Template::Interpolation::Interpolator::Webhook do
       let(:json_data) { { 'ticket' => '#{ticket / missing method}', 'Article' => '#{article / missing method}' } }
 
       it 'returns the placeholder reporting "missing method"' do
-        expect(execute).to eq(json_data)
+        expect(service_result).to eq(json_data)
       end
     end
 
@@ -81,7 +81,7 @@ RSpec.describe Service::Template::Interpolation::Interpolator::Webhook do
       let(:json_data) { { 'ticket' => '#{ticket.articles / no such method}' } }
 
       it 'returns the placeholder reporting "no such method"' do
-        expect(execute).to eq(json_data)
+        expect(service_result).to eq(json_data)
       end
     end
 
@@ -90,7 +90,7 @@ RSpec.describe Service::Template::Interpolation::Interpolator::Webhook do
       let(:json_data) { { 'ticket.owner' => '#{ticket.owner.password / no such method}' } }
 
       it 'returns the placeholder reporting "no such method"' do
-        expect(execute).to eq(json_data)
+        expect(service_result).to eq(json_data)
       end
     end
 
@@ -99,7 +99,7 @@ RSpec.describe Service::Template::Interpolation::Interpolator::Webhook do
       let(:json_data) { { 'ticket.owner' => '#{ticket.destroy! / no such method}' } }
 
       it 'returns the placeholder reporting "no such method"' do
-        expect(execute).to eq(json_data)
+        expect(service_result).to eq(json_data)
       end
     end
 
@@ -108,7 +108,7 @@ RSpec.describe Service::Template::Interpolation::Interpolator::Webhook do
       let(:json_data) { { 'ticket' => '#{ticket.group / no such method}' } }
 
       it 'returns the placeholder reporting "no such method"' do
-        expect(execute).to eq(json_data)
+        expect(service_result).to eq(json_data)
       end
     end
 
@@ -117,7 +117,7 @@ RSpec.describe Service::Template::Interpolation::Interpolator::Webhook do
       let(:json_data) { { 'ticket' => '#{ticket.1_article / no such method}' } }
 
       it 'returns the placeholder reporting "no such method"' do
-        expect(execute).to eq(json_data)
+        expect(service_result).to eq(json_data)
       end
     end
 
@@ -126,7 +126,7 @@ RSpec.describe Service::Template::Interpolation::Interpolator::Webhook do
       let(:json_data) { { 'ticket.id' => ticket.id } }
 
       it 'returns the determined value' do
-        expect(execute).to eq(json_data)
+        expect(service_result).to eq(json_data)
       end
     end
 
@@ -145,7 +145,7 @@ RSpec.describe Service::Template::Interpolation::Interpolator::Webhook do
       end
 
       it 'returns an empty string' do
-        expect(execute).to eq(json_data)
+        expect(service_result).to eq(json_data)
       end
     end
 
@@ -164,7 +164,7 @@ RSpec.describe Service::Template::Interpolation::Interpolator::Webhook do
       end
 
       it 'returns the determined value' do
-        expect(execute).to eq(json_data)
+        expect(service_result).to eq(json_data)
       end
     end
 
@@ -186,8 +186,8 @@ RSpec.describe Service::Template::Interpolation::Interpolator::Webhook do
         }
       end
 
-      it 'returns the placeholder reporting "no such method"' do
-        expect(execute).to eq(json_data)
+      it 'interpolates all attributes' do
+        expect(service_result).to eq(json_data)
       end
     end
 
@@ -234,7 +234,7 @@ RSpec.describe Service::Template::Interpolation::Interpolator::Webhook do
       end
 
       it 'returns a valid JSON payload' do
-        expect(execute).to eq(json_data)
+        expect(service_result).to eq(json_data)
       end
     end
 
@@ -244,7 +244,40 @@ RSpec.describe Service::Template::Interpolation::Interpolator::Webhook do
       let(:json_data)   { { 'ticket.title' => 'Test "Title"' } }
 
       it 'returns the determined value' do
-        expect(execute).to eq(json_data)
+        expect(service_result).to eq(json_data)
+      end
+    end
+
+    context 'when the replacement value contains backslashes' do
+      let(:ticket)    { create(:ticket, title: 'C:\dir and "quote"') }
+      let(:template)  { { 'ticket.title' => '#{ticket.title}' }.to_json }
+      let(:json_data) { { 'ticket.title' => 'C:\dir and "quote"' } }
+
+      it 'escapes them into valid JSON and round-trips the value' do
+        expect(service_result).to eq(json_data)
+      end
+    end
+
+    context 'when the replacement value contains control characters' do
+      let(:value)     { "echo $(date +\\%H)\vvt\bbs\u0001ctl\ttab\nnl" }
+      let(:article)   { create(:ticket_article, body: value) }
+      let(:template)  { { 'article.body' => '#{article.body}' }.to_json }
+      let(:json_data) { { 'article.body' => value } }
+
+      it 'escapes them into valid JSON and round-trips the value' do
+        expect(service_result).to eq(json_data)
+      end
+    end
+
+    context 'when the replacement value contains invalid UTF-8' do
+      let(:ticket)    { create(:ticket) }
+      let(:template)  { { 'ticket.note' => '#{ticket.title}' }.to_json }
+      let(:json_data) { { 'ticket.note' => "bad\uFFFDbyte" } }
+
+      before { allow(ticket).to receive(:title).and_return("bad\xFFbyte") }
+
+      it 'replaces the invalid bytes and returns valid JSON' do
+        expect(service_result).to eq(json_data)
       end
     end
 
@@ -270,7 +303,7 @@ RSpec.describe Service::Template::Interpolation::Interpolator::Webhook do
           end
 
           it 'returns the determined value' do
-            expect(execute).to eq(json_data)
+            expect(service_result).to eq(json_data)
           end
         end
 
@@ -287,7 +320,7 @@ RSpec.describe Service::Template::Interpolation::Interpolator::Webhook do
           end
 
           it 'returns the determined value' do
-            expect(execute).to eq(json_data)
+            expect(service_result).to eq(json_data)
           end
         end
       end
@@ -312,6 +345,16 @@ RSpec.describe Service::Template::Interpolation::Interpolator::Webhook do
         end
         let(:create_object_manager_attribute) do
           create(:object_manager_attribute_autocompletion_ajax_external_data_source, name: object_manager_attribute_name)
+        end
+
+        include_examples 'check different usage'
+      end
+
+      context 'when a date attribute is used inside the ticket' do
+        let(:object_manager_attribute_name)  { 'date_attribute' }
+        let(:object_manager_attribute_value) { '2026-06-24' }
+        let(:create_object_manager_attribute) do
+          create(:object_manager_attribute_date, name: object_manager_attribute_name)
         end
 
         include_examples 'check different usage'
@@ -345,11 +388,15 @@ RSpec.describe Service::Template::Interpolation::Interpolator::Webhook do
         end
 
         it 'returns a valid json with a notification factory generated information"', :aggregate_failures do
-          expect(execute['subject']).to eq(ticket.title)
-          expect(execute['body']).to eq(article.body_as_text)
-          expect(execute['link']).to match(%r{http.*#ticket/zoom/#{ticket.id}$})
-          expect(execute['message']).to include('Created by')
-          expect(execute['changes']).to include('State: new')
+          expect(service_result['subject']).to eq(ticket.title)
+          expect(service_result['body']).to eq(article.body_as_text)
+          expect(service_result['link']).to match(%r{http.*#ticket/zoom/#{ticket.id}$})
+          expect(service_result['message']).to include('Created by')
+          expect(service_result['changes']).to include('State: new')
+        end
+
+        it 'separates the changes with real line breaks (#6449)' do
+          expect(service_result['changes']).to eq("* Group: #{ticket.group.name}\n* Owner: #{ticket.owner.fullname}\n* State: new")
         end
       end
 
@@ -364,11 +411,11 @@ RSpec.describe Service::Template::Interpolation::Interpolator::Webhook do
         end
 
         it 'returns a valid json with a notification factory generated information"', :aggregate_failures do
-          expect(execute['subject']).to eq(ticket.title)
-          expect(execute['body']).to eq(article.body_as_text)
-          expect(execute['link']).to match(%r{http.*#ticket/zoom/#{ticket.id}$})
-          expect(execute['message']).to include('Updated by')
-          expect(execute['changes']).to include('state: open -> closed')
+          expect(service_result['subject']).to eq(ticket.title)
+          expect(service_result['body']).to eq(article.body_as_text)
+          expect(service_result['link']).to match(%r{http.*#ticket/zoom/#{ticket.id}$})
+          expect(service_result['message']).to include('Updated by')
+          expect(service_result['changes']).to include('state: open -> closed')
         end
 
         context 'without changes' do
@@ -381,10 +428,10 @@ RSpec.describe Service::Template::Interpolation::Interpolator::Webhook do
           end
 
           it 'returns a valid json with a notification factory generated information"', :aggregate_failures do
-            expect(execute['subject']).to eq(ticket.title)
-            expect(execute['body']).to eq(article.body_as_text)
-            expect(execute['link']).to match(%r{http.*#ticket/zoom/#{ticket.id}$})
-            expect(execute['message']).to include('Updated by')
+            expect(service_result['subject']).to eq(ticket.title)
+            expect(service_result['body']).to eq(article.body_as_text)
+            expect(service_result['link']).to match(%r{http.*#ticket/zoom/#{ticket.id}$})
+            expect(service_result['message']).to include('Updated by')
           end
         end
       end
@@ -400,10 +447,10 @@ RSpec.describe Service::Template::Interpolation::Interpolator::Webhook do
         end
 
         it 'returns a valid json with a notification factory generated information"', :aggregate_failures do
-          expect(execute['subject']).to eq(ticket.title)
-          expect(execute['body']).to eq(article.body_as_text)
-          expect(execute['link']).to match(%r{http.*#ticket/zoom/#{ticket.id}$})
-          expect(execute['message']).to include('Last updated at')
+          expect(service_result['subject']).to eq(ticket.title)
+          expect(service_result['body']).to eq(article.body_as_text)
+          expect(service_result['link']).to match(%r{http.*#ticket/zoom/#{ticket.id}$})
+          expect(service_result['message']).to include('Last updated at')
         end
       end
 
@@ -417,11 +464,11 @@ RSpec.describe Service::Template::Interpolation::Interpolator::Webhook do
         end
 
         it 'returns a valid json with a notification factory generated information"', :aggregate_failures do
-          expect(execute['subject']).to eq(ticket.title)
-          expect(execute['body']).to eq(article.body_as_text)
-          expect(execute['link']).to match(%r{http.*#ticket/zoom/#{ticket.id}$})
-          expect(execute['message']).to include('Escalated at')
-          expect(execute['changes']).to include('has been escalated since')
+          expect(service_result['subject']).to eq(ticket.title)
+          expect(service_result['body']).to eq(article.body_as_text)
+          expect(service_result['link']).to match(%r{http.*#ticket/zoom/#{ticket.id}$})
+          expect(service_result['message']).to include('Escalated at')
+          expect(service_result['changes']).to include('has been escalated since')
         end
       end
 
@@ -435,11 +482,11 @@ RSpec.describe Service::Template::Interpolation::Interpolator::Webhook do
         end
 
         it 'returns a valid json with a notification factory generated information"', :aggregate_failures do
-          expect(execute['subject']).to eq(ticket.title)
-          expect(execute['body']).to eq(article.body_as_text)
-          expect(execute['link']).to match(%r{http.*#ticket/zoom/#{ticket.id}$})
-          expect(execute['message']).to include('Will escalate at')
-          expect(execute['changes']).to include('will escalate at')
+          expect(service_result['subject']).to eq(ticket.title)
+          expect(service_result['body']).to eq(article.body_as_text)
+          expect(service_result['link']).to match(%r{http.*#ticket/zoom/#{ticket.id}$})
+          expect(service_result['message']).to include('Will escalate at')
+          expect(service_result['changes']).to include('will escalate at')
         end
       end
 
@@ -453,11 +500,11 @@ RSpec.describe Service::Template::Interpolation::Interpolator::Webhook do
         end
 
         it 'returns a valid json with a notification factory generated information"', :aggregate_failures do
-          expect(execute['subject']).to eq(ticket.title)
-          expect(execute['body']).to eq(article.body_as_text)
-          expect(execute['link']).to match(%r{http.*#ticket/zoom/#{ticket.id}$})
-          expect(execute['message']).to include('Reminder reached!')
-          expect(execute['changes']).to include('reminder reached for')
+          expect(service_result['subject']).to eq(ticket.title)
+          expect(service_result['body']).to eq(article.body_as_text)
+          expect(service_result['link']).to match(%r{http.*#ticket/zoom/#{ticket.id}$})
+          expect(service_result['message']).to include('Reminder reached!')
+          expect(service_result['changes']).to include('reminder reached for')
         end
       end
 
@@ -475,10 +522,10 @@ RSpec.describe Service::Template::Interpolation::Interpolator::Webhook do
         let(:tracks)  { { ticket:, article: } }
 
         it 'returns a valid json with a notification factory generated information"', :aggregate_failures do
-          expect(execute['subject']).to eq(ticket.title)
-          expect(execute['body']).to be_empty
-          expect(execute['link']).to match(%r{http.*#ticket/zoom/#{ticket.id}$})
-          expect(execute['message']).to include('Last updated at')
+          expect(service_result['subject']).to eq(ticket.title)
+          expect(service_result['body']).to be_empty
+          expect(service_result['link']).to match(%r{http.*#ticket/zoom/#{ticket.id}$})
+          expect(service_result['message']).to include('Last updated at')
         end
       end
     end
@@ -493,30 +540,14 @@ RSpec.describe Service::Template::Interpolation::Interpolator::Webhook do
       end
       let(:template) { Service::Template::Interpolation::Interpolator::Webhook::Track::PreDefinedWebhook.payload('Mattermost') }
 
-      it 'returns a valid json with webhook information"', :aggregate_failures do
+      it 'returns a valid json with webhook information', :aggregate_failures do
         info = webhook.preferences[:pre_defined_webhook]
 
-        expect(execute[:channel]).to eq(info[:channel])
-        expect(execute[:icon_url]).to eq(info[:icon_url])
-      end
-
-      context 'when event has no changes' do
-        let(:event) do
-          {
-            type:      'info',
-            execution: 'trigger',
-            changes:   { 'state' => %w[open closed] },
-            user_id:   1,
-          }
-        end
-
-        it "returns a valid json with webhook information without 'attachments'", :aggregate_failures do
-          info = webhook.preferences[:pre_defined_webhook]
-
-          expect(execute[:channel]).to eq(info[:channel])
-          expect(execute[:icon_url]).to eq(info[:icon_url])
-          expect(execute).to not_include(:attachments)
-        end
+        expect(service_result).to include(
+          'channel'  => info['messaging_channel'],
+          'username' => info['messaging_username'],
+          'icon_url' => info['messaging_icon_url'],
+        )
       end
 
       context 'when pre-defined webhook has no additional values' do
@@ -530,8 +561,44 @@ RSpec.describe Service::Template::Interpolation::Interpolator::Webhook do
         let(:template) { Service::Template::Interpolation::Interpolator::Webhook::Track::PreDefinedWebhook.payload('Slack') }
 
         it 'returns a valid json with webhook information"', :aggregate_failures do
-          expect(execute['text']).to eq("# #{ticket.title}")
+          expect(service_result['text']).to eq("# #{ticket.title}")
         end
+      end
+    end
+  end
+
+  describe '#execute with mode: :url' do
+    subject(:service_result) { described_class.execute(template: template, tracks: tracks, mode: :url) }
+
+    let(:ticket)  { create(:ticket) }
+    let(:article) { create(:ticket_article) }
+    let(:tracks)  { { ticket:, article: } }
+
+    context 'when the template contains multiple variables' do
+      let(:template) { 'http://api.example.com/webhook/tickets/#{ticket.id}?number=#{ticket.number}' }
+
+      it 'interpolates all values' do
+        expect(service_result).to eq("http://api.example.com/webhook/tickets/#{ticket.id}?number=#{ticket.number}")
+      end
+    end
+
+    # Regression: user-controlled fields must not be able to inject additional
+    # query parameters or alter the request target via URL meta-characters.
+    context 'when a user-controlled value attempts query-parameter injection' do
+      let(:ticket)   { create(:ticket, title: 'evil&redirect=https://attacker.example.com/&x=') }
+      let(:template) { 'http://api.example.com/webhook?title=#{ticket.title}' }
+
+      it 'URL-encodes the value so injected separators are neutralized' do
+        expect(service_result).to eq("http://api.example.com/webhook?title=#{CGI.escape(ticket.title)}")
+      end
+    end
+
+    context 'when a user-controlled value attempts host manipulation' do
+      let(:ticket)   { create(:ticket, title: '@attacker.example.com') }
+      let(:template) { 'http://api.example.com/webhook/#{ticket.title}' }
+
+      it 'URL-encodes the @ so the host cannot be hijacked' do
+        expect(service_result).to eq('http://api.example.com/webhook/%40attacker.example.com')
       end
     end
   end

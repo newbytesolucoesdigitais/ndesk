@@ -1,7 +1,16 @@
 # Copyright (C) 2012-2026 Zammad Foundation, https://zammad-foundation.org/
 
-class Service::Ticket::Article::Create < Service::BaseWithCurrentUser
-  def execute(article_data:, ticket:)
+class Service::Ticket::Article::Create < Service::Base
+  requires_current_user!
+
+  attr_reader :article_data, :ticket
+
+  def initialize(article_data:, ticket:)
+    @article_data = article_data
+    @ticket = ticket
+  end
+
+  def execute
     article_data.delete(:ticket_id)
 
     attachments_raw     = article_data.delete(:attachments) || {}
@@ -17,9 +26,15 @@ class Service::Ticket::Article::Create < Service::BaseWithCurrentUser
 
       transform_article(article, attachments_raw, subtype)
 
-      article.save!
+      # Article and accounted time are stored in one transaction, so that the
+      #   'after_create_commit' subscription trigger of the article fires only once
+      #   the accounted time is available for the clients as well.
+      ActiveRecord::Base.transaction do
+        article.save!
 
-      time_accounting(article, time_unit, accounted_time_type)
+        time_accounting(article, time_unit, accounted_time_type)
+      end
+
       form_id_cleanup(attachments_raw)
     end
   end
@@ -66,6 +81,9 @@ class Service::Ticket::Article::Create < Service::BaseWithCurrentUser
     article_data.delete :origin_by_id
 
     article_data[:internal] = false
+
+    # Article preferences are internal metadata; only trusted (agent) callers may set them.
+    article_data.delete :preferences
   end
 
   def transform_article(article, attachments_raw, subtype)

@@ -30,6 +30,11 @@ class User extends App.ControllerSubContent
       defaultOrder: 'DESC'
       searchBar: true
       searchQuery: @search_query
+      searchShortcuts: [
+        { query: 'active:false', label: __('Inactive only') }
+        { query: 'vip:true', label: __('VIP only') }
+        { query: 'last_login:>now-7d', label: __('Logged in within last 7 days') }
+      ]
       filterMenu: [
         {
           name: 'Roles',
@@ -64,6 +69,7 @@ class User extends App.ControllerSubContent
               display: __('View from user\'s perspective')
               icon: 'switchView '
               class: 'create js-switchTo'
+              available: (user) -> user.active
               callback: (id) =>
                 @disconnectClient()
                 $('#app').hide().attr('style', 'display: none!important')
@@ -170,9 +176,11 @@ class App.ControllerGenericIndexUser extends App.ControllerGenericIndex
           navupdate: '#users'
         genericObject: 'User'
         container: @el.closest('.content')
-        handlers: [removeGroupPermissions, hideOrganizationHelp]
+        handlers: [removeGroupPermissions, hideOrganizationHelp, App.FormHandlerUserPasswordChangeHint.run]
         screen: 'edit'
         veryLarge: true
+        saveHeaders: @saveHeaders
+        callback: @afterSave
         contentFormParams: ->
           @item.group_ids = undefined if not @item.active # do not submit empty group_ids if user is inactive
           @item
@@ -205,10 +213,11 @@ class App.ControllerGenericIndexUser extends App.ControllerGenericIndex
           ui = @
           @item.save(
             removedFields: @controller.removedFields(@controller.form)
-            done: ->
+            headers:       @saveHeaders?()
+            done: (settings, xhr) ->
               if ui.callback
                 item = App[ ui.genericObject ].fullLocal(@id)
-                ui.callback(item)
+                ui.callback(item, xhr)
 
               if wasInactive and item.active
                 wasInactive = false

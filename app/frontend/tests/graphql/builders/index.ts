@@ -1,7 +1,5 @@
 // Copyright (C) 2012-2026 Zammad Foundation, https://zammad-foundation.org/
 
-import { createRequire } from 'node:module'
-
 import { faker } from '@faker-js/faker'
 import {
   Kind,
@@ -13,16 +11,17 @@ import {
   type NamedTypeNode,
 } from 'graphql'
 import { uniqBy } from 'lodash-es'
+import { afterEach } from 'vitest'
 
 import { convertToGraphQLId, getIdFromGraphQLId } from '#shared/graphql/utils.ts'
 import type { DeepPartial, DeepRequired } from '#shared/types/utils.ts'
 import getUuid from '#shared/utils/getUuid.ts'
 
+import introspection from '../../../../graphql/graphql_introspection.json'
+
 import logger from './logger.ts'
 import { generateGraphqlMockId, hasNodeParent, setNodeParent } from './utils.ts'
 
-const _require = createRequire(import.meta.url)
-const introspection = _require('../../../../graphql/graphql_introspection.json')
 // oxlint-disable no-use-before-define
 
 export interface ResolversMeta {
@@ -195,6 +194,9 @@ const getScalarValue = (
       return {}
     case 'UriHttpString':
       return faker.internet.url()
+    // TODO: Introduce a layer of abstraction for custom scalars to avoid hardcoding them here.
+    case 'KnowledgeBaseIconSet':
+      return 'FontAwesome'
     default:
       throw new Error(`not implemented for ${definition.name}`)
   }
@@ -297,8 +299,12 @@ const populateObjectFromVariables = (value: any, meta: ResolversMeta) => {
   }
 }
 
-const getObjectDefinitionFromUnion = (fieldDefinition: any) => {
+const getObjectDefinitionFromUnion = (fieldDefinition: any, defaults?: any) => {
   if (fieldDefinition.kind === 'UNION') {
+    // Resolve the type the mock declared, otherwise the random pick below populates
+    // the value with a different member's fields — leaving the fields the query
+    // selects for the declared type ungenerated.
+    if (defaults?.__typename) return getObjectDefinition(defaults.__typename)
     const unionDefinition = getUnionDefinition(fieldDefinition.name)
     const randomObjectDefinition = faker.helpers.arrayElement(unionDefinition.possibleTypes)
     return getObjectDefinition(randomObjectDefinition.name)
@@ -324,7 +330,7 @@ const buildObjectFromInformation = (
     }
   }
   if (!list) {
-    const typeDefinition = getObjectDefinitionFromUnion(field)
+    const typeDefinition = getObjectDefinitionFromUnion(field, defaults)
     return generateGqlValue(parent, fieldName, typeDefinition, defaults, meta)
   }
   if (defaults) {
@@ -495,6 +501,10 @@ const getUnionDefinition = (name: string) => {
     throw new Error(`Union definition not found for ${name}`)
   }
   return definition
+}
+
+export const getUnionPossibleTypeNames = (name: string) => {
+  return getUnionDefinition(name).possibleTypes.map((possibleType) => possibleType.name)
 }
 
 const getEnumDefinition = (name: string) => {

@@ -3,7 +3,8 @@ x-shared:
     build:
       context: .
       args:
-        COMMIT_SHA: "${COOLIFY_BRANCH:-newbyte-stable}"
+        # The Dockerfile of Zammad 7.3 only accepts 8 to 40 hexadecimal characters.
+        COMMIT_SHA: "${SOURCE_COMMIT:-00000000}"
     environment: &zammad-environment
       MEMCACHE_SERVERS: "${SERVICE_NAME_ZAMMAD_MEMCACHED:-zammad-memcached}:11211"
       ZAMMAD_RAILSSERVER_HOST: "${SERVICE_NAME_ZAMMAD_RAILSSERVER:-zammad-railsserver}"

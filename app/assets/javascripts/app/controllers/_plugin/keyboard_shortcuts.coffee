@@ -107,6 +107,7 @@ class App.KeyboardShortcutPlugin extends App.Controller
 
                 $(document).on('keydown.shortcuts', {keys: modifier}, (e) =>
                   return if App.KeyboardShortcutPlugin.isDisabled()
+                  return if shortcut.setting && !App.Config.get(shortcut.setting)
                   return if shortcut.onlyOutsideInputs && App.KeyboardShortcutPlugin.isInput()
                   return if shortcut.onlyWithoutSelection && App.KeyboardShortcutPlugin.hasSelection()
                   e.preventDefault()
@@ -125,6 +126,7 @@ class App.KeyboardShortcutPlugin extends App.Controller
       for area in areas
         for item in area.content
           for shortcut in item.shortcuts
+            continue if shortcut.setting && !App.Config.get(shortcut.setting)
             if shortcut.globalEvent is e
               shortcut.callback(shortcut)
     )
@@ -145,6 +147,7 @@ App.Config.set(
               hotkeys: [true, false]
               onlyOutsideInputs: true
               description: __('Dashboard')
+              setting: 'dashboard'
               globalEvent: 'dashboard'
               callback: ->
                 $('#global-search').trigger('blur')
@@ -480,7 +483,7 @@ App.Config.set(
               callback: ->
                 App.Event.trigger('keyboard_shortcuts_close')
                 lastArticleWithReply = $('.active.content .ticket-article .icon-reply').last()
-                lastArticleWithReplyAll = lastArticleWithReply.parent().find('.icon-reply-all')
+                lastArticleWithReplyAll = lastArticleWithReply.closest('.article-actions').find('.icon-reply-all')
                 if lastArticleWithReplyAll.get(0)
                   lastArticleWithReplyAll.trigger('click')
                   return
@@ -516,7 +519,19 @@ App.Config.set(
                 App.Event.trigger('keyboard_shortcuts_close')
                 return if !$('.active.content .edit').get(0)
 
-                $('.active.content .edit [name="state_id"]').val(4).trigger('change')
+                default_close = App.TicketState.findByAttribute('default_close', true)
+                return if not default_close
+
+                # In case of a pending state, pre-fill pending time with a default value (e.g. 3 days from now),
+                #   in order to prevent the validation error of missing pending time.
+                #   Do this before setting the state itself, so we can expect just a single core workflow run.
+                if default_close.next_state_id
+                  now = new Date()
+                  pending_time = new Date()
+                  pending_time.setDate(now.getDate() + 3)
+                  $('.active.content .edit [name="{datetime}pending_time"]').val(pending_time.toISOString())
+
+                $('.active.content .edit [name="state_id"]').val(default_close.id).trigger('change')
 
                 # Waiting for the core workflow to be executed (for example, the pending time field is no longer visible).
                 interval = setInterval ->

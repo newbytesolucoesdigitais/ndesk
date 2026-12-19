@@ -26,7 +26,7 @@ RSpec.describe Service::Csat::Stats, :aggregate_failures do
   end
 
   it 'computes overall count and per-dimension count, average and distribution' do
-    result = described_class.new({}).execute
+    result = described_class.execute({})
     expect(result[:overall][:count]).to eq(3)
 
     expect(result[:overall][:service][:count]).to eq(3)
@@ -40,7 +40,7 @@ RSpec.describe Service::Csat::Stats, :aggregate_failures do
   end
 
   it 'breaks down by agent with per-dimension averages and the resolution sample size' do
-    result = described_class.new({}).execute
+    result = described_class.execute({})
     a = result[:by_agent].find { |row| row[:agent_id] == agent_a.id }
     expect(a[:count]).to eq(2)
     expect(a[:count_resolution]).to eq(2)
@@ -56,12 +56,12 @@ RSpec.describe Service::Csat::Stats, :aggregate_failures do
 
   it 'computes the overall response rate from the finalized cohort' do
     create(:ticket, group:, customer:, owner: agent_a, state:) # finalized, unrated
-    result = described_class.new({}).execute
+    result = described_class.execute({})
     expect(result[:overall][:response_rate]).to eq(0.75) # 3 rated of 4 finalized
   end
 
   it 'filters by agent_id' do
-    result = described_class.new({ agent_id: agent_b.id }).execute
+    result = described_class.execute({ agent_id: agent_b.id })
     expect(result[:overall][:count]).to eq(1)
     expect(result[:by_agent].size).to eq(1)
   end

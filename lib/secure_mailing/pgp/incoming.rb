@@ -47,7 +47,7 @@ class SecureMailing::PGP::Incoming < SecureMailing::Backend::HandlerIncoming
     signature_part = signature_part_meta_check
     return if signature_part.nil?
 
-    verified_result(signature_part.body.decoded)
+    return if !verified_result(signature_part.body.decoded)
 
     set_article_preferences(
       operation: :sign,
@@ -135,20 +135,23 @@ class SecureMailing::PGP::Incoming < SecureMailing::Backend::HandlerIncoming
 
       begin
         pgp_tool.verify(verify_data, signature: signature)
+        true
       rescue => e
         set_article_preferences(
           operation: :sign,
           comment:   e.message,
         )
+        false
       end
     end
   end
 
   def verify_data
     raw_source = mail['raw']
-    parts = raw_source.split(%r{^--#{mail[:mail_instance].boundary}\s$})[1..-2]
+    parts = raw_source.split(%r{^--#{Regexp.escape(mail[:mail_instance].boundary)}[ \t]*\r?$})[1..-2]
 
-    "#{parts[0].strip}\r\n"
+    # Only the line break of the delimiter lines must be removed, all other whitespace is part of the signed data (RFC 2046).
+    parts[0].sub(%r{\A\r?\n}, '').sub(%r{\r?\n\z}, '')
   end
 
   def decryptable?
@@ -282,7 +285,7 @@ class SecureMailing::PGP::Incoming < SecureMailing::Backend::HandlerIncoming
   end
 
   def sign_keys
-    @sign_keys ||= pgp_keys(mail[:mail_instance].from.first, :sign, false)
+    @sign_keys ||= pgp_keys(original_from_email, :sign, false)
   end
 
   def decrypt_keys

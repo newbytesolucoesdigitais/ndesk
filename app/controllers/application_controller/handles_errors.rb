@@ -7,16 +7,27 @@ module ApplicationController::HandlesErrors
     rescue_from StandardError, with: :internal_server_error
     rescue_from 'ExecJS::RuntimeError', with: :internal_server_error
     rescue_from ActiveRecord::RecordNotFound, with: :not_found
-    rescue_from ActiveRecord::StatementInvalid, with: :unprocessable_entity
-    rescue_from ActiveRecord::RecordInvalid, with: :unprocessable_entity
-    rescue_from ActiveRecord::DeleteRestrictionError, with: :unprocessable_entity
-    rescue_from ArgumentError, with: :unprocessable_entity
-    rescue_from Exceptions::UnprocessableEntity, with: :unprocessable_entity
+    rescue_from ActiveRecord::StatementInvalid, with: :unprocessable_content
+    rescue_from ActiveRecord::RecordInvalid, with: :unprocessable_content
+    rescue_from ActiveRecord::DeleteRestrictionError, with: :unprocessable_content
+    rescue_from ArgumentError, with: :unprocessable_content
+    rescue_from Exceptions::UnprocessableContent, with: :unprocessable_content
     rescue_from Exceptions::NotAuthorized, with: :unauthorized
     rescue_from Exceptions::Forbidden, with: :forbidden
     rescue_from Pundit::NotAuthorizedError, with: :pundit_not_authorized_error
-    rescue_from Store::Provider::S3::Error, with: :unprocessable_entity
-    rescue_from Exceptions::MissingAttribute, Exceptions::InvalidAttribute, ActionController::ParameterMissing, with: :unprocessable_entity
+    rescue_from 'Store::Provider::S3::Error', with: :unprocessable_content
+    rescue_from Exceptions::MissingAttribute, Exceptions::InvalidAttribute, ActionController::ParameterMissing, with: :unprocessable_content
+    rescue_from ActionController::BadRequest, ActionDispatch::Http::Parameters::ParseError, with: :bad_request
+  end
+
+  def bad_request(e)
+    logger.error e
+    # unreadable params also hide the format default of the route
+    if (format = request.path_parameters[:format])
+      request.set_header('action_dispatch.request.formats', [Mime::Type.lookup_by_extension(format)])
+    end
+    respond_to_exception(e, :bad_request)
+    http_log
   end
 
   def not_found(e)
@@ -25,9 +36,9 @@ module ApplicationController::HandlesErrors
     http_log
   end
 
-  def unprocessable_entity(e)
+  def unprocessable_content(e)
     logger.error e
-    respond_to_exception(e, :unprocessable_entity)
+    respond_to_exception(e, :unprocessable_content)
     http_log
   end
 
@@ -63,14 +74,21 @@ module ApplicationController::HandlesErrors
     case exception
     when ActiveRecord::RecordNotFound
       not_found(exception)
-    when Exceptions::UnprocessableEntity
-      unprocessable_entity(exception)
+    when Exceptions::UnprocessableContent
+      unprocessable_content(exception)
     else
       forbidden(exception)
     end
   end
 
   private
+
+  # Rails raises these while parsing the params, before rescue_from handlers are reachable.
+  def process_action(*)
+    super
+  rescue ActionController::BadRequest, ActionDispatch::Http::Parameters::ParseError => e
+    bad_request(e)
+  end
 
   def respond_to_exception(e, status)
     status_code = Rack::Utils.status_code(status)
@@ -82,13 +100,14 @@ module ApplicationController::HandlesErrors
         @exception = e
         @message = errors[:error_human] || errors[:error] || param[:message]
         @traceback = !Rails.env.production?
-        file = Rails.public_path.join("#{status_code}#{'-mobile' if params[:controller] == 'mobile'}.html").open('r')
+        file = Rails.public_path.join("#{status_code}#{'-mobile' if request.path_parameters[:controller] == 'mobile'}.html").open('r')
         render inline: file.read, status: status, content_type: 'text/html' # rubocop:disable Rails/RenderInline
       end
     end
   end
 
   def humanize_error(e)
+    # binding.pry
     data = { error: e.message }
 
     if (base_error = e.try(:record)&.errors&.messages&.find { |key, _| key.match? %r{[\w+.]?base} }&.last&.last)
@@ -106,14 +125,15 @@ module ApplicationController::HandlesErrors
       data[:error]       = __('Authorization failed')
       data[:error_human] = data[:error]
     elsif e.instance_of?(Exceptions::InvalidAttribute)
-      data[:invalid_attribute] = { e.attribute => data[:error] }
-    elsif e.is_a?(Exceptions::UnprocessableEntity)
       data[:error_human] = data[:error]
-      data[:unprocessable_entity] = e.entity
+      data[:invalid_attribute] = { e.attribute => data[:error] }
+    elsif e.is_a?(Exceptions::UnprocessableContent)
+      data[:error_human] = data[:error]
+      data[:unprocessable_content] = e.content
     elsif e.is_a?(Exceptions::InvalidCSRFToken)
       data[:error_human] = data[:error]
       data[:invalid_csrf_token] = true
-    elsif [ActionController::RoutingError, ActiveRecord::RecordNotFound, Exceptions::NotAuthorized, Exceptions::Forbidden, Store::Provider::S3::Error, Authorization::Provider::AccountError, Exceptions::MissingAttribute, ActionController::ParameterMissing].include?(e.class)
+    elsif [ActionController::RoutingError, ActionController::BadRequest, ActionDispatch::Http::Parameters::ParseError, ActiveRecord::RecordNotFound, Exceptions::NotAuthorized, Exceptions::Forbidden, Store::Provider::S3::Error, Authorization::Provider::AccountError, Exceptions::MissingAttribute, ActionController::ParameterMissing].include?(e.class)
       data[:error_human] = data[:error]
     end
 

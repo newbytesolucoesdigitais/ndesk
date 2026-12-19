@@ -354,8 +354,14 @@ jobs:
 
             # `running` is not `serving`. A release that boots and then dies on
             # its first request reports success from docker's point of view, so
-            # ask the app itself. Same endpoint the infra runbooks use; 8080 is
+            # ask the app itself. 8080 is
             # the host-local nginx, closed to the world at DOCKER-USER.
+            #
+            # /signshow, not /getting_started: since Zammad 7.2 the latter needs
+            # admin.wizard on a system that is set up, so an anonymous probe would
+            # turn a healthy deploy red. /signshow answers 200 without a session and
+            # reads the settings from the database. The infra runbooks still probe
+            # /getting_started and need the same change.
             #
             # 3 minutes, not one: the only measured figure on this host is Rails
             # answering 46s after a WARM restart (infra runbook, 2026-09-16
@@ -365,7 +371,7 @@ jobs:
             code=""
             for _ in $(seq 18); do
               code="$(curl -fsS -o /dev/null -w '%{http_code}' --max-time 10 \
-                http://127.0.0.1:8080/api/v1/getting_started || true)"
+                http://127.0.0.1:8080/api/v1/signshow || true)"
               if [ "$code" = "200" ]; then break; fi
               sleep 10
             done

@@ -3,8 +3,10 @@
 import { createApp } from 'vue'
 
 import '#desktop/styles/main.css'
+import '#desktop/styles/custom/index.ts'
 
 import { initializeAppName } from '#shared/composables/useAppName.ts'
+import { initializeDefaultEntityAttributes } from '#shared/entities/core/attributes/composables/useEntityAttributes.ts'
 import { initializeTwoFactorPlugins } from '#shared/entities/two-factor/composables/initializeTwoFactorPlugins.ts'
 import initializeGlobalComponents from '#shared/initializer/globalComponents.ts'
 import initializeGlobalProperties from '#shared/initializer/globalProperties.ts'
@@ -73,6 +75,11 @@ export const mountApp = async () => {
   if (session.id) {
     authentication.authenticated = true
     initalizeAfterSessionCheck.push(session.getCurrentUser())
+
+    // Pre-warm the default entity attribute queries in parallel with the
+    // current-user and config requests, so the cache is hot by the time the
+    // first form mounts and asks for them.
+    initializeDefaultEntityAttributes()
   }
 
   await Promise.all(initalizeAfterSessionCheck)

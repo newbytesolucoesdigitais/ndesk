@@ -91,7 +91,7 @@ class MicrosoftGraph
   def get_message_basic_details(message_id)
     result = make_request("messages/#{message_id}/?$expand=singleValueExtendedProperties($filter=Id%20eq%20'LONG%200x0E08')&$select=internetMessageHeaders")
 
-    size = result.fetch(:singleValueExtendedProperties)
+    size = result.fetch(:singleValueExtendedProperties, [])
       .find { |elem| elem[:id] == 'Long 0xe08' }
       &.dig(:value)
       &.to_i
@@ -99,6 +99,17 @@ class MicrosoftGraph
     headers = headers_to_hash result.fetch(:internetMessageHeaders, {})
 
     { headers:, size: }
+  end
+
+  def get_message_sender_details(message_id)
+    result = make_request("messages/#{message_id}?$select=from,subject,internetMessageId")
+
+    {
+      from_name:    result.dig(:from, :emailAddress, :name),
+      from_address: result.dig(:from, :emailAddress, :address),
+      subject:      result[:subject],
+      message_id:   result[:internetMessageId],
+    }
   end
 
   def get_raw_message(message_id)
@@ -118,6 +129,7 @@ class MicrosoftGraph
   def make_request(path, method: :get, json: true, params: {}, options: {})
     options[:bearer_token] = bearer_token
     options[:json] = json
+    options[:log]  = { facility: 'MicrosoftGraph', log_only_on_error: true }
 
     uri = URI(path).host.present? ? path : "#{BASE_URL}#{mailbox_path}#{path}"
 

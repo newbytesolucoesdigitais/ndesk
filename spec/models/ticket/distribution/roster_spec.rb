@@ -34,7 +34,7 @@ RSpec.describe Ticket::Distribution::Roster, :aggregate_failures do
     it 'refuses a customer, an inactive agent and an unknown user' do
       [create(:customer).id, create(:agent, active: false).id, 0].each do |user_id|
         expect { described_class.add!(user_id:, level: 'n1') }
-          .to raise_error(Exceptions::UnprocessableEntity, 'Only active agents can be added to the ticket distribution.')
+          .to raise_error(Exceptions::UnprocessableContent, 'Only active agents can be added to the ticket distribution.')
       end
       expect(Ticket::DistributionMember.count).to eq(0)
     end
@@ -61,7 +61,7 @@ RSpec.describe Ticket::Distribution::Roster, :aggregate_failures do
     it 'refuses the switch on an N1' do
       n1 = create(:ticket_distribution_member, :n1, user: agent)
 
-      expect { described_class.switch!(n1.id, active: false) }.to raise_error(Exceptions::UnprocessableEntity, 'N1 agents have no switch.')
+      expect { described_class.switch!(n1.id, active: false) }.to raise_error(Exceptions::UnprocessableContent, 'N1 agents have no switch.')
       expect(n1.reload.active).to be(true)
     end
   end
@@ -79,7 +79,7 @@ RSpec.describe Ticket::Distribution::Roster, :aggregate_failures do
     it 'refuses to remove the last N1' do
       member = create(:ticket_distribution_member, :n1, user: agent)
 
-      expect { described_class.remove!(member.id) }.to raise_error(Exceptions::UnprocessableEntity, 'The last N1 agent cannot be removed.')
+      expect { described_class.remove!(member.id) }.to raise_error(Exceptions::UnprocessableContent, 'The last N1 agent cannot be removed.')
       expect(Ticket::DistributionMember.exists?(member.id)).to be(true)
     end
   end

@@ -43,7 +43,7 @@ class TicketDistributionController < ApplicationController
     case params[:active]
     when true, 'true' then true
     when false, 'false' then false
-    else raise Exceptions::UnprocessableEntity, __('The switch only accepts true or false.')
+    else raise Exceptions::UnprocessableContent, __('The switch only accepts true or false.')
     end
   end
 
@@ -54,7 +54,7 @@ class TicketDistributionController < ApplicationController
     given     = Ticket::Distribution::Config::DEFAULTS.keys & params.keys
 
     if given.empty? || (given - permitted.keys).any?
-      raise Exceptions::UnprocessableEntity, __('The ticket distribution configuration has an invalid format.')
+      raise Exceptions::UnprocessableContent, __('The ticket distribution configuration has an invalid format.')
     end
 
     permitted

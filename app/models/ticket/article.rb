@@ -11,6 +11,7 @@ class Ticket::Article < ApplicationModel
   include CanCsvImport
   include CanCloneAttachments
   include HasObjectManagerAttributes
+  include HasExcerpt
 
   include Ticket::Article::Assets
   include Ticket::Article::PreserveContextAfterTransaction
@@ -30,6 +31,7 @@ class Ticket::Article < ApplicationModel
   include Ticket::Article::AddsMetadataWhatsapp
 
   include HasTransactionDispatcher
+  include CanLookupSearchIndexAttributesWithAttachments
 
   belongs_to :ticket, optional: true
   has_one    :ticket_time_accounting, class_name: 'Ticket::TimeAccounting', foreign_key: :ticket_article_id, dependent: :destroy, inverse_of: :ticket_article
@@ -44,7 +46,7 @@ class Ticket::Article < ApplicationModel
   before_validation :check_email_recipient_validity, if: :check_email_recipient_raises_error
   before_create :check_subject, :check_body, :check_message_id_md5
   before_update :check_subject, :check_body, :check_message_id_md5
-  after_destroy :store_delete, :update_time_units
+  after_destroy :store_delete, :update_time_units, :cti_caller_id_cleanup
   after_commit :ticket_touch, if: :persisted?
 
   store :preferences
@@ -75,7 +77,8 @@ class Ticket::Article < ApplicationModel
     system_sender = Ticket::Article::Sender.lookup(name: 'System')
     note_type = Ticket::Article::Type.lookup(name: 'note')
 
-    where('sender_id != ? OR type_id = ?', system_sender.id, note_type.id)
+    where('sender_id != ? OR (type_id = ? AND (preferences IS NULL OR preferences NOT LIKE ?))',
+          system_sender.id, note_type.id, '%delivery_message%')
   }
 
   scope :non_system, -> { where.not(sender: Ticket::Article::Sender.lookup(name: 'System')) }
@@ -97,48 +100,49 @@ class Ticket::Article < ApplicationModel
     self.detected_language = LanguageDetectionHelper.detect(body.html2text)
   end
 
-=begin
-
-insert inline image urls to body
-
-  article_attributes = Ticket::Article.insert_urls(article_attributes)
-
-returns
-
-  article_attributes_with_body_and_urls
-
-=end
-
-  def self.insert_urls(article)
-    return article if article['attachments'].blank?
-    return article if !article['content_type'].match?(%r{text/html}i)
-    return article if article['body'] !~ %r{<img}i
+  # Replaces cid: references to images in HTML articles.
+  # Returns the modified body, the remaining attachments (without inline attachments) and the inline attachments.
+  # If the article does not need modification, the original body and attachments are returned.
+  #
+  # @param article [Ticket::Article] the article for which to replace the URLs
+  # @param body [String] a stand-in for the article body, e.g. its translation; the article is
+  #   not modified
+  # @param attachments [Array<Store>] the article's files, where the caller loaded them already; read once otherwise
+  # @return [Array(String, Array<Attachment>, Array<Attachment>)] the modified body, the remaining attachments and the inline attachments
+  #
+  # Example usage:
+  # body, attachments, inline_attachments = Ticket::Article.insert_urls(article)
+  def self.insert_urls(article, body = article.body, attachments: article.attachments.to_a)
+    if attachments.blank? ||
+       !article.content_type.match?(%r{text/html}i) ||
+       body !~ %r{<img}i
+      return [body, attachments, []]
+    end
 
     inline_attachments = {}
-    article['body'].gsub!(%r{(<img[[:space:]](|.+?)src=")cid:(.+?)"(|.+?)>}im) do |item|
+
+    new_body = body.gsub(%r{(<img[[:space:]](|.+?)src=")cid:(.+?)"(|.+?)>}im) do |item|
       tag_start = $1
       cid = $3
       tag_end = $4
       replace = item
 
-      # look for attachment
-      article['attachments'].each do |file|
-        next if !file[:preferences] || !file[:preferences]['Content-ID'] || (file[:preferences]['Content-ID'] != cid && file[:preferences]['Content-ID'] != "<#{cid}>")
-
-        replace = "#{tag_start}/api/v1/ticket_attachment/#{article['ticket_id']}/#{article['id']}/#{file[:id]}?view=inline\"#{tag_end}>"
-        inline_attachments[file[:id]] = true
-        break
+      file = attachments.find do |file|
+        content_id = file.preferences['Content-ID']
+        content_id == cid || content_id == "<#{cid}>"
       end
+
+      if file
+        replace = "#{tag_start}/api/v1/ticket_attachment/#{article.ticket_id}/#{article.id}/#{file.id}?view=inline\"#{tag_end}>"
+        inline_attachments[file.id] = true
+      end
+
       replace
     end
-    new_attachments = []
-    article['attachments'].each do |file|
-      next if inline_attachments[file[:id]]
 
-      new_attachments.push file
-    end
-    article['attachments'] = new_attachments
-    article
+    new_attachments, inline = attachments.partition { !inline_attachments[it.id] }
+
+    [new_body, new_attachments, inline]
   end
 
 =begin
@@ -241,6 +245,12 @@ get body as text with quote sign "> " at the beginning of each line
     body_as_text.word_wrap.message_quote
   end
 
+  # Not has_excerpt :body — that would always run html2text, while the body's
+  #   content_type decides whether it is HTML at all.
+  def body_excerpt(**)
+    excerpt_text(body_as_text(link_style: :plain), **)
+  end
+
 =begin
 
 get article as raw (e. g. if it's a email, the raw email)
@@ -306,9 +316,17 @@ returns
 
   def attributes_with_association_names(empty_keys: false)
     attributes = super
-    add_attachments_to_attributes(attributes)
     add_time_unit_to_attributes(attributes)
-    Ticket::Article.insert_urls(attributes)
+
+    new_body, new_attachments, inline_attachments = Ticket::Article.insert_urls(self)
+    attributes['body'] = new_body
+    attributes['attachments'] = new_attachments.map(&:attributes_for_display)
+
+    # REST API clients rely on inline attachments being listed, keep them in a dedicated key (#6254)
+    attributes['inline_attachments'] = inline_attachments.map(&:attributes_for_display)
+    attributes['body_rendering_error'] = body_rendering_error
+
+    attributes
   end
 
 =begin
@@ -326,21 +344,26 @@ returns
 
   def attributes_with_association_ids
     attributes = super
-    add_attachments_to_attributes(attributes)
-    if attributes['body'] && attributes['content_type'] =~ %r{text/html}i
-      attributes['body'] = Rails.cache.fetch("#{self.class}/#{cache_key_with_version}/body/dynamic_image_size") do
-        HtmlSanitizer.dynamic_image_size(attributes['body'])
-      end
-    end
-    Ticket::Article.insert_urls(attributes)
+
+    new_body, new_attachments, inline_attachments = Ticket::Article.insert_urls(self)
+
+    attributes['body'] = new_body
+    attributes['attachments'] = new_attachments.map(&:attributes_for_display)
+
+    # REST API clients rely on inline attachments being listed, keep them in a dedicated key (#6254)
+    attributes['inline_attachments'] = inline_attachments.map(&:attributes_for_display)
+    attributes['body_rendering_error'] = body_rendering_error
+
+    attributes
+  end
+
+  def body_rendering_error
+    return true if preferences['body_rendering_error']
+
+    [HtmlSanitizer::UNPROCESSABLE_HTML_MSG, Channel::EmailParser::EXCESSIVE_LINKS_MSG].include?(body)
   end
 
   private
-
-  def add_attachments_to_attributes(attributes)
-    attributes['attachments'] = attachments.map(&:attributes_for_display)
-    attributes
-  end
 
   def add_time_unit_to_attributes(attributes)
     attributes['time_unit'] = ticket_time_accounting&.time_unit.presence || nil
@@ -363,7 +386,7 @@ returns
     current_length = body.length
     return true if body.length <= limit
 
-    raise Exceptions::UnprocessableEntity, "body of article is too large, #{current_length} chars - only #{limit} allowed" if !ApplicationHandleInfo.postmaster? && !Setting.get('import_mode')
+    raise Exceptions::UnprocessableContent, "body of article is too large, #{current_length} chars - only #{limit} allowed" if !ApplicationHandleInfo.postmaster? && !Setting.get('import_mode')
 
     logger.warn "WARNING: cut string because of database length #{self.class}.body(#{limit} but is #{current_length}) - ticket_id(#{ticket_id})"
     self.body = body[0, limit]
@@ -448,6 +471,11 @@ returns
       object: 'Ticket::Article::Mail',
       o_id:   id,
     )
+  end
+
+  # remove caller IDs extracted from this article's body
+  def cti_caller_id_cleanup
+    Cti::CallerId.where(object: 'Ticket', o_id: id).destroy_all
   end
 
   # recalculate time accounting

@@ -26,7 +26,7 @@ RSpec.describe 'Ticket::PerformChanges', :aggregate_failures do
 
       it 'raises an error' do
         expect { object.perform_changes(performable, 'trigger', object, User.first) }
-          .to raise_error(RuntimeError, 'The given trigger contains invalid attributes, stopping!')
+          .to raise_error(RuntimeError, 'The given trigger contains invalid attributes: foobar, stopping!')
       end
     end
 
@@ -237,6 +237,35 @@ RSpec.describe 'Ticket::PerformChanges', :aggregate_failures do
           .to have_enqueued_job(SearchIndexJob).with('Ticket', object.id)
       end
     end
+
+    context 'with replace' do
+      let(:tag_operator) { 'replace' }
+
+      before do
+        Transaction.execute do
+          object
+          %w[tag0 tag1].each { |tag| object.tag_add(tag, 1) }
+        end
+
+        perform_enqueued_jobs
+      end
+
+      it 'replaces the tags' do
+        expect { object.perform_changes(performable, 'trigger', object, user.id) }
+          .to change { object.reload.tag_list }.to(%w[tag1 tag2])
+      end
+
+      it 'schedules a search index update job' do
+        allow(SearchIndexBackend).to receive(:enabled?).and_return(true)
+
+        expect do
+          Transaction.execute do
+            object.perform_changes(performable, 'trigger', object, user.id)
+          end
+        end
+          .to have_enqueued_job(SearchIndexJob).with('Ticket', object.id)
+      end
+    end
   end
 
   context 'with "pre_condition" in "perform" hash' do
@@ -305,6 +334,32 @@ RSpec.describe 'Ticket::PerformChanges', :aggregate_failures do
     it 'performs a ticket deletion on a ticket' do
       expect { object.perform_changes(performable, 'trigger', object, User.first) }
         .to change(object, :destroyed?).to(true)
+    end
+
+    context 'when the perform hash also contains notifications and articles' do
+      let(:perform) do
+        {
+          'ticket.action'        => { 'value' => 'delete' },
+          'notification.email'   => {
+            'recipient' => 'ticket_customer',
+            'subject'   => 'Ticket deleted',
+            'body'      => "Ticket \#{created_article.ticket_id} (\#{created_article.subject}) was deleted.",
+          },
+          'notification.webhook' => { 'webhook_id' => create(:webhook).id.to_s },
+          'article.note'         => { 'subject' => 'Deleted', 'body' => 'Deleted', 'internal' => 'true' },
+        }
+      end
+
+      it 'deletes the ticket without creating articles' do
+        expect { object.perform_changes(performable, 'trigger', object, User.first) }
+          .to change(object, :destroyed?).to(true)
+          .and not_change(Ticket::Article, :count)
+      end
+
+      it 'does not enqueue webhook jobs', performs_jobs: true do
+        expect { object.perform_changes(performable, 'trigger', object, User.first) }
+          .not_to change { enqueued_jobs.count { |job| job[:job] == TriggerWebhookJob } }
+      end
     end
   end
 
@@ -634,16 +689,55 @@ RSpec.describe 'Ticket::PerformChanges', :aggregate_failures do
       }
     end
 
+    before do
+      allow(IPSocket)
+        .to receive(:getaddress)
+        .with('api.example.com')
+        .and_return('8.8.8.8')
+    end
+
     it 'schedules the webhooks notification job' do
       expect { object.perform_changes(trigger, 'trigger', context_data, 1) }.to have_enqueued_job(TriggerWebhookJob).with(
         trigger,
         object,
         nil,
+        webhook_id:     webhook.id,
         changes:        { 'State' => %w[open closed] },
         user_id:        1,
         execution_type: 'trigger',
         event_type:     'info',
       )
+    end
+
+    context 'with multiple webhooks' do
+      let(:other_webhook) { create(:webhook, endpoint: 'http://api.example.com/webhook', signature_token: '53CR3t') }
+      let(:trigger) do
+        create(:trigger,
+               perform: {
+                 'notification.webhook' => { 'webhook_id' => [webhook.id.to_s, other_webhook.id.to_s] }
+               })
+      end
+
+      it 'schedules exactly one notification job per webhook' do
+        expect { object.perform_changes(trigger, 'trigger', context_data, 1) }
+          .to have_enqueued_job(TriggerWebhookJob).with(trigger, object, nil, hash_including(webhook_id: webhook.id)).once
+          .and have_enqueued_job(TriggerWebhookJob).with(trigger, object, nil, hash_including(webhook_id: other_webhook.id)).once
+          .and have_enqueued_job(TriggerWebhookJob).exactly(2).times
+      end
+    end
+
+    context 'with the same webhook configured under mixed id types' do
+      let(:trigger) do
+        create(:trigger,
+               perform: {
+                 'notification.webhook' => { 'webhook_id' => [webhook.id, webhook.id.to_s] }
+               })
+      end
+
+      it 'schedules only one notification job' do
+        expect { object.perform_changes(trigger, 'trigger', context_data, 1) }
+          .to have_enqueued_job(TriggerWebhookJob).with(trigger, object, nil, hash_including(webhook_id: webhook.id)).once
+      end
     end
   end
 
@@ -676,6 +770,32 @@ RSpec.describe 'Ticket::PerformChanges', :aggregate_failures do
           execution_type: 'trigger',
           event_type:     'info',
         )
+    end
+
+    context 'with multiple AI agents' do
+      let(:other_ai_agent) { create(:ai_agent) }
+      let(:trigger) do
+        create(:trigger,
+               perform: {
+                 'ai.ai_agent' => { 'ai_agent_id' => [ai_agent.id.to_s, other_ai_agent.id.to_s] }
+               })
+      end
+
+      it 'schedules exactly one AI agent job per agent' do
+        expect { object.perform_changes(trigger, 'trigger', context_data, 1) }
+          .to have_enqueued_job(TriggerAIAgentJob).with(ai_agent, object, nil, anything).once
+          .and have_enqueued_job(TriggerAIAgentJob).with(other_ai_agent, object, nil, anything).once
+          .and have_enqueued_job(TriggerAIAgentJob).exactly(2).times
+      end
+    end
+
+    context 'when the configured AI agent is inactive' do
+      before { ai_agent.update!(active: false) }
+
+      it 'schedules no AI agent job' do
+        expect { object.perform_changes(trigger, 'trigger', context_data, 1) }
+          .not_to have_enqueued_job(TriggerAIAgentJob)
+      end
     end
   end
 
@@ -710,6 +830,121 @@ RSpec.describe 'Ticket::PerformChanges', :aggregate_failures do
           internal: true,
         )
       end
+    end
+  end
+
+  context 'with a "checklist.add_from_template" trigger', current_user_id: 1 do
+    let(:template) { create(:checklist_template, items: ['Template item 1', 'Template item 2']) }
+
+    let(:perform) do
+      { 'checklist.add_from_template' => { 'checklist_template_id' => template.id.to_s } }
+    end
+
+    before { allow(Rails.logger).to receive(:info).and_call_original }
+
+    it 'creates a checklist from the template' do
+      object.perform_changes(performable, 'trigger', object, 1)
+
+      expect(object.reload.checklist).to have_attributes(name: template.name, created_by_id: 1)
+      expect(object.checklist.sorted_items.map(&:text)).to eq(['Template item 1', 'Template item 2'])
+    end
+
+    it 'lists the checklist changes under the trigger in the history (#6621)' do
+      object.perform_changes(performable, 'trigger', object, 1)
+
+      expect(History.where(related_o_id: object.id).or(History.where(o_id: object.id, history_attribute: History::Attribute.where(name: 'checklist'))))
+        .to contain_exactly(
+          have_attributes(history_object: have_attributes(name: 'Checklist'), value_to: template.name, sourceable: performable),
+          have_attributes(history_object: have_attributes(name: 'Ticket'), value_to: template.name, sourceable: performable),
+          have_attributes(history_object: have_attributes(name: 'Checklist::Item'), value_to: 'Template item 1', sourceable: performable),
+          have_attributes(history_object: have_attributes(name: 'Checklist::Item'), value_to: 'Template item 2', sourceable: performable),
+        )
+    end
+
+    context 'when the ticket already has a checklist' do
+      let(:checklist) { create(:checklist, name: 'Existing checklist', item_count: 1, ticket: object) }
+
+      before { checklist }
+
+      it 'appends the template items to the existing checklist' do
+        object.perform_changes(performable, 'trigger', object, 1)
+
+        expect(object.reload.checklist).to have_attributes(id: checklist.id, name: 'Existing checklist')
+        expect(object.checklist.sorted_items.map(&:text).last(2)).to eq(['Template item 1', 'Template item 2'])
+        expect(object.checklist.items.count).to eq(3)
+      end
+
+      it 'lists the added items under the trigger in the history (#6621)' do
+        object.perform_changes(performable, 'trigger', object, 1)
+
+        expect(History.where(related_o_id: object.id, history_object: History::Object.where(name: 'Checklist::Item')).last(2))
+          .to contain_exactly(
+            have_attributes(value_to: 'Template item 1', sourceable: performable),
+            have_attributes(value_to: 'Template item 2', sourceable: performable),
+          )
+      end
+    end
+
+    shared_examples 'skipping the action' do
+      it 'adds no checklist items and logs the reason' do
+        expect { object.perform_changes(performable, 'trigger', object, 1) }
+          .to not_change(Checklist, :count)
+          .and not_change(Checklist::Item, :count)
+
+        expect(Rails.logger)
+          .to have_received(:info)
+          .with("Skip checklist template for Ticket/#{object.id} from trigger (#{performable.name}/#{performable.id}): #{skip_reason}")
+      end
+    end
+
+    context 'when the checklist feature is disabled' do
+      let(:skip_reason) { 'checklist feature is disabled' }
+
+      before { Setting.set('checklist', false) }
+
+      include_examples 'skipping the action'
+    end
+
+    context 'when the template does not exist' do
+      let(:skip_reason) { "checklist template #{template.id} not found" }
+
+      before { template.destroy! }
+
+      include_examples 'skipping the action'
+    end
+
+    context 'when the template is inactive' do
+      let(:skip_reason) { 'Checklist template must be active to use as a checklist starting point.' }
+
+      before { template.update!(active: false) }
+
+      include_examples 'skipping the action'
+    end
+
+    context 'when the template items do not fit into the item limit' do
+      let(:template)    { create(:checklist_template, item_count: 99) }
+      let(:skip_reason) { 'Checklist items are limited to 100 items per checklist.' }
+
+      before { create(:checklist, item_count: 2, ticket: object) }
+
+      include_examples 'skipping the action'
+    end
+
+    # The checklist is written before the ticket is saved with it, so the ticket's own validation
+    #   fails after the checklist exists and a bare rescue would keep that checklist. The refreshed
+    #   ticket carries no in-memory changes, so its rejection is injected.
+    context 'when the ticket fails its own validation while the checklist is written' do
+      let(:skip_reason) { 'Validation failed: rejected the checklist' }
+
+      before do
+        allow(object).to receive(:valid?) do
+          object.errors.clear
+          object.errors.add(:base, 'rejected the checklist')
+          false
+        end
+      end
+
+      include_examples 'skipping the action'
     end
   end
 

@@ -44,6 +44,30 @@ RSpec.describe Cti::CallerId do
       end
     end
 
+    context 'for strings containing a phone number with forward slash separator' do
+      it 'returns the number in an array' do
+        expect(described_class.extract_numbers('030/1234567')).to eq(['49301234567'])
+      end
+
+      it 'handles forward slash with country code' do
+        expect(described_class.extract_numbers('+49 30/123456')).to eq(['4930123456'])
+      end
+
+      it 'handles forward slash combined with hyphen' do
+        expect(described_class.extract_numbers('030/1234567-0')).to eq(['493012345670'])
+      end
+    end
+
+    context 'for strings containing date-formatted values' do
+      it 'does not extract a date with slashes as a phone number' do
+        expect(described_class.extract_numbers('12/12/2024')).to be_empty
+      end
+
+      it 'does not extract a date embedded in text as a phone number' do
+        expect(described_class.extract_numbers('Ticket erstellt am 12/12/2024 um 10:00 Uhr')).to be_empty
+      end
+    end
+
     context 'for strings containing US-formatted numbers' do
       it 'returns the numbers in an array correctly' do
         expect(described_class.extract_numbers(<<~INPUT.chomp)).to eq(%w[19494310000 19494310001])
@@ -52,6 +76,36 @@ RSpec.describe Cti::CallerId do
           W: https://zammad.com
         INPUT
       end
+    end
+  end
+
+  describe '.stored_number_variants' do
+    it 'lists the stored forms of a default country number' do
+      expect(described_class.stored_number_variants('4930123456'))
+        .to eq(%w[4930123456 004930123456 030123456])
+    end
+
+    it 'leaves the national form out for another country' do
+      expect(described_class.stored_number_variants('43664123456'))
+        .to eq(%w[43664123456 0043664123456])
+    end
+
+    # What normalize_number folds into one caller id, the variants must cover by digits.
+    it 'covers the digits of every form a backend sends for the caller id' do
+      {
+        '4930123456'  => ['4930123456', '+49 30 123456', '0049 30 123456', '030 123456'],
+        '43664123456' => ['+43 664 123456', '0043664123456'],
+      }.each do |caller_id, stored_forms|
+        stored_forms.each do |stored|
+          expect(described_class.normalize_number(stored)).to eq(caller_id)
+          expect(described_class.stored_number_variants(caller_id)).to include(stored.gsub(%r{\D}, ''))
+        end
+      end
+    end
+
+    it 'is empty without digits' do
+      expect(described_class.stored_number_variants(nil)).to eq([])
+      expect(described_class.stored_number_variants('+ ')).to eq([])
     end
   end
 
@@ -66,6 +120,14 @@ RSpec.describe Cti::CallerId do
 
     it 'strips hyphens' do
       expect(described_class.normalize_number('1-888-407-4747')).to eq('18884074747')
+    end
+
+    it 'strips forward slashes' do
+      expect(described_class.normalize_number('030/1234567')).to eq('49301234567')
+    end
+
+    it 'returns nil for inputs with multiple forward slashes (date-like)' do
+      expect(described_class.normalize_number('12/12/2024')).to be_nil
     end
 
     it 'strips leading pluses' do
@@ -115,10 +177,9 @@ RSpec.describe Cti::CallerId do
       context 'shared by multiple CallerIds' do
         context '(for different users)' do
           subject!(:caller_ids) do
-            #  rubocop:disable FactoryBot/CreateList
+            #  rubocop:disable-next FactoryBot/CreateList
             [create(:caller_id, caller_id: number, user: create(:user)),
              create(:caller_id, caller_id: number, user: create(:user))]
-            #  rubocop:enable FactoryBot/CreateList
           end
 
           it 'returns all corresponding CallerId records' do
@@ -251,32 +312,76 @@ RSpec.describe Cti::CallerId do
     end
   end
 
-  describe 'callbacks' do
+  describe '.add' do
+    let(:ticket)   { create(:ticket) }
+    let!(:article) { create(:ticket_article, ticket: ticket, body: 'Please call me back on 0049 30 9876543.') }
+
+    it 'stores the phone number against the ticket, keyed by the article id (existing behavior)' do
+      described_class.add(ticket)
+
+      expect(described_class.where(object: 'Ticket', o_id: article.id, caller_id: '49309876543')).to exist
+    end
+
+    context 'when a User record holds a phone number' do
+      let(:user) { create(:user, phone: '+49 30 609812345') }
+
+      it 'indexes the number as a known caller ID of the user' do
+        described_class.add(user)
+
+        expect(described_class.where(user_id: user.id).pluck(:caller_id, :level)).to eq([%w[4930609812345 known]])
+      end
+    end
+
+    # A user without an email address gets an auto-<uuid> login, and a UUID holds digit
+    #   runs which used to be indexed like numbers.
+    context 'when a User record holds digits in columns which are no phone numbers' do
+      let(:user) do
+        create(:user, :without_email, login:        'auto-4358116e-5280-4687-b71a-4a4b619bd42c',
+                                      image_source: 'https://example.com/avatars/2024092312345.png',
+                                      phone:        '+49 30 609812345')
+      end
+
+      it 'indexes the phone number alone' do
+        described_class.add(user)
+
+        expect(described_class.where(user_id: user.id).pluck(:caller_id)).to eq(['4930609812345'])
+      end
+    end
+
+    context 'when a User record holds a phone number in a free text column' do
+      let(:user) { create(:user, phone: '', note: 'Reachable at +49 30 609812345 in the morning.') }
+
+      it 'indexes the number' do
+        described_class.add(user)
+
+        expect(described_class.where(user_id: user.id).pluck(:caller_id)).to eq(['4930609812345'])
+      end
+    end
+  end
+
+  describe 'callbacks', :performs_jobs do
     subject!(:caller_id) { build(:cti_caller_id, caller_id: phone) }
 
     let(:phone) { '1234567890' }
 
     describe 'on creation' do
       it 'adopts CTI Logs from same number (via UpdateCtiLogsByCallerJob)' do
-        expect(UpdateCtiLogsByCallerJob).to receive(:perform_later)
-
-        caller_id.save
+        expect { caller_id.save }.to have_enqueued_job(UpdateCtiLogsByCallerJob)
       end
 
       it 'splits job into fg and bg (for more responsive UI – see #2057)' do
         expect(UpdateCtiLogsByCallerJob).to receive(:perform_now).with(phone, limit: 20)
-        expect(UpdateCtiLogsByCallerJob).to receive(:perform_later).with(phone, limit: 40, offset: 20)
 
-        caller_id.save
+        expect { caller_id.save }
+          .to have_enqueued_job(UpdateCtiLogsByCallerJob).with(phone, limit: 40, offset: 20)
       end
 
       it 'skips jobs on import_mode true' do
         Setting.set('import_mode', true)
 
         expect(UpdateCtiLogsByCallerJob).not_to receive(:perform_now)
-        expect(UpdateCtiLogsByCallerJob).not_to receive(:perform_later)
 
-        caller_id.save
+        expect { caller_id.save }.not_to have_enqueued_job(UpdateCtiLogsByCallerJob)
       end
     end
 
@@ -284,9 +389,7 @@ RSpec.describe Cti::CallerId do
       before { caller_id.save }
 
       it 'orphans CTI Logs from same number (via UpdateCtiLogsByCallerJob)' do
-        expect(UpdateCtiLogsByCallerJob).to receive(:perform_later).with(phone)
-
-        caller_id.destroy
+        expect { caller_id.destroy }.to have_enqueued_job(UpdateCtiLogsByCallerJob).with(phone)
       end
     end
   end

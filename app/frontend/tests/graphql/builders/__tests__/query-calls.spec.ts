@@ -1,7 +1,10 @@
 // Copyright (C) 2012-2026 Zammad Foundation, https://zammad-foundation.org/
 
+import { flushPromises } from '@vue/test-utils'
+
 import {
   EnumObjectManagerObjects,
+  EnumSearchableModels,
   type AutocompleteSearchObjectAttributeExternalDataSourceInput,
 } from '#shared/graphql/types.ts'
 import { convertToGraphQLId } from '#shared/graphql/utils.ts'
@@ -11,6 +14,8 @@ import { getGraphQLMockCalls, mockGraphQLResult, mockedApolloClient } from '../m
 import {
   TestAutocompleteArrayFirstLevel,
   TestAvatarDocument,
+  TestSearchDocument,
+  TestSearchWithoutVariablesDocument,
   TestTicketArticlesMultiple,
   TestUserDocument,
 } from './queries.ts'
@@ -19,6 +24,8 @@ import { getQueryHandler } from './utils.ts'
 import type {
   TestAutocompleteArrayFirstLevelQuery,
   TestAvatarQuery,
+  TestSearchQuery,
+  TestSearchQueryVariables,
   TestTicketArticlesMultipleQuery,
   TestUserQuery,
   TestUserQueryVariables,
@@ -117,6 +124,40 @@ describe('calling queries with mocked data works correctly', () => {
     expect(data2).toHaveProperty('userCurrentAvatarActive.imageFull', exampleImage2)
   })
 
+  it('query holds the answer back until the defaults promise settles', async () => {
+    const exampleImage = 'https://example.com/image.png'
+
+    let release: () => void = () => {}
+
+    const avatar = mockGraphQLResult<TestAvatarQuery>(
+      TestAvatarDocument,
+      () =>
+        new Promise((resolve) => {
+          release = () => resolve({ userCurrentAvatarActive: { imageFull: exampleImage } })
+        }),
+    )
+
+    let answered = false
+
+    const handler = getQueryHandler<TestAvatarQuery>(TestAvatarDocument)
+    const query = handler.query().then((result) => {
+      answered = true
+      return result
+    })
+
+    const [call] = await avatar.waitForCalls()
+    await flushPromises()
+
+    expect(answered).toBe(false)
+
+    release()
+
+    const { data } = await query
+
+    expect(data).toHaveProperty('userCurrentAvatarActive.imageFull', exampleImage)
+    expect(call.result).toHaveProperty('userCurrentAvatarActive.imageFull', exampleImage)
+  })
+
   it('query correctly uses default data when updating the same object', async () => {
     expect(getGraphQLMockCalls(TestAvatarDocument)).toHaveLength(0)
 
@@ -204,5 +245,37 @@ describe('calling queries with mocked data works correctly', () => {
       'articles.edges.0.node.bodyWithUrls',
       mock.articles.edges[0].node.bodyWithUrls,
     )
+  })
+})
+
+describe('unions are generated based on the operation', () => {
+  it('generates search items of the searched entity', async () => {
+    const handler = getQueryHandler<TestSearchQuery, TestSearchQueryVariables>(TestSearchDocument)
+
+    const { data } = await handler.query({
+      variables: {
+        search: 'test',
+        onlyIn: EnumSearchableModels.User,
+      },
+    })
+
+    expect(data?.search.items.length).toBeGreaterThan(0)
+
+    // Without the `Item` factory the mocker picks a random union member. The operation has no
+    //   inline fragment for e.g. `KnowledgeBaseAnswerTranslation`, so such an item would arrive
+    //   with nothing but its `__typename` and break any consumer reading its `id`.
+    data?.search.items.forEach((item) => {
+      expect(item).toHaveProperty('__typename', 'User')
+      expect(item).toHaveProperty('id', expect.any(String))
+    })
+  })
+
+  it('generates search items when the operation has no "onlyIn" variable', async () => {
+    const handler = getQueryHandler<TestSearchQuery>(TestSearchWithoutVariablesDocument)
+
+    const { data, error } = await handler.query()
+
+    expect(error).toBeUndefined()
+    expect(data?.search.items.length).toBeGreaterThan(0)
   })
 })

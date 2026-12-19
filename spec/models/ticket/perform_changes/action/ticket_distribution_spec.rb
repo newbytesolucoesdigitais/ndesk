@@ -50,7 +50,7 @@ RSpec.describe Ticket::PerformChanges::Action::TicketDistribution, :aggregate_fa
       allow(Ticket::Distribution::Lock).to receive(:acquire!).and_call_original
 
       expect { apply_macro(ticket, macro, n1_user) }
-        .to raise_error(Ticket::Distribution::ComplexityMissingError) { |e| expect(e.entity).to eq('ticket_distribution.complexity_missing') }
+        .to raise_error(Ticket::Distribution::ComplexityMissingError) { |e| expect(e.content).to eq('ticket_distribution.complexity_missing') }
       expect(EventBuffer.list('transaction')).to be_empty
       expect(Ticket::Distribution::Lock).not_to have_received(:acquire!)
       expect(ticket.reload.owner_id).to eq(n1_user.id)
@@ -213,7 +213,7 @@ RSpec.describe Ticket::PerformChanges::Action::TicketDistribution, :aggregate_fa
       action  = described_class.new(ticket, { 'value' => 'foo' }, { performable: trigger, origin: 'trigger', context_data: nil, user_id: n1_user.id })
 
       expect(action.execute).to be(false)
-      expect(Rails.logger).to have_received(:error).with(match(%r{foo}))
+      expect(Rails.logger).to have_received(:error).with(include('foo'))
       expect(ticket.reload.owner_id).to eq(n1_user.id)
     end
 
@@ -225,7 +225,7 @@ RSpec.describe Ticket::PerformChanges::Action::TicketDistribution, :aggregate_fa
         legacy_macro.update_columns(perform: { 'distribution.ticket_distribution' => execution_data })
 
         expect { apply_macro(ticket, legacy_macro, n1_user) }
-          .to raise_error(Ticket::Distribution::InvalidModeError) { |e| expect(e.entity).to eq('ticket_distribution.invalid_mode') }
+          .to raise_error(Ticket::Distribution::InvalidModeError) { |e| expect(e.content).to eq('ticket_distribution.invalid_mode') }
         expect(Rails.logger).to have_received(:error).with(match(%r{Unknown ticket distribution mode .* in macro .*refusing ticket}))
         expect(ticket.reload.owner_id).to eq(n1_user.id)
       end
@@ -239,7 +239,7 @@ RSpec.describe Ticket::PerformChanges::Action::TicketDistribution, :aggregate_fa
         action  = described_class.new(ticket, execution_data, { performable: trigger, origin: 'trigger', context_data: nil, user_id: n1_user.id })
 
         expect(action.execute).to be(false)
-        expect(Rails.logger).to have_received(:error).with(match(%r{Unknown ticket distribution mode}))
+        expect(Rails.logger).to have_received(:error).with(include('Unknown ticket distribution mode'))
         expect(ticket.reload.owner_id).to eq(n1_user.id)
       end
     end

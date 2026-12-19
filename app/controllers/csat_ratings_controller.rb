@@ -18,7 +18,7 @@ class CsatRatingsController < ApplicationController
 
     render json: serialize(rating), status: :created
   rescue ActiveRecord::RecordInvalid => e
-    render json: { error: e.message }, status: :unprocessable_entity
+    render json: { error: e.message }, status: :unprocessable_content
   end
 
   private

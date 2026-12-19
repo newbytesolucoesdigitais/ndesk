@@ -1,97 +1,194 @@
-# Onboarding for AI Agents
+# AI Agent Instructions
 
-Purpose: Give an AI coding agent a fast, reliable mental model of this repo to ship changes with minimal trial-and-error.
+This file provides guidance on how to work with code in the Zammad repository.
 
-## Summary
+## Project Overview
 
-- Zammad is an open-source helpdesk/customer support platform.
-  It’s a Ruby on Rails app with two modern Vue 3 frontends (desktop-view and mobile)
-  and one legacy desktop-app under app/assets.
-- For authoritative setup, runtime, and environment details, always refer to:
-  - [`../doc/developer_manual/`](../doc/developer_manual/) (index: [`../doc/developer_manual/index.md`](../doc/developer_manual/index.md))
-  - [`../package.json`](../package.json), [`../Gemfile`](../Gemfile), [`../config/database.yml`](../config/database.yml),
-    [`../Procfile.dev`](../Procfile.dev), [`../vite.config.mjs`](../vite.config.mjs), [`../tsconfig.base.json`](../tsconfig.base.json),
-    [`../.oxlintrc.json`](../eslint.config.ts), and other config files in the repo.
-- Apps:
-  - desktop-app (legacy, [`../app/assets`](../app/assets)): legacy UI using REST API + CoffeeScript/Sprockets.
-    Uses the Spine.js MVC framework for frontend structure and state management.
-  - desktop-view ([`../app/frontend/apps/desktop`](../app/frontend/apps/desktop)): new UI using Vue + GraphQL.
-  - mobile ([`../app/frontend/apps/mobile`](../app/frontend/apps/mobile)): new UI using Vue + GraphQL.
+Zammad is an open-source helpdesk/support platform. The backend is **Ruby on Rails**.
+There are two frontend stacks: the **current production frontend** is CoffeeScript
+(served via the Rails asset pipeline), and the **new frontend** is **Vue 3 + TypeScript**
+served via **Vite** (managed by pnpm), which is being built alongside it. **PostgreSQL** is
+used for persistence, **Redis** for ActionCable/GraphQL subscriptions, and **GraphQL** is the
+API layer between the new Vue apps and the backend.
 
-## Tech stack (see configs for details)
+## Architecture
 
-- Legacy desktop-app: CoffeeScript, Spine.js, Sprockets, REST API
-  (see [`../app/assets/`](../app/assets/), [`../coffeelint.json`](../coffeelint.json), QUnit in `../test/`)
-- New desktop-view and mobile apps: Vue 3, TypeScript, Pinia, Apollo Client (GraphQL), Tailwind CSS, VueUse,
-  Vitest, Testing Library, Cypress, pnpm, vite-plugin-ruby, vite-plugin-pwa, ESLint, Stylelint, Prettier
-  (see [`../package.json`](../package.json), [`../vite.config.mjs`](../vite.config.mjs),
-  [`../tsconfig.base.json`](../tsconfig.base.json), [`../eslint.config.ts`](../eslint.config.ts))
-- Backend: Ruby on Rails, PostgreSQL, Redis, ActionCable, Delayed Job, GraphQL
-  (see [`../Gemfile`](../Gemfile), [`../config/`](../config/))
+```text
+CoffeeScript frontend ──→ REST controllers ──→ Rails backend ──→ PostgreSQL
+                                                    ↑
+Vue 3 frontend (desktop/mobile) ──→ GraphQL API ────┘
+```
 
-## Project structure (high-level)
+New features target the Vue 3 + GraphQL stack.
+The CoffeeScript frontend uses REST controllers.
 
-- [`../app/assets/`](../app/assets/): legacy desktop-app (CoffeeScript/Sprockets)
-- [`../app/frontend/`](../app/frontend/): Vue + TS frontends
-- [`../app/frontend/apps/desktop`](../app/frontend/apps/desktop),
-  [`../app/frontend/apps/mobile`](../app/frontend/apps/mobile): app-specific code
-- [`../app/frontend/shared/`](../app/frontend/shared/): cross-app modules (components, utils, stores, graphql, i18n)
-- [`../app/frontend/tests/`](../app/frontend/tests/): vitest setup and helpers
-- Rails standard: [`../app/controllers/`](../app/controllers/), [`../app/models/`](../app/models/), [`../app/views/`](../app/views/),
-  [`../app/jobs/`](../app/jobs/), [`../app/mailers/`](../app/mailers/), [`../app/helpers/`](../app/helpers/), [`../app/channels/`](../app/channels/),
-  [`../app/policies/`](../app/policies/)
-- [`../app/services/`](../app/services/): business logic modules (not Rails standard, but common)
-- [`../app/graphql/`](../app/graphql/): GraphQL API definitions and resolvers
-- Other key folders: [`../bin/`](../bin/), [`../config/`](../config/), [`../db/`](../db/), [`../doc/developer_manual/`](../doc/developer_manual/),
-  [`../script/`](../script/), [`../spec/`](../spec/), [`../test/`](../test/)
+## Key Directories (non-standard)
 
-## lib/ directory overview
+- `app/services/service/` — Service objects encapsulating business logic
+- `app/graphql/gql/` — GraphQL schema, types, mutations, subscriptions
+- `app/policies/` — Authorization policies (Pundit)
+- `app/frontend/apps/desktop/` — Vue 3 desktop app
+- `app/frontend/apps/mobile/` — Vue 3 mobile app
+- `app/frontend/shared/` — Shared Vue components, composables, stores, GraphQL types, form system
+- `app/assets/javascripts/` — CoffeeScript frontend (Spine + jQuery, legacy, still actively maintained)
+- `lib/` — Library code, prefer minimal Rails coupling
 
-- The [`../lib/`](../lib/) directory contains core extensions, helpers, integrations, and business logic modules
-  that are not part of the Rails standard structure but are essential for Zammad's backend functionality.
-- It includes:
-  - **Helpers and utilities:** e.g., `email_helper.rb`, `migration_helper.rb`, `sql_helper.rb`, `image_helper.rb`,
-    `time_range_helper.rb`, `session_helper.rb`, `notification_factory.rb`, and more.
-  - **Integrations:** Subfolders and files for external services such as `github/`, `gitlab/`, `microsoft_graph/`,
-    `facebook.rb`, `telegram_helper.rb`, `whatsapp/`, and others.
-  - **Business logic and features:** e.g., `auto_wizard.rb`, `bulk_import_info.rb`, `calendar_subscriptions/`,
-    `escalation/`, `excel_sheet/`, `external_data_source/`, `knowledge_base/`, `password_policy/`,
-    `secure_mailing/`, `stats/`, `tasks/`, etc.
-  - **Core extensions:** e.g., `core_ext/` for Ruby or Rails extensions.
-  - **Background services and operations:** e.g., `background_services/`, `operations_rate_limiter.rb`,
-    `sequencer/`, `transaction_dispatcher.rb`.
-  - **Other:** `app_version.rb`, `exceptions.rb`, `models.rb`, `version.rb`, and more.
-- Many subfolders contain related modules or classes grouped by feature or integration.
+## General Guidelines
 
-## Runtime, environment, and coding standards
+- Add the Zammad copyright header to new, manually authored source files. Exempt documentation,
+  templates (`*.eco`, `*.erb`), GraphQL documents, generated or third-party files, lockfiles, and
+  non-source fixtures, data, configuration and assets. For other file types, follow the applicable
+  lint configuration and comparable files.
+- Never edit translation files (`i18n/*.po`) directly —
+  translations are managed via translations.zammad.org.
 
-- All runtime and environment constraints are defined in config files. See above for references.
-- For setup, troubleshooting, testing, linting, and coding standards, always consult the Developer Manual
-  ([`../doc/developer_manual/`](../doc/developer_manual/)).
-- For tool versions, scripts, and environment variables, see [`../package.json`](../package.json), [`../Gemfile`](../Gemfile),
-  and other config files.
-- For path aliases, see [`../tsconfig.base.json`](../tsconfig.base.json).
-  For copyright/i18n, see [`../eslint.config.ts`](../eslint.config.ts).
+### Code Comments
 
-## Legacy desktop-app tips
+Comment only what the code cannot say itself: a non-obvious _why_, a
+workaround with its reason, a spec/protocol quirk, or a deliberate
+deviation from a pattern. Otherwise add no comment — clear naming and
+small methods are preferred over explanation.
 
-- Location: [`../app/assets/javascripts`](../app/assets/javascripts) and [`../app/assets/stylesheets`](../app/assets/stylesheets).
-- Uses Spine.js for MVC structure. Most modules are Spine classes.
-- Uses REST API endpoints (see Rails controllers for routes).
-- Linting: [`../coffeelint.json`](../coffeelint.json). Testing: QUnit in [`../test/`](../test/).
-- Prefer new work in desktop-view/mobile; keep legacy changes minimal.
+- One or two short lines, in the style of the surrounding file.
+- Never restate what the next line does, summarise a block, label
+  sections (`# --- setup ---`), or narrate a change (`# new`, `# was …`,
+  `# fixed`).
+- Keep out reasoning that belongs in the commit message, the issue or
+  the MR description.
+- Never reference an issue from an internal repository (`coordination-*`) —
+  this repository is publicly mirrored. Reference a public `zammad/zammad`
+  issue, or state the reason without a link.
+- Never mark a fix for a security vulnerability as such — this repository
+  is publicly mirrored, and the comment points at the vulnerable code in
+  installations that are not updated yet.
 
-## Vue apps tips
+### UI Principles
 
-- Use path aliases from [`../tsconfig.base.json`](../tsconfig.base.json).
-- Do not cross-import between desktop/mobile apps (ESLint enforces boundaries).
-- Use Vitest and Testing Library for unit/component tests ([`../app/frontend/tests/`](../app/frontend/tests/)).
-- Use Tailwind CSS utilities for styling. Lint with Stylelint and Prettier.
-- For i18n, wrap user-facing strings and see [`../eslint.config.ts`](../eslint.config.ts) for rules.
+- Icon-only buttons need `v-tooltip` supplying the accessible name.
+- Hover/focus-only visible actions need to display on touch fallback
+- Responsive grids should adapt to their container
+- Translatable strings: use complete, meaningful source strings,
+  sentence case for English source strings, and check for existing
+  near-duplicate strings before adding new ones.
+- Red marks the point of no return: `danger` and `remove` stay only on
+  controls that act immediately. A trigger that only opens a confirmation
+  dialog or a confirming flyout is not red: a button becomes `tertiary`
+  with an icon naming the action (`trash3` for delete and discard,
+  `arrow-counterclockwise` for reset), a menu item carries no variant, a
+  `remove` icon button keeps its icon and takes the variant UX names per
+  place. The decisive button in the dialog or flyout is `danger`.
 
-## When in doubt
+## Essential Commands
 
-- The Developer Manual ([`../doc/developer_manual/`](../doc/developer_manual/)) is the source of truth for setup,
-  testing, and standards.
-- Prefer referencing config files over duplicating information here.
-- Keep PRs focused; include tests for new code.
+### Backend
+
+```bash
+RAILS_ENV=test VITE_TEST_MODE=1 bundle exec rspec spec/path/to/file_spec.rb                                 # Run specific RSpec test
+TEST_BROWSER_HEADLESS=1 RAILS_ENV=test VITE_TEST_MODE=1 bundle exec rspec spec/system/path/to/file_spec.rb  # Run specific system spec (always headless)
+bundle exec rubocop --autocorrect app/path/to/file.rb                                                       # Lint specific Ruby file(s)
+```
+
+### Frontend
+
+Always use pnpm for frontend and cross-stack commands.
+
+```bash
+pnpm test --run app/frontend/path/to/file.spec.ts # Run specific Vitest test (never add `--`)
+pnpm lint                                         # Run all linters
+pnpm generate-graphql-api                         # Regenerate GraphQL types after schema changes
+pnpm generate-setting-types                       # Regenerate Config types after setting changes
+```
+
+### Development stack
+
+A browser-clickable instance for this checkout. Start it via `bin/dev` rather
+than `forego` directly, and wait for it to answer before using it.
+
+```bash
+RAILS_ENV=development bundle exec rake db:create zammad:bootstrap:reset  # once per checkout
+bin/dev                                                                  # does not exit; run it in the background
+```
+
+It serves on `localhost:3000`, with the websocket server on `6042` and Vite on
+`3036`. Export `ZAMMAD_RAILS_PORT`, `ZAMMAD_WEBSOCKET_PORT` and
+`VITE_RUBY_PORT` before `bin/dev` to move them — the whole stack has to agree
+on them, so export, do not set them per process.
+The `with-caddy` devcontainer variant additionally serves the whole stack on
+`localhost:8080` through a reverse proxy, for TLS tunnels; see its README.
+
+`zammad:bootstrap:reset` migrates, seeds and runs the auto wizard, which creates
+`admin@example.com` / `test`. Plain `zammad:db:init` skips the wizard and leaves
+the browser on the getting-started screen. Never run `zammad:bootstrap:init` or
+`zammad:setup:db_config`: they overwrite `config/database.yml` and prompt on
+stdin, which hangs a non-interactive session.
+
+The test suite uses its own ports (`3001` and `6043`) and its own database, so
+it can run while the stack is up. Several checkouts, however, share the
+development database and Redis — only one stack per machine unless
+`DATABASE_URL` and `REDIS_URL` say otherwise.
+
+## Development Lifecycle
+
+Issues are tracked on **GitHub**, code is developed on a self-hosted **GitLab**.
+GitHub hosts a read-only mirror. The agent uses the **GitHub MCP server** for
+issues and **`glab` CLI** for GitLab operations.
+
+Stories are refined and broken down into task issues before this lifecycle
+starts (`/zammad-refine-story` → `/zammad-plan-story`). Bugs skip that and enter it directly.
+
+Lifecycle: Understand → Research → Plan → Branch (`/zammad-prepare-issue-branch`) →
+Implement → Test → Review → Commit → MR (`/zammad-create-mr`) → Cherry-pick
+(`/zammad-cherry-pick-to-stable`)
+
+See `.dev/agent_docs/development_workflow.md` for the full lifecycle and
+workflow rules.
+
+## Agent Reference Docs
+
+You MUST read the relevant file(s) below before responding when working on that area — do NOT read them all upfront:
+
+- `.dev/agent_docs/graphql_patterns.md` — How to add/modify GraphQL types,
+  mutations, queries, and subscriptions
+- `.dev/agent_docs/frontend_patterns.md` — Vue component conventions,
+  composables, routing, and the form system
+- `.dev/agent_docs/frontend_addon_layer.md` — How an addon extends the Vue
+  frontend via the build-time weave (Vapor-safe, multi-addon)
+- `.dev/agent_docs/legacy_model_patterns.md` — Concerns needed by new models
+  used in the legacy stack: REST assets (one-to-one relations only) and
+  client notifications
+- `.dev/agent_docs/testing.md` — How to write and run backend and frontend tests
+- `.dev/agent_docs/testing_services_and_graphql.md` — How to split spec
+  coverage between a service and the query, mutation or subscription that
+  calls it
+- `.dev/agent_docs/ruby_patterns.md` — Conventions for every Ruby class or
+  module in `app/` and `lib/`: instance state and readers, acronyms in constant
+  names, text from outside, timeouts around a caller's block
+- `.dev/agent_docs/service_patterns.md` — Service object conventions and structure
+- `.dev/agent_docs/knowledge_base_patterns.md` — Knowledge base rules for the
+  new stack (Vue/GraphQL/services) only: the single active knowledge base and
+  the deliberate exceptions to it
+- `.dev/agent_docs/database_migrations.md` — How to write migrations and work
+  with seeds
+- `.dev/agent_docs/code_analysis.md` — The fallow hooks that audit a branch on
+  their own and what to do when one blocks; when to run fallow yourself: finding
+  an existing helper before writing one, tracing an "unused" export before
+  deleting it
+
+## CodeGraph
+
+In repositories indexed by CodeGraph (a `.codegraph/` directory exists at the repo
+root), reach for it before grep/find or reading files when you need to understand
+or locate code:
+
+- **MCP tool** (when available): `codegraph_explore` answers most code questions
+  in one call — the relevant symbols' verbatim source plus the call paths between
+  them, including dynamic-dispatch hops grep can't follow. Name a file or symbol
+  in the query to read its current line-numbered source. If it's listed but
+  deferred, load it by name via tool search.
+- **Shell** (always works): `pnpm exec codegraph explore "<symbol names or question>"`
+  prints the same output using the repository-pinned CodeGraph version.
+
+If there is no `.codegraph/` directory, skip CodeGraph entirely — indexing is the
+user's decision. If they ask to initialize it, run `pnpm codegraph:init`. Developer
+setup and removal are documented in
+`doc/developer_manual/development_environment/codegraph-setup.md`.

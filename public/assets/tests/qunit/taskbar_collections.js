@@ -147,6 +147,37 @@ QUnit.test('reconcile sem mudança não dispara evento', assert => {
   App.Event.unbind('taskbarCollections:change', handler)
 })
 
+// taskbar:init dispara de dentro do construtor do TaskManager: no login, App.TaskManager.all() ainda responde [].
+QUnit.test('restore no login compara com as Abas persistidas e não apaga o documento', assert => {
+  const done    = assert.async()
+  const keys    = ['Ticket-1', 'Ticket-2']
+  const session = sinon.stub(App.Session, 'get').returns({
+    taskbar_collections: [{ id: 'c-login', name: 'VIP', collapsed: false, keys: keys.concat() }]
+  })
+  const tasks   = sinon.stub(App.TaskManager, 'all').returns([])
+  const request = sinon.stub(App.Ajax, 'request')
+  const records = (list) => App.Taskbar.refresh(list.map((key, i) => ({ id: 9001 + i, key: key, prio: i + 1 })), { clear: true })
+
+  records(keys)
+  App.TaskbarCollections.restore()
+  assert.deepEqual(App.TaskbarCollections.all().map(c => c.keys), [keys], 'documento intacto')
+
+  setTimeout(() => {
+    const saves = request.args.filter(args => /users\/preferences/.test(args[0].url))
+    assert.equal(saves.length, 0, 'o documento não é gravado de novo')
+
+    records(['Ticket-2'])
+    App.TaskbarCollections.restore()
+    assert.deepEqual(App.TaskbarCollections.all().map(c => c.keys), [['Ticket-2']], 'key órfã continua sendo descartada')
+
+    App.Delay.clear('taskbar-collections-save', 'task')
+    ;[session, tasks, request].forEach(stub => stub.restore())
+    App.Taskbar.deleteAll()
+    App.TaskbarCollections.init({ force: true, offline: true, collections: [] })
+    done()
+  }, 1300)
+})
+
 QUnit.test('reconcile sem argumento é no-op (guard)', assert => {
   App.TaskbarCollections.init({ force: true, offline: true, collections: [] })
   App.TaskbarCollections.create(['Ticket-1'])

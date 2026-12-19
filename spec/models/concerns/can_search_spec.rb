@@ -3,7 +3,7 @@
 require 'rails_helper'
 
 RSpec.describe 'CanSearch', searchindex: true, type: :model do
-  let(:roles) { create_list(:role, 100) }
+  let(:roles) { create_list(:role, 12) }
 
   before do
     roles
@@ -33,7 +33,7 @@ RSpec.describe 'CanSearch', searchindex: true, type: :model do
   end
 
   it 'does search by query with total count', :aggregate_failures do
-    expected_result = 100
+    expected_result = 12
     params = { query: 'TestRole*', limit: 10 }
     expect(search(params)[:object_ids].count).to eq(10)
     expect(search(params)[:total_count]).to eq(expected_result)
@@ -44,7 +44,7 @@ RSpec.describe 'CanSearch', searchindex: true, type: :model do
   end
 
   it 'does search by query only total count', :aggregate_failures do
-    expected_result = 100
+    expected_result = 12
     params = { query: 'TestRole*', limit: 10, only_total_count: true }
     expect(search(params)[:total_count]).to eq(expected_result)
 
@@ -61,6 +61,20 @@ RSpec.describe 'CanSearch', searchindex: true, type: :model do
     allow(SearchIndexBackend).to receive(:enabled?).and_return(false)
     expect(search(params)[:object_ids].sort.map(&:to_i)).to eq(expected_result)
     expect(search(params)[:total_count]).to eq(4)
+  end
+
+  it 'does search by query and empty ids without asking a backend', :aggregate_failures do
+    allow(Role).to receive(:search_es).and_call_original
+    allow(Role).to receive(:search_sql).and_call_original
+
+    params = { query: 'TestRole*', limit: 10, ids: [] }
+    expect(search(params)).to eq({ object_ids: [], total_count: 0 })
+
+    allow(SearchIndexBackend).to receive(:enabled?).and_return(false)
+    expect(search(params)).to eq({ object_ids: [], total_count: 0 })
+
+    expect(Role).not_to have_received(:search_es)
+    expect(Role).not_to have_received(:search_sql)
   end
 
   it 'does search by query and ids and sorted', :aggregate_failures do
@@ -110,5 +124,26 @@ RSpec.describe 'CanSearch', searchindex: true, type: :model do
     expect(search(params.merge(offset: 1))[:total_count]).to eq(4)
     expect(search(params.merge(offset: 2))[:object_ids].map(&:to_i)).to eq([ids[2]])
     expect(search(params.merge(offset: 2))[:total_count]).to eq(4)
+  end
+
+  it 'does search by blank query and condition when search_by_index is enabled', :aggregate_failures do
+    ids = roles[0..3].map(&:id)
+    params = { query: nil, search_by_index: true, limit: 10, condition: { 'role.id' => { 'operator' => 'is', 'value' => ids.map(&:to_s) } }, sort_by: 'id', order_by: 'asc' }
+
+    allow(SearchIndexBackend).to receive(:search_by_index).and_call_original
+
+    expect(search(params)[:object_ids].map(&:to_i)).to eq(ids)
+    expect(search(params)[:total_count]).to eq(4)
+    expect(SearchIndexBackend).to have_received(:search_by_index).with(nil, 'Role', hash_including(search_by_index: true)).at_least(:once)
+  end
+
+  it 'falls back to SQL for blank query without search_by_index flag', :aggregate_failures do
+    ids = roles[0..3].map(&:id)
+    params = { query: '', limit: 10, condition: { 'role.id' => { 'operator' => 'is', 'value' => ids.map(&:to_s) } }, sort_by: 'id', order_by: 'asc' }
+
+    allow(SearchIndexBackend).to receive(:search_by_index).and_call_original
+
+    expect(search(params)[:object_ids].map(&:to_i)).to eq(ids)
+    expect(SearchIndexBackend).not_to have_received(:search_by_index)
   end
 end

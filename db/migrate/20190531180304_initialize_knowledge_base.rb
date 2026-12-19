@@ -1,6 +1,6 @@
 # Copyright (C) 2012-2026 Zammad Foundation, https://zammad-foundation.org/
 
-# Using older 5.0 migration to stick to Integer primary keys. Otherwise migration fails in MySQL.
+# Using older 5.0 migration to stick to Integer primary keys
 class InitializeKnowledgeBase < ActiveRecord::Migration[5.0]
   def change
     return if ActiveRecord::Base.connection.table_exists? 'knowledge_bases'
@@ -14,6 +14,11 @@ class InitializeKnowledgeBase < ActiveRecord::Migration[5.0]
 
       t.string :homepage_layout, null: false
       t.string :category_layout, null: false
+
+      # New content sorts alphabetically (KnowledgeBase::DEFAULT_SORTING_MODE); an editor who wants
+      # a hand-made order switches the list to `manual` and arranges it. Upgraded installations
+      # reach the same default by a longer road, see KnowledgeBaseSortingMode.
+      t.string :category_sorting_mode, null: false, limit: 30, default: 'alphabetical'
 
       t.boolean :active, null: false, default: true
       t.boolean :show_feed_icon, default: false, null: false
@@ -49,6 +54,8 @@ class InitializeKnowledgeBase < ActiveRecord::Migration[5.0]
 
       t.string  :category_icon, null: false, limit: 30
       t.integer :position,      null: false, index: true
+      t.string  :category_sorting_mode, null: false, limit: 30, default: 'alphabetical'
+      t.string  :answer_sorting_mode,   null: false, limit: 30, default: 'alphabetical'
 
       t.timestamps limit: 3, null: false
     end
@@ -58,6 +65,8 @@ class InitializeKnowledgeBase < ActiveRecord::Migration[5.0]
 
       t.references :kb_locale, null: false, foreign_key: { to_table: :knowledge_base_locales }
       t.references :category,  null: false, foreign_key: { to_table: :knowledge_base_categories, on_delete: :cascade }
+
+      t.timestamp :edited_at, limit: 3, null: false
 
       t.timestamps limit: 3, null: false
     end
@@ -99,6 +108,8 @@ class InitializeKnowledgeBase < ActiveRecord::Migration[5.0]
       t.references :created_by, null: false, foreign_key: { to_table: :users }
       t.references :updated_by, null: false, foreign_key: { to_table: :users }
 
+      t.timestamp :edited_at, limit: 3, null: false
+
       t.timestamps limit: 3, null: false
     end
     add_index :knowledge_base_answer_translations, %i[kb_locale_id answer_id], name: 'index_kb_a_t_on_kb_locale_answer', unique: true
@@ -133,7 +144,10 @@ class InitializeKnowledgeBase < ActiveRecord::Migration[5.0]
       description: 'Support of multi-lingual Knowledge Base.',
       options:     {},
       state:       true,
-      preferences: { online_service_disable: true },
+      preferences: {
+        online_service_disable: true,
+        permission:             ['admin'],
+      },
       frontend:    true
     )
 
@@ -162,7 +176,8 @@ class InitializeKnowledgeBase < ActiveRecord::Migration[5.0]
         prio:           1,
         trigger:        ['menu:render'],
         authentication: true,
-        permission:     [],
+        permission:     ['admin'],
+        protected:      true,
       },
       frontend:    true
     )

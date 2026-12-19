@@ -26,6 +26,13 @@ class App.ManageKnowledgeBase extends App.ControllerTabs
     @render()
     @fetchAndRender()
 
+    @controllerBind('config_update_local', @kbActiveConfigChanged)
+
+  kbActiveConfigChanged: (data) =>
+    return if data.name isnt 'kb_active'
+    return if !@knowledge_base_id
+    @headerSwitchInput.prop('checked', data.value)
+
   fetchAndRender: =>
     @startLoading()
 
@@ -77,7 +84,7 @@ class App.ManageKnowledgeBase extends App.ControllerTabs
     kb = App.KnowledgeBase.find(@knowledge_base_id)
 
     @ajax(
-      id:          'knowledge_bases_init_admin'
+      id:          'knowledge_base_toggle_active'
       type:        'PATCH'
       url:         kb.manageUrl(action)
       processData: true
@@ -114,6 +121,11 @@ class App.ManageKnowledgeBase extends App.ControllerTabs
         target:     'public_menu'
         controller: App.KnowledgeBasePublicMenuManager
         params:     _.extend({}, params, { screen: 'public_menu' })
+      },{
+      name:       __('Video Servers')
+      target:     'video_servers'
+      controller: App.KnowledgeBaseVideoServersManager
+      params:     params
       },{
         name:       __('Delete')
         target:     'delete'

@@ -1,8 +1,9 @@
 // Copyright (C) 2012-2026 Zammad Foundation, https://zammad-foundation.org/
 
-import { waitFor } from '@testing-library/vue'
+import { waitFor, within } from '@testing-library/vue'
 import { computed, ref } from 'vue'
 
+import { getByIconName } from '#tests/support/components/iconQueries.ts'
 import { type ExtendedRenderResult, renderComponent } from '#tests/support/components/index.ts'
 import { mockApplicationConfig } from '#tests/support/mock-applicationConfig.ts'
 import { mockPermissions } from '#tests/support/mock-permissions.ts'
@@ -16,6 +17,7 @@ import {
   type TicketChecklistUpdatesSubscription,
 } from '#shared/graphql/types.ts'
 import { convertToGraphQLId } from '#shared/graphql/utils.ts'
+import type { DeepPartial } from '#shared/types/utils.ts'
 import '#tests/graphql/builders/mocks.ts'
 
 import { waitForTicketChecklistAddMutationCalls } from '#desktop/pages/ticket/graphql/mutations/ticketChecklistAdd.mocks.ts'
@@ -76,63 +78,78 @@ const templateMocks: Partial<ChecklistTemplate>[] = [
   },
 ]
 
-const checklistItemsMock: Partial<ChecklistItem>[] = [
-  {
+const checklistItemsMock: ChecklistItem[] = [
+  nullableMock<ChecklistItem>({
     __typename: 'ChecklistItem',
     id: convertToGraphQLId('Checklist::Item', 1),
     text: 'Checklist item A',
     checked: false,
     ticketReference: null,
-  },
-  {
+  }),
+  nullableMock<ChecklistItem>({
     __typename: 'ChecklistItem',
     id: convertToGraphQLId('Checklist::Item', 2),
     text: 'Checklist item B',
     checked: false,
     ticketReference: null,
-  },
+  }),
 ]
+
+type TicketChecklist = NonNullable<
+  TicketChecklistUpdatesSubscription['ticketChecklistUpdates']['ticketChecklist']
+>
 
 // Overrides the default checklist values if set to null, checklist will be empty
 const mockChecklistUpdateSubscription = async (
-  partialTicketChecklist: Partial<
-    TicketChecklistUpdatesSubscription['ticketChecklistUpdates']['ticketChecklist']
-  > | null,
+  partialTicketChecklist: DeepPartial<TicketChecklist> | null,
 ) => {
   if (partialTicketChecklist === null) {
-    await getTicketChecklistUpdatesSubscriptionHandler().trigger({
-      ticketChecklistUpdates: {
-        ticketChecklist: null,
-      },
-    })
+    await getTicketChecklistUpdatesSubscriptionHandler().trigger(
+      nullableMock<TicketChecklistUpdatesSubscription>({
+        ticketChecklistUpdates: {
+          __typename: 'TicketChecklistUpdatesPayload',
+          removedTicketChecklist: null,
+          ticketChecklist: null,
+        },
+      }),
+    )
     return
   }
 
-  const ticketChecklist = {
+  const ticketChecklist = nullableMock<TicketChecklist>({
+    __typename: 'Checklist',
     completed: false,
+    incomplete: 2,
     name: 'Checklist title',
     id: convertToGraphQLId('Checklist', 1),
     items: [
       {
+        __typename: 'ChecklistItem',
         checked: false,
         id: convertToGraphQLId('Checklist::Item', 1),
         text: 'Checklist item A',
+        ticketReference: null,
       },
       {
+        __typename: 'ChecklistItem',
         checked: false,
         id: convertToGraphQLId('Checklist::Item', 2),
         text: 'Checklist item B',
+        ticketReference: null,
       },
     ],
     ...partialTicketChecklist,
-  }
-
-  await getTicketChecklistUpdatesSubscriptionHandler().trigger({
-    ticketChecklistUpdates: {
-      removedTicketChecklist: null,
-      ticketChecklist,
-    },
   })
+
+  await getTicketChecklistUpdatesSubscriptionHandler().trigger(
+    nullableMock<TicketChecklistUpdatesSubscription>({
+      ticketChecklistUpdates: {
+        __typename: 'TicketChecklistUpdatesPayload',
+        removedTicketChecklist: null,
+        ticketChecklist,
+      },
+    }),
+  )
 }
 
 const openMenuAndClickAction = async (
@@ -450,6 +467,30 @@ describe('TicketSidebarChecklist', () => {
       await openMenuAndClickAction(wrapper, 'Check item')
 
       await verifyChecked(checkboxes, false)
+    })
+
+    // Removing asks first, so the menu item is not red.
+    it('offers removing the checklist without the danger variant', async () => {
+      mockTicketChecklistQuery({
+        ticketChecklist: {
+          id: convertToGraphQLId('Checklist', 1),
+          name: 'Checklist title',
+          items: checklistItemsMock,
+        },
+      })
+      const wrapper = await renderChecklist()
+
+      await wrapper.findByRole('heading', { level: 3, name: 'Checklist title' })
+
+      await wrapper.events.click(
+        wrapper.getAllByRole('button', { name: 'Action menu button' }).at(0) as HTMLElement,
+      )
+
+      const removeItem = within(await wrapper.findByRole('menu')).getByRole('button', {
+        name: 'Remove checklist',
+      })
+
+      expect(getByIconName(removeItem, 'trash3')).not.toHaveClass('text-red-500')
     })
 
     it('removes entire checklist', async () => {

@@ -9,7 +9,6 @@ import type { Store } from 'pinia'
 
 let storeInitialized = false
 let pinia: TestingPinia
-export const getTestPinia = () => pinia
 const stores = new Set<Store>()
 
 export const initializeStore = () => {
@@ -23,7 +22,6 @@ export const initializeStore = () => {
   storeInitialized = true
   const app = useApplicationStore()
   app.config.product_logo = 'logo.svg'
-  app.config.ui_ticket_overview_ticket_limit = 5
   app.config.product_name = 'Zammad'
   app.config.ticket_hook = 'Ticket#'
   app.config.api_path = '/api'

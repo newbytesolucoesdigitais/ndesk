@@ -46,7 +46,7 @@ const useHtmlLinks = (urlPrefix: '/desktop' | '/mobile') => {
 
       if (!link.target) {
         event.preventDefault()
-        window.open(link.href)
+        window.open(link.href, '_blank', 'noopener,noreferrer')
       }
     } catch {
       // skip
@@ -63,7 +63,7 @@ const useHtmlLinks = (urlPrefix: '/desktop' | '/mobile') => {
     link.href = `${baseUrl.value}${urlPrefix}/users/${userId}`
   }
 
-  const setupLinksHandlers = (element: HTMLDivElement) => {
+  const setupLinksHandlers = (element: HTMLElement) => {
     element.querySelectorAll('a').forEach((link) => {
       if ('__handled' in link) return
       Object.defineProperty(link, '__handled', { value: true })

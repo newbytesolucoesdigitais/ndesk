@@ -21,6 +21,11 @@ RSpec.describe Ticket::AssetsAll do
     let(:other_ticket)     { create(:ticket, group:) }
 
     before do
+      allow(AI::Provider::ZammadAI).to receive(:ping!).and_return(true)
+
+      setup_ai_provider
+      Setting.set('ai_assistance_ticket_summary', true)
+
       ticket && draft && article_email && article_internal && checklist
 
       ticket.tag_add(tag_name)
@@ -52,6 +57,48 @@ RSpec.describe Ticket::AssetsAll do
 
         expect(assets).to include_assets_of(objects)
       end
+
+      it 'does not include AI summary enabled state as top-level response metadata' do
+        expect(instance.all_assets).not_to have_key(:ai_summary_enabled)
+      end
+
+      it 'includes AI summary enabled state below the ticket asset' do
+        expect(instance.all_assets.dig(:assets, Ticket.to_app_model, ticket.id, 'ai_summary_enabled')).to be(true)
+      end
+
+      context 'with referencing checklists', current_user_id: -> { user.id } do
+        let(:referencing_ticket)     { create(:ticket, group:) }
+        let(:referencing_checklist)  { create(:checklist, ticket: referencing_ticket) }
+        let(:inaccessible_ticket)    { create(:ticket) }
+        let(:inaccessible_checklist) { create(:checklist, ticket: inaccessible_ticket) }
+
+        before do
+          referencing_checklist.items.create!(ticket:)
+          inaccessible_checklist.items.create!(ticket:)
+        end
+
+        it 'returns assets of accessible referencing checklist' do
+          assets = instance.all_assets[:assets]
+
+          objects = [referencing_checklist, referencing_ticket, *referencing_checklist.items]
+
+          expect(assets).to include_assets_of(objects)
+        end
+
+        it 'returns only id and flag of referencing checklist of inaccessible ticket' do
+          assets = instance.all_assets[:assets]
+
+          expect(assets.dig(Checklist.to_app_model, inaccessible_checklist.id)).to eq('id' => inaccessible_checklist.id, 'ticket_inaccessible' => true)
+        end
+
+        it 'does not return assets of inaccessible referencing ticket' do
+          assets = instance.all_assets[:assets]
+
+          objects = [inaccessible_ticket, inaccessible_ticket.customer, *inaccessible_checklist.items]
+
+          expect(assets).not_to include_assets_of(objects)
+        end
+      end
     end
 
     context 'when user is customer' do
@@ -64,7 +111,7 @@ RSpec.describe Ticket::AssetsAll do
           links:              be_blank,
           tags:               [tag_name],
           mentions:           [mention.id],
-          time_accountings:   [time_accounting.slice(:id, :ticket_id, :ticket_article_id, :time_unit, :type_id)],
+          time_accountings:   be_empty,
           form_meta:          be_present,
           assets:             be_present,
         )
@@ -84,6 +131,22 @@ RSpec.describe Ticket::AssetsAll do
         agent_only_objects = [article_internal, checklist, other_ticket]
 
         expect(assets).not_to include_assets_of(agent_only_objects)
+      end
+
+      it 'does not include AI summary enabled state as top-level response metadata' do
+        expect(instance.all_assets).not_to have_key(:ai_summary_enabled)
+      end
+
+      it 'marks AI summary disabled below the ticket asset' do
+        expect(instance.all_assets.dig(:assets, Ticket.to_app_model, ticket.id, 'ai_summary_enabled')).to be(false)
+      end
+    end
+
+    context 'when user is agent without access to the group of the ticket' do
+      let(:user) { create(:agent) }
+
+      it 'does not return the accounted times' do
+        expect(instance.all_assets).to include(time_accountings: be_empty)
       end
     end
   end

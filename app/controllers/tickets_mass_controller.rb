@@ -15,7 +15,7 @@ class TicketsMassController < ApplicationController
       render json: {
         error:            __('Macro group restrictions do not cover all tickets'),
         blocking_tickets: applicable.blocking_tickets.map(&:id)
-      }, status: :unprocessable_entity
+      }, status: :unprocessable_content
 
       return
     end
@@ -46,7 +46,7 @@ class TicketsMassController < ApplicationController
     execute_transaction(@tickets) do |ticket|
       ticket.update!(clean_params) if clean_params
       if params[:article].present?
-        article_create(ticket, params[:article])
+        article_create(ticket, params[:article], agent_access: true)
       end
     end
   end
@@ -60,7 +60,7 @@ class TicketsMassController < ApplicationController
       authorize!(elem, :agent_update_access?)
     end
   rescue Pundit::NotAuthorizedError => e
-    render json: { error: true, ticket_id: e.record.id }, status: :unprocessable_entity
+    render json: { error: true, ticket_id: e.record.id }, status: :unprocessable_content
   end
 
   def clean_update_params
@@ -80,11 +80,11 @@ class TicketsMassController < ApplicationController
   # the previous tickets, but their events would stay in the EventBuffer and be dispatched by the next request of the thread.
   def render_distribution_refusal(error, tickets)
     render json: {
-      error:                error.message,
-      error_human:          error.message,
-      unprocessable_entity: error.entity,
-      ticket_ids:           tickets.map(&:id),
-    }, status: :unprocessable_entity
+      error:                 error.message,
+      error_human:           error.message,
+      unprocessable_content: error.content,
+      ticket_ids:            tickets.map(&:id),
+    }, status: :unprocessable_content
   end
 
   def execute_transaction(tickets, macro: nil, &)
@@ -115,6 +115,6 @@ class TicketsMassController < ApplicationController
       raise ActiveRecord::Rollback
     end
 
-    render json: { error: true, ticket_id: failed_record.id }, status: :unprocessable_entity if failed_record
+    render json: { error: true, ticket_id: failed_record.id }, status: :unprocessable_content if failed_record
   end
 end

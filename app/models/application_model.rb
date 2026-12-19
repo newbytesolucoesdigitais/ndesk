@@ -9,7 +9,7 @@ class ApplicationModel < ActiveRecord::Base
   include ApplicationModel::CanLookupSearchIndexAttributes
   include ApplicationModel::ChecksAttributeValuesAndLength
   include ApplicationModel::CanCleanupParam
-  include ApplicationModel::HasRecentViews
+  include ApplicationModel::CanDestroyDependentAssociations
   include ApplicationModel::ChecksUserColumnsFillup
   include ApplicationModel::CanCreatesAndUpdates
   include ApplicationModel::CanAssets
@@ -22,6 +22,8 @@ class ApplicationModel < ActiveRecord::Base
   include ApplicationModel::CanQueryCaseInsensitiveWhereOrSql
   include ApplicationModel::HasExistsCheckByObjectAndId
   include ApplicationModel::HasRequestCache
+
+  validates_with Validations::DateRangeValidator
 
   self.abstract_class = true
 end

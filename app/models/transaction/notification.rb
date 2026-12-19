@@ -3,6 +3,19 @@
 class Transaction::Notification
   include ChecksHumanChanges
 
+  # Errors of the notification channel itself, as opposed to a problem with one
+  #   single message: they will fail for every recipient alike.
+  CHANNEL_FAILURE_ERRORS = [
+    Channel::XOAuth2RefreshError,
+    IOError,
+    Net::OpenTimeout,
+    Net::ReadTimeout,
+    Net::SMTPError,
+    OpenSSL::SSL::SSLError,
+    SocketError,
+    SystemCallError,
+  ].freeze
+
 =begin
   {
     object: 'Ticket',
@@ -25,6 +38,7 @@ class Transaction::Notification
     @params                  = params
     @recipients_and_channels = []
     @recipients_reason       = {}
+    @email_channel_failed    = false
   end
 
   def ticket
@@ -67,11 +81,20 @@ class Transaction::Notification
 
     prepare_recipients_and_reasons
 
-    # send notifications
-    recipients_and_channels.each do |recipient_settings|
-      ActiveRecord::Base.transaction do
-        send_to_single_recipient(recipient_settings)
+    # Commit the online notifications of all recipients first: every SMTP round
+    #   trip would otherwise hold back the online notifications of later recipients.
+    notified_recipients = []
+    begin
+      recipients_and_channels.each do |recipient_settings|
+        notified_recipient = ActiveRecord::Base.transaction do
+          send_to_single_recipient(recipient_settings)
+        end
+        notified_recipients.push(notified_recipient) if notified_recipient
       end
+    ensure
+      # Also after a later recipient failed: the online notifications and daily
+      #   locks of these recipients are committed, so no later run sends this email.
+      notified_recipients.each { |notified_recipient| deliver_email_and_add_history(**notified_recipient) }
     end
   end
 
@@ -151,12 +174,6 @@ class Transaction::Notification
     # ignore inactive users
     return if !user.active?
 
-    blocked_in_days = user.mail_delivery_failed_blocked_days
-    if blocked_in_days.positive?
-      Rails.logger.info "Send no system notifications to #{user.email} because email is marked as mail_delivery_failed for #{blocked_in_days} day(s)"
-      return
-    end
-
     # ignore if no changes has been done
     changes = human_changes(@item[:changes], ticket, user)
     return if @item[:type] == 'update' && !article && changes.blank?
@@ -180,13 +197,7 @@ class Transaction::Notification
       send_to_single_recipient_online(user, ticket, article)
     end
 
-    if channels['email'] && user.email.present?
-      used_channels.push 'email'
-
-      send_to_single_recipient_email(user, ticket, article, changes)
-    end
-
-    add_recipient_list_to_history(ticket, user, used_channels, @item[:type])
+    { user:, channels:, changes:, used_channels: }
   end
 
   def add_recipient_list_to_history(ticket, user, channels, type)
@@ -219,9 +230,71 @@ class Transaction::Notification
   end
 
   def possible_recipients_of_group(group_id)
-    Rails.cache.fetch("User/notification/possible_recipients_of_group/#{group_id}/#{User.latest_change}", expires_in: 20.seconds) do
-      User.group_access(group_id, 'full').sort_by(&:login)
+    User.group_access(group_id, 'full').sort_by(&:login)
+  end
+
+  def deliver_email_and_add_history(user:, channels:, changes:, used_channels:)
+    if channels['email'] && user.email.present? && deliver_email(user, ticket, article, changes)
+      used_channels.push 'email'
     end
+
+    add_recipient_list_to_history(ticket, user, used_channels, @item[:type])
+  # Not re-raised: the daily locks of the remaining recipients are committed, so
+  #   they must still get their email, and the dispatcher would only log it too.
+  rescue => e
+    Rails.logger.error e
+  end
+
+  # Deliver the email notification, but never let a broken 'Email::Notification'
+  #   channel abort the notification (see #6308): a propagating error would skip
+  #   the email and the history entry of all remaining recipients. Any other
+  #   error of a single email is contained as well: the daily locks of all
+  #   recipients are committed already, so no later run would send their email.
+  #
+  # Channel#deliver already marked the channel as faulty before raising, so the
+  #   misconfiguration stays visible to admins via the channel status. A daily
+  #   event lock taken above is kept, just like for the SMTP errors the driver
+  #   silences: where the recipient has the online channel enabled, they were
+  #   notified, they only lack the email.
+  #
+  # Returns the delivery result, which is falsy if nothing was sent.
+  def deliver_email(user, ticket, article, changes)
+    return false if !email_deliverable?(user)
+
+    send_to_single_recipient_email(user, ticket, article, changes)
+  rescue Channel::DeliveryError => e
+    @email_channel_failed = true if channel_failure?(e)
+
+    Rails.logger.error "Unable to send ticket email notification to #{user.email}: #{e.message}"
+
+    false
+  rescue => e
+    Rails.logger.error e
+
+    false
+  end
+
+  def channel_failure?(error)
+    CHANNEL_FAILURE_ERRORS.any? { |klass| error.original_error.is_a?(klass) }
+  end
+
+  def email_deliverable?(user)
+    # A broken channel fails for every recipient alike, so stop trying after the
+    #   first error: an unreachable server costs a connection timeout per
+    #   attempt, which would otherwise block this notification for minutes on
+    #   end. Problems of a single message do not set this flag.
+    if @email_channel_failed
+      Rails.logger.info "Send no email notification to #{user.email} because the notification channel failed to deliver before"
+      return false
+    end
+
+    blocked_in_days = user.mail_delivery_failed_blocked_days
+    if blocked_in_days.positive?
+      Rails.logger.info "Send no email notification to #{user.email} because email is marked as mail_delivery_failed for #{blocked_in_days} day(s)"
+      return false
+    end
+
+    true
   end
 
   def send_to_single_recipient_online(user, ticket, article)
@@ -300,7 +373,8 @@ class Transaction::Notification
       references:  ticket.get_references,
       main_object: ticket,
       attachments: attachments,
-    )
-    Rails.logger.debug { "sent ticket email notification to agent (#{@item[:type]}/#{ticket.id}/#{user.email})" }
+    ).tap do
+      Rails.logger.debug { "sent ticket email notification to agent (#{@item[:type]}/#{ticket.id}/#{user.email})" }
+    end
   end
 end

@@ -16,7 +16,6 @@ const actionName2Source: Record<string, string> = {
   'removed-reaction': __('Removed reaction from message %s from %s'),
   'changed-reaction': __('Changed reaction on message %s from %s'),
   'changed-reaction-to': __('Changed reaction to %s on message %s from %s'),
-  reacted: __('Reacted to message %s from %s'),
   'reacted-with': __('Reacted with %s to message %s from %s'),
 }
 
@@ -24,8 +23,7 @@ const truncatedArticle: RenderPlaceholder = {
   type: 'label',
   props: {
     size: 'medium',
-    class:
-      'cursor-text rounded bg-neutral-200 px-0.5 font-mono text-black dark:bg-gray-400 dark:text-white',
+    class: 'cursor-text rounded bg-neutral-200 px-0.5 font-mono text-contrast dark:bg-gray-400',
   },
   content: event.details || '',
 }
@@ -49,7 +47,6 @@ const emoji: RenderPlaceholder = {
 const actionName2Placeholder: Record<string, RenderPlaceholder[]> = {
   'changed-reaction': [truncatedArticle, messageCreator],
   'changed-reaction-to': [emoji, truncatedArticle, messageCreator],
-  reacted: [truncatedArticle, messageCreator],
   'reacted-with': [emoji, truncatedArticle, messageCreator],
   'removed-reaction': [truncatedArticle, messageCreator],
 }
@@ -58,7 +55,7 @@ const actionName2Placeholder: Record<string, RenderPlaceholder[]> = {
 <template>
   <span>
     <CommonTranslateRenderer
-      class="text-sm leading-snug text-gray-100 dark:text-neutral-400"
+      class="text-sm/snug text-normal"
       :source="actionName2Source[event.actionName]"
       :placeholders="actionName2Placeholder[event.actionName]"
     />

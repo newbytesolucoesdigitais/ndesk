@@ -27,6 +27,7 @@ import type { TwoFactorConfigurationType } from '#desktop/components/TwoFactor/t
 import { useConfigurationTwoFactor } from '#desktop/entities/two-factor-configuration/composables/useConfigurationTwoFactor.ts'
 
 import { useBreadcrumb } from '../composables/useBreadcrumb.ts'
+import { usePersonalSettingTabs } from '../composables/usePersonalSettingTabs.ts'
 
 defineOptions({
   beforeRouteEnter() {
@@ -69,7 +70,7 @@ watch(hasEnabledMethods, (newValue) => {
   )
 })
 
-const { breadcrumbItems } = useBreadcrumb(__('Two-factor authentication'))
+const { breadcrumbItems } = useBreadcrumb()
 
 const twoFactorConfigurationFlyout = useFlyout({
   name: 'two-factor-flyout',
@@ -177,15 +178,22 @@ const actions = computed<MenuItem[]>(() => [
     label: __('Remove'),
     ariaLabel: (entity) => lookUpA11yActionLabel(entity!, 'remove'),
     icon: 'trash3',
-    variant: 'danger',
+    separatorTop: true,
     show: (entity) => Boolean(entity?.configured),
     onClick: (entity) => submitTwoFactorMethodRemoval(entity),
   },
 ])
+
+const { tabs, activeTab } = usePersonalSettingTabs()
 </script>
 
 <template>
-  <LayoutContent :breadcrumb-items="breadcrumbItems" width="narrow">
+  <LayoutContent
+    :active-tab="activeTab"
+    :tabs="tabs"
+    :breadcrumb-items="breadcrumbItems"
+    width="narrow"
+  >
     <div class="flex flex-col gap-2.5">
       <div>
         <CommonLabel class="mb-1.5">{{ $t('Available methods') }}</CommonLabel>
@@ -195,16 +203,10 @@ const actions = computed<MenuItem[]>(() => [
             :key="twoFactorMethod.name"
             class="flex items-start gap-1.5 p-2.5"
           >
-            <CommonIcon
-              class="text-stone-200 dark:text-neutral-500"
-              :name="twoFactorMethod.icon"
-              size="small"
-            />
+            <CommonIcon class="text-muted" :name="twoFactorMethod.icon" size="small" />
             <div class="flex grow flex-col gap-0.5">
               <div class="flex grow gap-1.5">
-                <CommonLabel class="text-black dark:text-white"
-                  >{{ $t(twoFactorMethod.label) }}
-                </CommonLabel>
+                <CommonLabel class="text-contrast!">{{ $t(twoFactorMethod.label) }} </CommonLabel>
                 <CommonBadge v-if="twoFactorMethod.configured" variant="success">
                   {{ $t('Active') }}
                 </CommonBadge>
@@ -212,10 +214,7 @@ const actions = computed<MenuItem[]>(() => [
                   >{{ $t('Default') }}
                 </CommonBadge>
               </div>
-              <CommonLabel
-                v-if="twoFactorMethod.description"
-                class="text-stone-200 dark:text-neutral-500"
-                size="small"
+              <CommonLabel v-if="twoFactorMethod.description" class="text-muted!" size="small"
                 >{{ $t(twoFactorMethod.description) }}
               </CommonLabel>
             </div>

@@ -27,19 +27,19 @@ RSpec.describe 'CSAT ratings API', :aggregate_failures, type: :request do
   it 'rejects a submission missing the resolution score' do
     authenticated_as(customer)
     post '/api/v1/csat/ratings', params: { ticket_id: ticket.id, score_service: 4 }, as: :json
-    expect(response).to have_http_status(:unprocessable_entity)
+    expect(response).to have_http_status(:unprocessable_content)
   end
 
   it 'rejects a submission missing the service score' do
     authenticated_as(customer)
     post '/api/v1/csat/ratings', params: { ticket_id: ticket.id, score_resolution: 4 }, as: :json
-    expect(response).to have_http_status(:unprocessable_entity)
+    expect(response).to have_http_status(:unprocessable_content)
   end
 
   it 'rejects a legacy-form submission that only sends score (deploy window)' do
     authenticated_as(customer)
     post '/api/v1/csat/ratings', params: { ticket_id: ticket.id, score: 4 }, as: :json
-    expect(response).to have_http_status(:unprocessable_entity)
+    expect(response).to have_http_status(:unprocessable_content)
   end
 
   it 'forbids a non-customer (agent)' do

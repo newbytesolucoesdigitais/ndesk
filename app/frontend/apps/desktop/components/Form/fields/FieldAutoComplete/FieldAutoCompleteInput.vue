@@ -1,15 +1,8 @@
 <!-- Copyright (C) 2012-2026 Zammad Foundation, https://zammad-foundation.org/ -->
 
 <script setup lang="ts">
-import { useLazyQuery } from '@vue/apollo-composable'
-import {
-  refDebounced,
-  useDebounceFn,
-  useElementBounding,
-  useElementVisibility,
-  useWindowSize,
-  watchOnce,
-} from '@vueuse/core'
+import { useLazyQuery } from '@vue/apollo-composable/compat'
+import { refDebounced, useDebounceFn, watchOnce } from '@vueuse/core'
 import gql from 'graphql-tag'
 import { cloneDeep, escapeRegExp, isEqual, uniqBy } from 'lodash-es'
 import { useTemplateRef } from 'vue'
@@ -23,15 +16,16 @@ import type {
 } from '#shared/components/Form/fields/FieldAutocomplete/types.ts'
 import type { FormFieldContext } from '#shared/components/Form/types/field.ts'
 import useSelectOptions from '#shared/composables/useSelectOptions.ts'
-import { useTrapTab } from '#shared/composables/useTrapTab.ts'
 import { useFormBlock } from '#shared/form/useFormBlock.ts'
 import { i18n } from '#shared/i18n.ts'
 import { QueryHandler } from '#shared/server/apollo/handler/index.ts'
 import type { ObjectLike } from '#shared/types/utils.ts'
 import stopEvent from '#shared/utils/events.ts'
+import { deaccent } from '#shared/utils/labelMatching.ts'
 
 import CommonInputSearch from '#desktop/components/CommonInputSearch/CommonInputSearch.vue'
 import CommonSelect from '#desktop/components/CommonSelect/CommonSelect.vue'
+import { useSelectDropdown } from '#desktop/form/composables/useSelectDropdown/useSelectDropdown.ts'
 
 import FieldAutoCompleteOptionIcon from './FieldAutoCompleteOptionIcon.vue'
 
@@ -80,6 +74,7 @@ const {
   appendedOptions,
   optionValueLookup,
   getSelectedOption,
+  getSelectedOptionValue,
   getSelectedOptionLabel,
 } = useSelectOptions<AutoCompleteOption[]>(localOptions, contextReactive)
 
@@ -145,7 +140,18 @@ const select = useTemplateRef('select')
 
 const filter = ref('')
 
-const { activateTabTrap, deactivateTabTrap } = useTrapTab(input, true)
+const {
+  deactivateTabTrap,
+  isBelowHalfScreen,
+  isInputVisible,
+  openSelectDropdown,
+  openOrMoveFocusToDropdown,
+} = useSelectDropdown(props.context, {
+  input,
+  output: outputElement,
+  filterInput,
+  dropdown: select,
+})
 
 const clearFilter = () => {
   filter.value = ''
@@ -172,8 +178,12 @@ const additionalQueryParams = () => {
 }
 
 const defaultFilter = computed(() => {
-  if (props.context.alwaysApplyDefaultFilter) return props.context.defaultFilter
-  if (hasValue.value) return ''
+  // Multiselect dropdowns stay open after a selection — keep applying the
+  // default filter so the recommended list re-renders, instead of collapsing
+  // to just the picked chips.
+  if (hasValue.value && !props.context.alwaysApplyDefaultFilter && !props.context.multiple) {
+    return ''
+  }
   return props.context.defaultFilter
 })
 
@@ -189,7 +199,7 @@ const autocompleteQueryHandler = new QueryHandler(
     }),
     () => ({
       enabled: !!(debouncedFilter.value || defaultFilter.value),
-      cachePolicy: 'no-cache', // Do not use cache, because we want always up-to-date results.
+      fetchPolicy: 'cache-and-network', // Show cached results immediately, then refresh from the server.
     }),
   ),
 )
@@ -255,7 +265,7 @@ const selectOption = (option: SelectOption, focus = false) => {
   filterInput.value?.focus()
 }
 
-const isLoading = autocompleteQueryHandler.loading()
+const isLoading = autocompleteQueryHandler.loadingWithoutCachedResult()
 const isUserTyping = ref(false)
 
 const selectNewOption = (option: SelectOption, focus = false) => {
@@ -321,8 +331,6 @@ const onKeydownFilterInput = (event: KeyboardEvent) => {
   })
 }
 
-const deaccent = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '')
-
 const availableOptionsWithMatches = computed(() => {
   // Trim and de-accent search keywords and compile them as a case-insensitive regex.
   //   Make sure to escape special regex characters!
@@ -369,14 +377,6 @@ const suggestedOptionLabel = computed(() => {
   return exactMatches[0].label || exactMatches[0].value.toString()
 })
 
-const inputElementBounds = useElementBounding(input)
-const isInputVisible = !!VITE_TEST_MODE || useElementVisibility(input)
-const windowSize = useWindowSize()
-
-const isBelowHalfScreen = computed(() => {
-  return inputElementBounds.y.value > windowSize.height.value / 2
-})
-
 const onCloseDropdown = () => {
   clearChildOptions()
   clearFilter()
@@ -391,33 +391,7 @@ const foldDropdown = (event?: MouseEvent) => {
   }
 }
 
-const openSelectDropdown = () => {
-  if (props.context.disabled) return
-
-  select.value?.openDropdown(inputElementBounds, windowSize.height)
-
-  requestAnimationFrame(() => {
-    activateTabTrap()
-    if (props.context.noFiltering) outputElement.value?.focus()
-    else filterInput.value?.focus()
-  })
-}
-
 defineExpose({ openSelectDropdown })
-
-const openOrMoveFocusToDropdown = (lastOption = false) => {
-  if (!select.value?.isOpen) {
-    return openSelectDropdown()
-  }
-
-  deactivateTabTrap()
-
-  nextTick(() => {
-    requestAnimationFrame(() => {
-      select.value?.moveFocusToDropdown(lastOption)
-    })
-  })
-}
 
 const onFocusFilterInput = () => {
   filterInput.value?.focus()
@@ -430,6 +404,29 @@ const handleToggleDropdown = (event: MouseEvent) => {
 
 const OptionIconComponent =
   props.context.optionIconComponent ?? (FieldAutoCompleteOptionIcon as ConcreteComponent)
+
+const OptionComponent = props.context.optionComponent
+  ? markRaw(props.context.optionComponent)
+  : undefined
+
+// Replaces the icon and label of the collapsed single selection, for fields whose
+//   value cannot be described by `option.icon` and a label alone — e.g. an icon
+//   picker, which has to render the pick from its own sprite.
+const SelectedOptionComponent = props.context.selectedOptionComponent
+  ? markRaw(props.context.selectedOptionComponent)
+  : undefined
+
+// The option behind the current single selection, preferring the richer search
+//   result over the locally remembered one. Synthesized from the bare value as a
+//   last resort, so that a stored value without a matching option still renders.
+const selectedOption = computed<SelectOption | AutoCompleteOption>(
+  () =>
+    getSelectedAutocompleteOption(currentValue.value) ||
+    getSelectedOption(currentValue.value) || {
+      value: getSelectedOptionValue(currentValue.value),
+      label: '',
+    },
+)
 
 const handleCloseDropdown = (
   event: KeyboardEvent,
@@ -467,15 +464,13 @@ useFormBlock(
 <template>
   <div
     ref="input"
-    class="flex h-auto min-h-10 hover:outline-1 hover:-outline-offset-1 hover:outline-blue-600 has-[output:focus,input:focus]:outline has-[output:focus,input:focus]:-outline-offset-1 has-[output:focus,input:focus]:outline-blue-800 dark:hover:outline-blue-900 dark:has-[output:focus,input:focus]:outline-blue-800"
+    class="flex h-auto min-h-10 bg-blue-200 hover:outline-1 hover:-outline-offset-1 hover:outline-blue-600 has-[output:focus,input:focus]:outline has-[output:focus,input:focus]:-outline-offset-1 has-[output:focus,input:focus]:outline-blue-800 dark:bg-gray-700 dark:hover:outline-blue-900 dark:has-[output:focus,input:focus]:outline-blue-800 formkit-alternative-background:bg-neutral-50 dark:formkit-alternative-background:bg-gray-500"
     :class="[
       context.classes.input,
       {
         'rounded-lg': !select?.isOpen,
         'rounded-t-lg': select?.isOpen && !isBelowHalfScreen,
         'rounded-b-lg': select?.isOpen && isBelowHalfScreen,
-        'bg-blue-200 dark:bg-gray-700': !context.alternativeBackground,
-        'bg-neutral-50 dark:bg-gray-500': context.alternativeBackground,
       },
     ]"
     data-test-id="field-autocomplete"
@@ -489,6 +484,8 @@ useFormBlock(
       :owner="context.id"
       :filter="filter"
       :option-icon-component="markRaw(OptionIconComponent)"
+      :option-component="OptionComponent"
+      :grid-layout="context.gridLayout"
       :empty-initial-label-text="contextReactive.emptyInitialLabelText"
       :actions="context.actions"
       :is-child-page="childOptions.length > 0"
@@ -513,7 +510,7 @@ useFormBlock(
         aria-haspopup="menu"
         :aria-expanded="expanded"
         :name="context.node.name"
-        class="flex grow items-center gap-2.5 px-2.5 py-2 text-black focus:outline-hidden dark:text-white formkit-disabled:pointer-events-none"
+        class="flex grow items-center gap-2.5 px-2.5 py-2 text-contrast focus:outline-hidden formkit-disabled:pointer-events-none"
         :aria-labelledby="`label-${context.id}`"
         :aria-disabled="context.disabled"
         :aria-describedby="context.describedBy"
@@ -529,42 +526,47 @@ useFormBlock(
         @blur="context.handlers.blur"
         @click.stop="handleToggleDropdown"
       >
-        <div v-if="hasValue && context.multiple" class="flex flex-wrap gap-1.5" role="list">
+        <div
+          v-if="hasValue && context.multiple"
+          class="select-scroll-shadows flex flex-wrap gap-1.5 overflow-y-auto outline-hidden"
+          :class="{
+            'select-scroll-shadows--base': !context.alternativeBackground,
+            'select-scroll-shadows--alt': context.alternativeBackground,
+            'max-w-1/2 shrink-0': expanded,
+          }"
+          role="list"
+        >
           <div
             v-for="selectedValue in valueContainer"
-            :key="selectedValue.toString()"
+            :key="getSelectedOptionValue(selectedValue).toString()"
             class="flex items-center gap-1.5"
             role="listitem"
           >
             <div
-              class="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-xs text-black dark:text-white"
-              :class="{
-                'bg-white dark:bg-gray-200': !context.alternativeBackground,
-                'bg-neutral-100 dark:bg-gray-200': context.alternativeBackground,
-              }"
+              class="inline-flex items-center gap-1 rounded-sm bg-white px-1.5 py-0.5 text-xs/snug text-contrast dark:bg-gray-200 formkit-alternative-background:bg-neutral-100 dark:formkit-alternative-background:bg-gray-200"
             >
               <CommonIcon
                 v-if="getSelectedAutocompleteOptionIcon(selectedValue)"
                 :name="getSelectedAutocompleteOptionIcon(selectedValue)"
-                class="shrink-0 fill-gray-100 dark:fill-neutral-400"
+                class="shrink-0 fill-normal"
                 size="xs"
                 decorative
               />
               <span
                 v-tooltip="
                   getSelectedOptionLabel(selectedValue) ||
-                  i18n.t('%s (unknown)', selectedValue.toString())
+                  i18n.t('%s (unknown)', getSelectedOptionValue(selectedValue).toString())
                 "
-                class="line-clamp-3 break-words whitespace-pre-wrap"
+                class="line-clamp-3 break-word"
               >
                 {{
                   getSelectedOptionLabel(selectedValue) ||
-                  i18n.t('%s (unknown)', selectedValue.toString())
+                  i18n.t('%s (unknown)', getSelectedOptionValue(selectedValue).toString())
                 }}
               </span>
               <CommonIcon
                 :aria-label="i18n.t('Unselect option')"
-                class="shrink-0 fill-stone-200 focus-visible-app-default hover:fill-black focus:outline-hidden focus-visible:rounded-xs dark:fill-neutral-500 dark:hover:fill-white"
+                class="shrink-0 fill-stone-200 focus-visible-app-default hover:fill-black focus-visible:rounded-xs dark:fill-neutral-500 dark:hover:fill-white"
                 name="x-lg"
                 size="xs"
                 role="button"
@@ -614,31 +616,38 @@ useFormBlock(
             class="flex items-center gap-1.5 text-sm"
             role="listitem"
           >
-            <CommonIcon
-              v-if="getSelectedAutocompleteOptionIcon(currentValue)"
-              :name="getSelectedAutocompleteOptionIcon(currentValue)"
-              class="shrink-0 fill-gray-100 dark:fill-neutral-400"
-              size="tiny"
-              decorative
+            <component
+              :is="SelectedOptionComponent"
+              v-if="SelectedOptionComponent"
+              :option="selectedOption"
             />
-            <span
-              v-tooltip="
-                getSelectedOptionLabel(currentValue) ||
-                i18n.t('%s (unknown)', currentValue.toString())
-              "
-              class="line-clamp-3 break-words whitespace-pre-wrap"
-            >
-              {{
-                getSelectedOptionLabel(currentValue) ||
-                i18n.t('%s (unknown)', currentValue.toString())
-              }}
-            </span>
+            <template v-else>
+              <CommonIcon
+                v-if="getSelectedAutocompleteOptionIcon(currentValue)"
+                :name="getSelectedAutocompleteOptionIcon(currentValue)"
+                class="shrink-0 fill-normal"
+                size="tiny"
+                decorative
+              />
+              <span
+                v-tooltip="
+                  getSelectedOptionLabel(currentValue) ||
+                  i18n.t('%s (unknown)', getSelectedOptionValue(currentValue).toString())
+                "
+                class="line-clamp-3 break-word"
+              >
+                {{
+                  getSelectedOptionLabel(currentValue) ||
+                  i18n.t('%s (unknown)', getSelectedOptionValue(currentValue).toString())
+                }}
+              </span>
+            </template>
           </div>
         </div>
         <CommonIcon
           v-if="context.clearable && hasValue && !context.disabled"
           :aria-label="i18n.t('Clear selection')"
-          class="shrink-0 fill-stone-200 focus-visible-app-default! hover:fill-black focus:outline-hidden focus-visible:rounded-xs dark:fill-neutral-500 dark:hover:fill-white"
+          class="shrink-0 fill-stone-200 focus-visible-app-default! hover:fill-black focus-visible:rounded-xs dark:fill-neutral-500 dark:hover:fill-white"
           name="x-lg"
           size="xs"
           role="button"

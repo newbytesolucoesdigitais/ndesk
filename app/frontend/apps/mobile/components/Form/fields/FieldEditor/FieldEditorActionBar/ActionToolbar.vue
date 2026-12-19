@@ -115,7 +115,7 @@ whenever(
     <div
       ref="action-bar"
       data-test-id="action-bar"
-      class="Menubar relative flex max-w-full items-center gap-1 overflow-x-auto overflow-y-hidden p-2"
+      class="relative scroll-bar-hidden flex max-w-full items-center gap-1 overflow-x-auto overflow-y-hidden p-2"
       role="toolbar"
       tabindex="0"
       @keydown.tab="hideAfterLeaving"
@@ -125,16 +125,16 @@ whenever(
         <button
           :title="$t(action.label || action.name)"
           type="button"
-          class="relative flex items-center gap-1 rounded bg-black p-2 lg:hover:bg-gray-300"
+          class="relative flex items-center gap-1 rounded-sm bg-black p-2 lg:hover:bg-gray-300"
           :class="[
             action.class,
             {
-              'bg-gray-300': isActive?.(action.name, action.attributes),
+              'bg-gray-300': isActive?.(action.activeName || action.name, action.attributes),
             },
           ]"
           :disabled="action.disabled"
           :aria-label="$t(action.label || action.name)"
-          :aria-pressed="isActive?.(action.name, action.attributes)"
+          :aria-pressed="isActive?.(action.activeName || action.name, action.attributes)"
           tabindex="-1"
           @click="
             (event) => {
@@ -147,7 +147,7 @@ whenever(
           <CommonIcon v-if="action.subMenu" name="caret" size="xs" decorative />
           <div
             v-if="action.name === 'textColor'"
-            class="color-indicator absolute start-1/2 bottom-[0.6rem] box-content h-1 w-1 rounded-xs border border-gray-400 ltr:-translate-x-1/2 rtl:translate-x-1/2"
+            class="color-indicator absolute inset-s-1/2 bottom-[0.6rem] box-content size-1 rounded-xs border border-gray-400 ltr:-translate-x-1/2 rtl:translate-x-1/2"
             :style="{
               backgroundColor: props.editor?.getAttributes('textStyle')?.color
                 ? props.editor.getAttributes('textStyle').color
@@ -170,15 +170,6 @@ whenever(
 </template>
 
 <style scoped>
-.Menubar {
-  -ms-overflow-style: none; /* Internet Explorer 10+ */
-  scrollbar-width: none; /* Firefox */
-
-  &::-webkit-scrollbar {
-    display: none; /* Safari and Chrome */
-  }
-}
-
 .ShadowGradient {
   position: absolute;
   height: 100%;

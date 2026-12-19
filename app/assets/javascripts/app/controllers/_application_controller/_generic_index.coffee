@@ -8,8 +8,14 @@ class App.ControllerGenericIndex extends App.Controller
     'click [data-type=payload]': 'payload'
     'click [data-type=import]':  'import'
     'click .js-description':     'description'
+    'click .js-shortcut':        'shortcutSearch'
     'blur .js-search':           'search'
     'input .js-search':          'search'
+
+  searchShortcuts: [
+    { query: 'created_at:>now-14d', label: __('Created within last 14 days') }
+    { query: 'updated_at:>now-3d',  label: __('Updated within last 3 days') }
+  ]
 
   constructor: ->
     super
@@ -75,16 +81,27 @@ class App.ControllerGenericIndex extends App.Controller
     @delay(
       =>
         @navigate "#{@pageData.pagerBaseUrl}1/#{encodeURIComponent(@searchField.val())}"
-    , 300, "#{@controllerId}-render")
+    , 300, 'search')
+
+  shortcutSearch: (e) ->
+    e.preventDefault()
+    @$('.js-shortcutsDropdown [data-toggle="dropdown"]').dropdown('toggle')
+    @searchField.val($(e.currentTarget).data('query'))
+    @search()
 
   delayedRender: =>
-    @delay(@render, 300, "#{@controllerId}-render")
+    @delay(@render, 300, 'render')
 
   render: =>
     if @pageData?.objects
       @title @pageData.objects, true
 
     if @pageData.pagerAjax
+      createdItemId       = @createdItemId
+      searchIndexUpdated  = @searchIndexUpdated
+      @createdItemId      = undefined
+      @searchIndexUpdated = undefined
+
       sortBy  = @table?.customOrderBy || @table?.lastOrderBy || @defaultSortBy  || 'id'
       orderBy = @table?.customOrderDirection || @table?.lastOrderDirection || @defaultOrder || 'ASC'
 
@@ -133,6 +150,7 @@ class App.ControllerGenericIndex extends App.Controller
             @table.renderState = undefined if @table
           @stopLoading()
           @renderObjects(collection)
+          @notifyAfterSave(collection, createdItemId, searchIndexUpdated)
 
           @renderCallback() if @renderCallback
 
@@ -175,6 +193,7 @@ class App.ControllerGenericIndex extends App.Controller
         searchPlaceholder: @pageData.searchPlaceholder
         searchBar:         @searchBar
         searchQuery:       @searchQuery
+        searchShortcuts:   @searchShortcuts if App.Config.get('es_enabled')
         hideSearchBar:     _.isEmpty(@searchQuery) and _.isEmpty(objects)
         filterMenu:        @filterMenu
       )
@@ -265,12 +284,8 @@ class App.ControllerGenericIndex extends App.Controller
       handlers:         @handlers
       validateOnSubmit: @validateOnSubmit
       screen:           @editScreen
-      callback: =>
-        @resetActiveTabs()
-        if @searchQuery
-          @navigate "#{@pageData.pagerBaseUrl}"
-        else
-          @delayedRender()
+      saveHeaders:      @saveHeaders
+      callback:         @afterSave
     )
 
   newControllerClass: ->
@@ -291,12 +306,39 @@ class App.ControllerGenericIndex extends App.Controller
       handlers:         @handlers
       validateOnSubmit: @validateOnSubmit
       screen:           @createScreen
-      callback: =>
-        @resetActiveTabs()
-        if @searchQuery
-          @navigate "#{@pageData.pagerBaseUrl}"
-        else
-          @delayedRender()
+      saveHeaders:      @saveHeaders
+      callback:         @afterCreate
+    )
+
+  saveHeaders: =>
+    return if !@searchBar
+    return if _.isEmpty(@searchQuery)
+    { 'X-Zammad-Search-Index-Inline': 'true' }
+
+  afterCreate: (item, xhr) =>
+    @createdItemId = item?.id
+    @afterSave(item, xhr)
+
+  afterSave: (item, xhr) =>
+    @searchIndexUpdated = xhr?.getResponseHeader('X-Zammad-Search-Index-Updated') is 'true'
+    @delayedRender()
+
+  notifyAfterSave: (collection, createdItemId, searchIndexUpdated) ->
+    if searchIndexUpdated is false && @searchQuery
+      @notify(
+        type: 'warning'
+        msg:  __('The search index could not be updated yet, the list may be outdated.')
+      )
+      return
+
+    return if !createdItemId
+    return if !@searchQuery && !@$('.tab.active').length
+    return if @pageData.pagerTotalCount > @pageData.pagerPerPage
+    return if _.find(collection, (item) -> item.id is createdItemId)
+
+    @notify(
+      type: 'warning'
+      msg:  __('The entry was created, but it is hidden by the current search or filter.')
     )
 
   clone: (item) =>
@@ -318,6 +360,3 @@ class App.ControllerGenericIndex extends App.Controller
       description: App[ @genericObject ].description
       container:   @container
     )
-
-  resetActiveTabs: ->
-    @$('.tab.active').removeClass('active')

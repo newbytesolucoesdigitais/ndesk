@@ -5,7 +5,6 @@ import { initializeAiAssistantTextToolsClasses } from '#shared/components/Form/f
 import { initializeEditorColorMenuClasses } from '#shared/components/Form/fields/FieldEditor/features/color-picker/initializeEditorColorMenuClasses.ts'
 import { initializeAlertClasses } from '#shared/initializer/initializeAlertClasses.ts'
 import { initializeAvatarClasses } from '#shared/initializer/initializeAvatarClasses.ts'
-import { initializeFilePreviewClasses } from '#shared/initializer/initializeFilePreviewClasses.ts'
 import { initializeLinkClasses } from '#shared/initializer/initializeLinkClasses.ts'
 import { initializeNotificationClasses } from '#shared/initializer/initializeNotificationClasses.ts'
 import { initializeOrganizationAvatarClasses } from '#shared/initializer/initializeOrganizationAvatarClasses.ts'
@@ -18,14 +17,17 @@ export const initializeGlobalComponentStyles = () => {
     internal: '',
   })
 
+  // Adding .Alert on mobile to be able to style links inside alerts
+  /* eslint-disable zammad/zammad-detect-translatable-string */
   initializeAlertClasses({
-    base: 'grid w-full content-start items-center justify-items-center text-center grid-flow-col grid-cols-[auto_minmax(auto,1fr)] justify-items-start text-start border w-auto text-sm',
+    base: 'Alert grid w-full content-start items-center justify-items-center text-center grid-flow-col grid-cols-[auto_minmax(auto,1fr)] justify-items-start text-start border w-auto text-sm',
     success: 'alert-success bg-green text-white',
     info: 'alert-info bg-white text-black',
     warning: 'alert-warning bg-yellow text-black',
     danger: 'alert-error bg-red/60 text-white',
     dismissButton: '',
   })
+  /* eslint-enable zammad/zammad-detect-translatable-string */
 
   initializeAvatarClasses({
     base: 'text-black',
@@ -52,10 +54,12 @@ export const initializeGlobalComponentStyles = () => {
 
   initializeNotificationClasses({
     base: 'rounded px-4 py-2',
-    baseContainer: 'mx-auto max-w-full',
+    baseContainer: 'mx-auto max-w-full min-w-xs pt-4',
+    button:
+      'min-h-11 rounded px-2.5 text-sm font-bold focus-visible:outline-1 focus-visible:outline-offset-1 focus-visible:outline-blue',
     error: 'bg-red/60 text-white',
     info: 'bg-white text-black',
-    message: 'ltr:ml-2 rtl:mr-2',
+    message: '',
     success: 'bg-green text-white',
     warn: 'bg-yellow text-black',
   })
@@ -72,16 +76,6 @@ export const initializeGlobalComponentStyles = () => {
       autoButton: 'bg-gray-500 text-white',
       autoButtonIcon: 'min-[200px]:scale-150 min-[300px]:scale-200 min-[400px]:scale-250',
     },
-  })
-
-  initializeFilePreviewClasses({
-    base: 'leading-4',
-    wrapper:
-      'focus-within:bg-blue-highlight mb-2 gap-2 rounded-2xl border p-3 outline-hidden last:mb-0 border-gray-300',
-    preview: '',
-    link: '',
-    size: 'text-white/80',
-    icon: 'border-gray-300',
   })
 
   initializeAiAssistantTextToolsClasses({

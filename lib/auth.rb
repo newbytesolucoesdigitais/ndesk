@@ -2,7 +2,7 @@
 
 class Auth
 
-  attr_reader :password, :auth_user, :two_factor_method, :two_factor_payload, :only_verify_password
+  attr_reader :password, :auth_user, :two_factor_method, :two_factor_payload, :only_verify_password, :skip_login_failed_tracking
 
   delegate :user, to: :auth_user
 
@@ -13,16 +13,22 @@ class Auth
   # Initializes a Auth object for the given user.
   #
   # @param username [String] the user name for the user object which needs an authentication.
+  # @param skip_login_failed_tracking [Boolean] opts out of counting failed attempts towards account
+  #   lockout. Only appropriate for flows that are already gated behind an existing authenticated
+  #   session (e.g. re-confirming the current password), since exempting an unauthenticated flow
+  #   would leave it brute-forceable without limit.
   #
   # @example
   #  auth = Auth.new('admin@example.com', 'some+password')
-  def initialize(username, password, two_factor_method: nil, two_factor_payload: nil, only_verify_password: false)
+  def initialize(username, password, two_factor_method: nil, two_factor_payload: nil, only_verify_password: false, skip_login_failed_tracking: false)
     @auth_user                      = username.present? ? Auth::User.new(username) : nil
     @password                       = password
     @two_factor_payload             = two_factor_payload
     @two_factor_method              = two_factor_method
     @increase_login_failed_attempts = false
     @only_verify_password           = only_verify_password
+    @skip_login_failed_tracking     = skip_login_failed_tracking
+    @two_factor_failed              = false
 
     return if !@two_factor_payload.is_a?(Hash)
 
@@ -40,7 +46,7 @@ class Auth
       return true
     end
 
-    wait_and_raise Auth::Error::AuthenticationFailed
+    wait_and_raise failure_error
   end
 
   private
@@ -52,7 +58,7 @@ class Auth
 
       if !backends.valid?
         # Failed log-in attempts are only recorded if the password backend requests so.
-        auth_user.increase_login_failed if increase_login_failed_attempts && !only_verify_password
+        auth_user.increase_login_failed if increase_login_failed_attempts && !skip_login_failed_tracking
         next false
       end
       verify_two_factor!
@@ -67,7 +73,17 @@ class Auth
       raise Auth::Error::TwoFactorRequired, auth_user
     end
 
-    auth_user.two_factor_payload_valid?(two_factor_method, two_factor_payload) || wait_and_raise(Auth::Error::TwoFactorFailed)
+    return true if auth_user.two_factor_payload_valid?(two_factor_method, two_factor_payload)
+
+    auth_user.increase_login_failed if !skip_login_failed_tracking
+    @two_factor_failed = true
+    false
+  end
+
+  def two_factor_failed? = @two_factor_failed
+
+  def failure_error
+    two_factor_failed? ? Auth::Error::TwoFactorFailed : Auth::Error::AuthenticationFailed
   end
 
   def wait_and_raise(...)

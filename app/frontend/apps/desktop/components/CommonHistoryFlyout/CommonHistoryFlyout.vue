@@ -16,12 +16,13 @@ import CommonDivider from '#desktop/components/CommonDivider/CommonDivider.vue'
 import CommonFlyout from '#desktop/components/CommonFlyout/CommonFlyout.vue'
 import CommonLoader from '#desktop/components/CommonLoader/CommonLoader.vue'
 
+import CommonHistoryFlyoutSkeleton from './CommonHistoryFlyoutSkeleton.vue'
 import HistoryEvent from './HistoryEvent.vue'
 import HistoryEventHeader from './HistoryEventHeader.vue'
 import HistoryEventIssuer from './HistoryEventIssuer.vue'
 
-import type { OperationVariables } from '@apollo/client/core'
-import type { UseQueryReturn } from '@vue/apollo-composable'
+import type { OperationVariables } from '@apollo/client'
+import type { UseQueryReturn } from '@vue/apollo-composable/compat'
 
 interface HistoryQueryResult {
   [key: string]: Array<HistoryGroup> | undefined
@@ -38,7 +39,6 @@ const props = defineProps<Props>()
 
 const historyQuery = new QueryHandler(props.query())
 const historyQueryResult = historyQuery.result()
-const historyQueryLoading = historyQuery.loading()
 
 const historyData = computed(() =>
   historyQueryResult.value
@@ -46,18 +46,12 @@ const historyData = computed(() =>
     : null,
 )
 
-const isLoadingHistory = computed(() => {
-  // Return already true when a history result already exists from the cache, also
-  // when maybe a loading is in progress(because of cache + network).
-  if (historyData.value !== undefined) return false
-
-  return historyQueryLoading.value
-})
+const isLoadingHistory = historyQuery.loadingWithoutCachedResult()
 
 const historyContainerElement = useTemplateRef('history-container')
 
 watch(
-  [historyContainerElement, historyQueryLoading],
+  [historyContainerElement, isLoadingHistory],
   (newValue) => {
     if (!newValue) return
 
@@ -81,6 +75,11 @@ watch(
     hide-footer
   >
     <CommonLoader :loading="isLoadingHistory" no-transition>
+      <template #skeleton>
+        <div class="w-full space-y-8 ltr:left-0 rtl:right-0">
+          <CommonHistoryFlyoutSkeleton v-for="n in 3" :key="n" :line="5 - n" />
+        </div>
+      </template>
       <div ref="history-container">
         <div
           v-for="(entry, idxAll) in historyData"
@@ -101,7 +100,7 @@ watch(
               'border-b-0': idxRecord !== entry.records.length - 1,
               'border-t-0': idxRecord === entry.records.length - 1 && entry.records.length > 1,
             }"
-            class="rounded-lg rounded-tl-none border border-neutral-100 bg-blue-200 pb-1 dark:border-gray-700 dark:bg-gray-700"
+            class="rounded-lg rounded-tl-none border border-neutral-100 bg-blue-200 pb-1 dark:border-gray-700 dark:bg-gray-700 print:border-black"
           >
             <HistoryEventIssuer :issuer="record.issuer as HistoryRecordIssuer" />
 

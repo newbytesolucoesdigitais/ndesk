@@ -18,6 +18,7 @@ import ArticleSeparatorDate from './ArticleSeparatorDate.vue'
 import ArticleSeparatorMore from './ArticleSeparatorMore.vue'
 import ArticleSeparatorNew from './ArticleSeparatorNew.vue'
 import ArticleSystem from './ArticleSystem.vue'
+import UnprocessableEmailWarning from './UnprocessableEmailWarning.vue'
 
 interface Props {
   articles: TicketArticle[]
@@ -30,7 +31,8 @@ const emit = defineEmits<{
   'load-previous': []
 }>()
 
-const { contextOptions, articleContextShown, showArticleContext } = useTicketArticleContext()
+const { contextOptions, articleContextShown, showArticleContext, isArticlePending } =
+  useTicketArticleContext()
 
 const articlesElement = shallowRef<HTMLElement>()
 
@@ -85,15 +87,18 @@ const markSeen = (id: string) => {
           row.article.sender?.name !== EnumTicketArticleSenderName.Customer ? 'left' : 'right'
         "
         :media-error="row.article.mediaErrorState?.error"
+        :body-rendering-error="row.article.bodyRenderingError"
         :security="row.article.securityState"
         :ticket-internal-id="ticket.internalId"
         :article-id="row.article.id"
         :attachments="filterAttachments(row.article)"
         :remote-content-warning="remoteContentWarning(row.article)"
         :reaction="row.article.preferences?.whatsapp?.reaction?.emoji"
+        :action-pending="isArticlePending(row.article.id)"
         @seen="markSeen(row.key)"
         @show-context="showArticleContext(row.article, ticket)"
       />
+      <UnprocessableEmailWarning v-if="row.type === 'unprocessable-email'" :article="row.article" />
       <ArticleDeliveryMessage
         v-if="row.type === 'delivery'"
         :content="row.content"

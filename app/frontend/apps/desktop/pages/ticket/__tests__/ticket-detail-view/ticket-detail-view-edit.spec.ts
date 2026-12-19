@@ -1,7 +1,7 @@
 // Copyright (C) 2012-2026 Zammad Foundation, https://zammad-foundation.org/
 
 import { getNode } from '@formkit/core'
-import { waitFor, within } from '@testing-library/vue'
+import { getByLabelText, getByRole, waitFor, within } from '@testing-library/vue'
 import { expect } from 'vitest'
 
 import { visitView } from '#tests/support/components/visitView.ts'
@@ -10,7 +10,10 @@ import { mockPermissions } from '#tests/support/mock-permissions.ts'
 import { waitForNextTick } from '#tests/support/utils.ts'
 
 import { mockFormUpdaterQuery } from '#shared/components/Form/graphql/queries/formUpdater.mocks.ts'
-import { waitForTicketUpdateMutationCalls } from '#shared/entities/ticket/graphql/mutations/update.mocks.ts'
+import {
+  mockTicketUpdateMutation,
+  waitForTicketUpdateMutationCalls,
+} from '#shared/entities/ticket/graphql/mutations/update.mocks.ts'
 import { mockTicketArticlesQuery } from '#shared/entities/ticket/graphql/queries/ticket/articles.mocks.ts'
 import { mockTicketQuery } from '#shared/entities/ticket/graphql/queries/ticket.mocks.ts'
 import { getTicketUpdatesSubscriptionHandler } from '#shared/entities/ticket/graphql/subscriptions/ticketUpdates.mocks.ts'
@@ -18,7 +21,7 @@ import { createDummyArticle } from '#shared/entities/ticket-article/__tests__/mo
 import { createDummyTicket } from '#shared/entities/ticket-article/__tests__/mocks/ticket.ts'
 import { convertToGraphQLId } from '#shared/graphql/utils.ts'
 
-import { mockLinkListQuery } from '../../graphql/queries/linkList.mocks.ts'
+import { mockLinkListQuery } from '#desktop/entities/link/graphql/queries/linkList.mocks.ts'
 
 describe('Ticket detail view', () => {
   beforeEach(() => {
@@ -200,7 +203,11 @@ describe('Ticket detail view', () => {
   })
 
   describe('Article actions', () => {
-    it('does not show internal note button for agents', async () => {
+    it('adds a phone call', async () => {
+      mockApplicationConfig({
+        ui_ticket_zoom_article_note_new_internal: true,
+      })
+
       mockTicketQuery({
         ticket: createDummyTicket({
           articleType: 'phone',
@@ -211,122 +218,13 @@ describe('Ticket detail view', () => {
         }),
       })
 
-      mockFormUpdaterQuery({
-        formUpdater: {
-          fields: {
-            group_id: { options: [{ value: 1, label: 'Users' }] },
-            owner_id: { options: [{ value: 3, label: 'Test Admin Agent' }] },
-            state_id: { options: [{ value: 2, label: 'open' }] },
-            pending_time: { show: false },
-            priority_id: { options: [{ value: 2, label: '2 normal' }] },
-          },
-          flags: { newArticlePresent: false },
-        },
-      })
-
-      const view = await visitView('/tickets/1')
-
-      await getNode('form-ticket-edit-1')?.settled
-
-      expect(view.queryByRole('button', { name: 'Add internal note' })).not.toBeInTheDocument()
-    })
-
-    it('does not show email reply button for agents', async () => {
-      mockTicketQuery({
-        ticket: createDummyTicket({
-          group: {
-            id: convertToGraphQLId('Group', 1),
-            emailAddress: {
-              name: 'Zammad Helpdesk',
-              emailAddress: 'zammad@localhost',
-            },
-          },
-          articleType: 'email',
-          defaultPolicy: {
-            update: true,
-            agentReadAccess: true,
-          },
-        }),
-      })
-
       mockTicketArticlesQuery({
         articles: {
           totalCount: 1,
           edges: [
             {
               node: createDummyArticle({
-                articleType: 'email',
-                internal: false,
-              }),
-            },
-          ],
-        },
-      })
-
-      mockFormUpdaterQuery({
-        formUpdater: {
-          fields: {
-            group_id: { options: [{ value: 1, label: 'Users' }] },
-            owner_id: { options: [{ value: 3, label: 'Test Admin Agent' }] },
-            state_id: { options: [{ value: 2, label: 'open' }] },
-            pending_time: {
-              show: false,
-            },
-            priority_id: {
-              options: [
-                {
-                  value: 1,
-                  label: '1 low',
-                },
-                {
-                  value: 2,
-                  label: '2 normal',
-                },
-                {
-                  value: 3,
-                  label: '3 high',
-                },
-              ],
-            },
-          },
-          flags: {
-            newArticlePresent: false,
-          },
-        },
-      })
-
-      const view = await visitView('/tickets/1')
-
-      const articles = await view.findAllByRole('article')
-
-      expect(within(articles[0]).queryByRole('button', { name: 'Reply' })).not.toBeInTheDocument()
-    })
-
-    it('does not show email forward button for agents', async () => {
-      mockTicketQuery({
-        ticket: createDummyTicket({
-          group: {
-            id: convertToGraphQLId('Group', 1),
-            emailAddress: {
-              name: 'Zammad Helpdesk',
-              emailAddress: 'zammad@localhost',
-            },
-          },
-          articleType: 'email',
-          defaultPolicy: {
-            update: true,
-            agentReadAccess: true,
-          },
-        }),
-      })
-
-      mockTicketArticlesQuery({
-        articles: {
-          totalCount: 1,
-          edges: [
-            {
-              node: createDummyArticle({
-                articleType: 'email',
+                articleType: 'phone',
                 internal: false,
               }),
             },
@@ -405,15 +303,39 @@ describe('Ticket detail view', () => {
 
       const view = await visitView('/tickets/1')
 
-      const articles = await view.findAllByRole('article')
+      await view.events.click(await view.findByTestId('ticket-detail-show-article-form-button'))
 
-      await view.events.click(
-        await within(articles[0]).findByRole('button', {
-          name: 'Action menu button',
+      const complementary = await view.findByRole('complementary', {
+        name: 'Reply',
+      })
+
+      expect(getByRole(complementary, 'heading', { level: 2, name: 'Reply' })).toBeInTheDocument()
+
+      await getNode('form-ticket-edit-1')?.settled
+
+      // A phone call is public, unlike the note the button of the upstream opens.
+      expect(getByLabelText(complementary, 'Visibility')).not.toBeChecked()
+
+      const editor = await view.findByRole('textbox', { name: 'Text' })
+
+      // FIXME: This is not possible to test ATM, due to TipTap editor not being supported in JSDOM.
+      // expect(editor).toHaveFocus()
+
+      await view.events.type(editor, 'Foo note')
+
+      await getNode('form-ticket-edit-1')?.settled
+
+      await view.events.click(view.getByRole('button', { name: 'Update' }))
+
+      const calls = await waitForTicketUpdateMutationCalls()
+
+      expect(calls?.at(-1)?.variables).toEqual(
+        expect.objectContaining({
+          input: expect.objectContaining({
+            article: expect.objectContaining({ body: 'Foo note', type: 'phone', internal: false }),
+          }),
         }),
       )
-
-      expect(view.queryByRole('button', { name: 'Forward' })).not.toBeInTheDocument()
     })
 
     it('discards unsaved changes', async () => {
@@ -435,7 +357,7 @@ describe('Ticket detail view', () => {
 
       await getNode('form-ticket-edit-1')?.settled
 
-      await view.events.click(await view.findByRole('button', { name: 'Add phone call' }))
+      await view.events.click(await view.findByTestId('ticket-detail-show-article-form-button'))
 
       expect(await view.findByRole('heading', { level: 2, name: 'Reply' })).toBeInTheDocument()
 
@@ -555,7 +477,7 @@ describe('Ticket detail view', () => {
       await getNode('form-ticket-edit-1')?.settled
 
       // Discard changes inside the reply form
-      await view.events.click(await view.findByRole('button', { name: 'Add phone call' }))
+      await view.events.click(await view.findByTestId('ticket-detail-show-article-form-button'))
 
       expect(await view.findByRole('heading', { level: 2, name: 'Reply' })).toBeInTheDocument()
 
@@ -700,8 +622,10 @@ describe('Ticket detail view', () => {
 
       await waitForNextTick(true)
 
+      const toolbar = view.getByRole('toolbar', { name: 'Ticket actions' })
+
       // Discard changes inside the reply form
-      await view.events.click(view.getByRole('button', { name: 'Add phone call' }))
+      await view.events.click(within(toolbar).getByRole('button', { name: 'Add phone call' }))
 
       await waitFor(() => expect(view.queryByRole('textbox', { name: 'Text' })).toBeInTheDocument())
 
@@ -723,7 +647,7 @@ describe('Ticket detail view', () => {
         ).not.toBeInTheDocument()
       })
 
-      await view.events.click(view.getByRole('button', { name: 'Add phone call' }))
+      await view.events.click(within(toolbar).getByRole('button', { name: 'Add phone call' }))
 
       await view.events.click(view.getByRole('button', { name: 'Discard unsaved reply' }))
 
@@ -752,7 +676,7 @@ describe('Ticket detail view', () => {
               emailAddress: 'zammad@localhost',
             },
           },
-          articleType: 'email',
+          articleType: 'phone',
           defaultPolicy: {
             update: true,
             agentReadAccess: true,
@@ -766,7 +690,7 @@ describe('Ticket detail view', () => {
           edges: [
             {
               node: createDummyArticle({
-                articleType: 'email',
+                articleType: 'phone',
                 internal: false,
               }),
             },
@@ -847,9 +771,185 @@ describe('Ticket detail view', () => {
 
       await getNode('form-ticket-edit-1')?.settled
 
-      const articles = await view.findAllByRole('article')
+      // The agent only replies by phone, and the reminder applies to any reply.
+      await view.events.click(await view.findByTestId('ticket-detail-show-article-form-button'))
 
-      expect(within(articles[0]).queryByRole('button', { name: 'Reply' })).not.toBeInTheDocument()
+      await getNode('form-ticket-edit-1')?.settled
+
+      await view.events.type(
+        await view.findByRole('textbox', { name: 'Text' }),
+        'Reply. Check attachment.',
+      )
+
+      await getNode('form-ticket-edit-1')?.settled
+
+      await view.events.click(view.getByRole('button', { name: 'Update' }))
+
+      const dialog = await view.findByRole('dialog', {
+        name: 'Confirmation',
+      })
+      expect(dialog).toBeInTheDocument()
+
+      const dialogView = within(dialog)
+      expect(
+        dialogView.getByText('Did you plan to include attachments with this message?'),
+      ).toBeInTheDocument()
+    })
+  })
+
+  describe('Update action', () => {
+    const mockEditableTicket = () => {
+      const ticket = createDummyTicket({
+        articleType: 'phone',
+        state: {
+          id: convertToGraphQLId('Ticket::State', 2),
+          name: 'open',
+          stateType: {
+            id: convertToGraphQLId('TicketStateType', 2),
+            name: 'open',
+          },
+        },
+        defaultPolicy: {
+          update: true,
+          agentReadAccess: true,
+        },
+      })
+
+      mockTicketQuery({ ticket })
+
+      return ticket
+    }
+
+    it('highlights the update action while a reply is open and returns to neutral after discarding it', async () => {
+      mockApplicationConfig({
+        ui_ticket_zoom_article_note_new_internal: true,
+      })
+
+      mockEditableTicket()
+
+      const view = await visitView('/tickets/1')
+
+      await getNode('form-ticket-edit-1')?.settled
+
+      expect(await view.findByRole('button', { name: 'Update' })).toHaveClass('bg-green-200')
+      expect(view.getByRole('button', { name: 'Drafts & macros' })).toHaveClass('bg-green-200')
+
+      // The floating toolbar offers the same action under the same name.
+      await view.events.click(await view.findByTestId('ticket-detail-show-article-form-button'))
+
+      expect(await view.findByRole('heading', { level: 2, name: 'Reply' })).toBeInTheDocument()
+
+      await view.events.type(await view.findByRole('textbox', { name: 'Text' }), 'Foo note')
+
+      await waitFor(() =>
+        expect(view.getByRole('button', { name: 'Update' })).toHaveClass('bg-yellow-300'),
+      )
+
+      expect(view.getByRole('button', { name: 'Drafts & macros' })).toHaveClass('bg-yellow-300')
+
+      await view.events.click(view.getByRole('button', { name: 'Discard your unsaved changes' }))
+
+      const confirmDialog = await view.findByRole('dialog')
+
+      await view.events.click(
+        within(confirmDialog).getByRole('button', { name: 'Discard changes' }),
+      )
+
+      await waitFor(() =>
+        expect(view.getByRole('button', { name: 'Update' })).toHaveClass('bg-green-200'),
+      )
+
+      expect(view.getByRole('button', { name: 'Drafts & macros' })).toHaveClass('bg-green-200')
+    })
+
+    it('highlights the update action after changing an attribute and returns to neutral after a successful update', async () => {
+      const ticket = mockEditableTicket()
+
+      mockFormUpdaterQuery({
+        formUpdater: {
+          fields: {
+            state_id: {
+              options: [
+                {
+                  value: 4,
+                  label: 'closed',
+                },
+                {
+                  value: 2,
+                  label: 'open',
+                },
+              ],
+            },
+            pending_time: {
+              show: false,
+            },
+          },
+          flags: {
+            newArticlePresent: false,
+          },
+        },
+      })
+
+      const view = await visitView('/tickets/1')
+
+      await getNode('form-ticket-edit-1')?.settled
+
+      expect(await view.findByRole('button', { name: 'Update' })).toHaveClass('bg-green-200')
+
+      const ticketMetaSidebar = within(view.getByLabelText('Content sidebar'))
+
+      await view.events.click(await ticketMetaSidebar.findByLabelText('State'))
+
+      expect(await view.findByRole('listbox', { name: 'Select…' })).toBeInTheDocument()
+
+      mockFormUpdaterQuery({
+        formUpdater: {
+          fields: {
+            state_id: { value: 4 },
+          },
+        },
+      })
+
+      await view.events.click(view.getByRole('option', { name: 'closed' }))
+
+      await getNode('form-ticket-edit-1')?.settled
+
+      await waitFor(() =>
+        expect(view.getByRole('button', { name: 'Update' })).toHaveClass('bg-yellow-300'),
+      )
+
+      mockTicketUpdateMutation({
+        ticketUpdate: {
+          ticket: {
+            ...ticket,
+            state: {
+              ...ticket.state,
+              id: convertToGraphQLId('Ticket::State', 4),
+              name: 'closed',
+              stateType: {
+                ...ticket.state.stateType,
+                id: convertToGraphQLId('Ticket::StateType', 5),
+                name: 'closed',
+              },
+            },
+          },
+          errors: null,
+        },
+      })
+
+      mockFormUpdaterQuery({
+        formUpdater: {
+          fields: {},
+        },
+      })
+
+      await view.events.click(view.getByRole('button', { name: 'Update' }))
+
+      await waitForTicketUpdateMutationCalls()
+
+      await waitFor(() =>
+        expect(view.getByRole('button', { name: 'Update' })).toHaveClass('bg-green-200'),
+      )
     })
   })
 

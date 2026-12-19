@@ -5,8 +5,8 @@ InstanceMethods =
   ajax_mass_macro: (data, success) ->
     @ajax_mass('macro', data, success)
 
-  ajax_mass: (path, data, success) ->
-    @startLoading()
+  ajax_mass: (path, data, success, options = {}) ->
+    @startLoading() if !options.skipLoading
 
     @ajax(
       id: 'bulk_update'
@@ -26,12 +26,13 @@ InstanceMethods =
 
       error: (xhr, status, error) =>
         @stopLoading()
+        options.onError?()
 
         return if xhr.status != 422
 
         ticket = App.Ticket.find(xhr.responseJSON.ticket_id) if xhr.responseJSON.error
 
-        if xhr.responseJSON?.unprocessable_entity in ['ticket_distribution.complexity_missing', 'ticket_distribution.invalid_mode']
+        if xhr.responseJSON?.unprocessable_content in ['ticket_distribution.complexity_missing', 'ticket_distribution.invalid_mode']
           titles = for id in xhr.responseJSON.ticket_ids || []
             App.Utils.htmlEscape(App.Ticket.find(id)?.title || "##{id}")
           message = [App.i18n.translateContent(xhr.responseJSON.error_human)].concat(titles).join('<br>')

@@ -8,7 +8,7 @@ import { nullableMock, waitUntil } from '#tests/support/utils.ts'
 
 import { FormUpdaterDocument } from '#shared/components/Form/graphql/queries/formUpdater.api.ts'
 import { mockOnlineNotificationSeenGql } from '#shared/composables/__tests__/mocks/online-notification.ts'
-import { ObjectManagerFrontendAttributesDocument } from '#shared/entities/object-attributes/graphql/queries/objectManagerFrontendAttributes.api.ts'
+import { ObjectManagerFrontendAttributesDocument } from '#shared/entities/core/attributes/graphql/queries/objectManagerFrontendAttributes.api.ts'
 import { TicketArticlesDocument } from '#shared/entities/ticket/graphql/queries/ticket/articles.api.ts'
 import { TicketDocument } from '#shared/entities/ticket/graphql/queries/ticket.api.ts'
 import { TicketArticleUpdatesDocument } from '#shared/entities/ticket/graphql/subscriptions/ticketArticlesUpdates.api.ts'
@@ -140,7 +140,7 @@ const address = {
 }
 
 export const defaultArticles = (): TicketArticlesQuery =>
-  nullableMock({
+  nullableMock<TicketArticlesQuery>({
     firstArticles: {
       __typename: 'TicketArticleConnection',
       edges: [
@@ -167,6 +167,7 @@ export const defaultArticles = (): TicketArticlesQuery =>
             },
             internal: false,
             bodyWithUrls: '<p>Body <b>of a test ticket</b></p>',
+            bodyRenderingError: false,
             sender: {
               __typename: 'TicketArticleSender',
               name: EnumTicketArticleSenderName.Customer,
@@ -222,6 +223,7 @@ export const defaultArticles = (): TicketArticlesQuery =>
             },
             internal: false,
             bodyWithUrls: '<p>energy equals power times time</p>',
+            bodyRenderingError: false,
             sender: {
               __typename: 'TicketArticleSender',
               name: EnumTicketArticleSenderName.Agent,
@@ -259,6 +261,7 @@ export const defaultArticles = (): TicketArticlesQuery =>
             },
             internal: true,
             bodyWithUrls: '<p>only agents can see this haha</p>',
+            bodyRenderingError: false,
             sender: {
               __typename: 'TicketArticleSender',
               name: EnumTicketArticleSenderName.Agent,

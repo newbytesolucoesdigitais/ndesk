@@ -4,7 +4,7 @@ import gql from 'graphql-tag';
 import { TicketAttributesFragmentDoc } from '../fragments/ticketAttributes.api';
 import { TicketMentionFragmentDoc } from '../fragments/ticketMention.api';
 import { ReferencingTicketFragmentDoc } from '../fragments/referencingTicket.api';
-import * as VueApolloComposable from '@vue/apollo-composable';
+import * as VueApolloComposable from '@vue/apollo-composable/compat';
 import * as VueCompositionApi from 'vue';
 export type ReactiveFunction<TParam> = () => TParam;
 
@@ -13,6 +13,7 @@ export const TicketUpdatesDocument = gql`
   ticketUpdates(ticketId: $ticketId, initial: $initial) {
     ticket {
       ...ticketAttributes
+      aiSummaryEnabled
       createArticleType {
         id
         name

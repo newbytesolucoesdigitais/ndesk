@@ -9,10 +9,13 @@ class AI::Analytics::UsagesController < ApplicationController
     authorize! ai_analytics_run, :show?
 
     Service::AI::Analytics::UpsertUsage
-      .new(current_user, ai_analytics_run, **usage_attributes)
-      .execute
+      .with_current_user(current_user)
+      .execute(ai_analytics_run, **usage_attributes)
 
     render json: { status: :ok }
+  rescue Service::AI::Analytics::UpsertUsage::FeedbackAlreadyProvidedError => e
+    # Flagged apart from other unprocessable input, so the client can show the feedback as given.
+    render json: { error: e.message, error_human: e.message, feedback_already_provided: true }, status: :unprocessable_content
   end
 
   private

@@ -16,16 +16,21 @@ import {
   useNotifications,
 } from '#shared/components/CommonNotifications/index.ts'
 import Form from '#shared/components/Form/Form.vue'
-import type { FormSubmitData, FormValues } from '#shared/components/Form/types.ts'
+import type { FormSubmitData } from '#shared/components/Form/types.ts'
 import { useForm } from '#shared/components/Form/useForm.ts'
 import { useConfirmation } from '#shared/composables/useConfirmation.ts'
 import { useOnlineNotificationSeen } from '#shared/composables/useOnlineNotification/useOnlineNotificationSeen.ts'
 import { useTicketArticleReplyAction } from '#shared/entities/ticket/composables/useTicketArticleReplyAction.ts'
 import { useTicketEdit } from '#shared/entities/ticket/composables/useTicketEdit.ts'
 import { useTicketEditForm } from '#shared/entities/ticket/composables/useTicketEditForm.ts'
+import { buildTimeAccountingArticleData } from '#shared/entities/ticket/composables/useTicketTimeAccountingForm.ts'
 import { useTicketView } from '#shared/entities/ticket/composables/useTicketView.ts'
 import { TicketUpdatesDocument } from '#shared/entities/ticket/graphql/subscriptions/ticketUpdates.api.ts'
-import type { TicketUpdateFormData } from '#shared/entities/ticket/types.ts'
+import type {
+  TicketArticleTimeAccountingFormData,
+  TicketUpdateFormData,
+} from '#shared/entities/ticket/types.ts'
+import type { AppSpecificTicketArticleType } from '#shared/entities/ticket-article/action/plugins/types.ts'
 import { useErrorHandler } from '#shared/errors/useErrorHandler.ts'
 import UserError from '#shared/errors/UserError.ts'
 import type {
@@ -38,7 +43,7 @@ import { QueryHandler } from '#shared/server/apollo/handler/index.ts'
 
 import CommonLoader from '#mobile/components/CommonLoader/CommonLoader.vue'
 import { useCommonSelect } from '#mobile/components/CommonSelect/useCommonSelect.ts'
-import { getOpenedDialogs } from '#mobile/composables/useDialog.ts'
+import { getOpenedDialogs, useDialog } from '#mobile/composables/useDialog.ts'
 import { useTicketWithMentionLimitQuery } from '#mobile/entities/ticket/graphql/queries/ticketWithMentionLimit.api.ts'
 import type { TicketInformation } from '#mobile/entities/ticket/types.ts'
 
@@ -87,16 +92,19 @@ const formVisible = computed(() => formLocation.value !== 'body')
 
 const { form, canSubmit, isDirty, formSubmit, formReset } = useForm()
 
-const { initialTicketValue, isTicketFormGroupValid, editTicket } = useTicketEdit(ticket, form)
+const { initialTicketValue, isTicketFormGroupValid, editTicket, buildTicketResetValues } =
+  useTicketEdit(ticket, form)
 
 const {
   currentArticleType,
   ticketSchema,
   articleSchema,
+  currentSchemaArticleType,
   securityIntegration,
   isTicketEditable,
   articleTypeHandler,
   articleTypeSelectHandler,
+  additionalAddArticleNotes,
 } = useTicketEditForm(ticket, form)
 
 const needSpaceForSaveBanner = computed(() => isTicketEditable.value && isDirty.value)
@@ -140,18 +148,71 @@ const { isTicketAgent } = useTicketView(ticket)
 
 const { notify } = useNotifications()
 
+// The mobile view has no UI for the other validator exceptions, so those stay skipped.
+const unsupportedValidators = Object.values(EnumUserErrorException).filter(
+  (exception) =>
+    exception !== EnumUserErrorException.ServiceTicketUpdateValidatorTimeAccountingError,
+)
+
+const timeAccountingData = ref<TicketArticleTimeAccountingFormData>()
+const skipValidators = ref<EnumUserErrorException[]>([])
+
+const resetTimeAccounting = () => {
+  timeAccountingData.value = undefined
+  skipValidators.value = []
+}
+
+const timeAccountingDialog = useDialog({
+  name: 'ticket-time-accounting',
+  component: () =>
+    import('#mobile/pages/ticket/components/TicketDetailView/TicketTimeAccountingDialog.vue'),
+})
+
+// The ticket update is submitted again afterwards, either with the accounted time or with the
+//   validator skipped, so the form must keep its values instead of being reset.
+const handleTimeAccounting = (error: UserError) => {
+  timeAccountingDialog.open({
+    name: timeAccountingDialog.name,
+    onAccountTime: (data: TicketArticleTimeAccountingFormData) => {
+      timeAccountingData.value = data
+      formSubmit()
+    },
+    onSkip: () => {
+      const exception = error.getFirstErrorException()
+
+      if (exception) skipValidators.value.push(exception)
+
+      formSubmit()
+    },
+    // Dismissing the dialog abandons the update, the form keeps its values for another attempt.
+    onCancel: () => {
+      resetTimeAccounting()
+    },
+  })
+
+  return false
+}
+
 const saveTicketForm = async (formData: FormSubmitData<TicketUpdateFormData>) => {
   let data = cloneDeep(formData)
 
   if (currentArticleType.value?.updateForm) data = currentArticleType.value.updateForm(formData)
 
+  if (data.article && timeAccountingData.value) {
+    data.article = {
+      ...data.article,
+      ...buildTimeAccountingArticleData(timeAccountingData.value),
+    }
+  }
+
   try {
-    const result = await editTicket(
-      data,
-      { skipValidators: Object.values(EnumUserErrorException) }, // skip all validators, they are irrelevant for mobile view
-    )
+    const result = await editTicket(data, {
+      skipValidators: [...unsupportedValidators, ...skipValidators.value],
+    })
 
     if (result?.ticketUpdate?.ticket) {
+      resetTimeAccounting()
+
       notify({
         id: 'ticket-update',
         type: NotificationTypes.Success,
@@ -162,10 +223,14 @@ const saveTicketForm = async (formData: FormSubmitData<TicketUpdateFormData>) =>
       newTicketArticlePresent.value = false
 
       return {
-        reset: (values: FormSubmitData<TicketUpdateFormData>, formNodeValues: FormValues) => {
+        reset: () => {
           nextTick(() => {
             closeArticleReplyDialog().then(() => {
-              formReset({ values: { ticket: formNodeValues.ticket } })
+              if (!ticket.value) return
+
+              // Seed the ticket group from the persisted entity, so server-side
+              // changes (e.g. the automatic new->open transition) are reflected.
+              formReset({ object: ticket.value, values: buildTicketResetValues(ticket.value) })
             })
           })
         },
@@ -173,13 +238,22 @@ const saveTicketForm = async (formData: FormSubmitData<TicketUpdateFormData>) =>
     }
   } catch (errors) {
     if (errors instanceof UserError) {
+      if (
+        errors.getFirstErrorException() ===
+        EnumUserErrorException.ServiceTicketUpdateValidatorTimeAccountingError
+      ) {
+        return handleTimeAccounting(errors)
+      }
+
       notify({
         id: 'ticket-update-error',
-        message: errors.generalErrors[0],
+        message: errors.getFirstErrorMessage(),
         type: NotificationTypes.Error,
       })
     }
   }
+
+  resetTimeAccounting()
 }
 
 const updateFormLocation = (newLocation: string) => {
@@ -196,6 +270,16 @@ const showArticleReplyDialog = () => {
 }
 
 const { openReplyForm } = useTicketArticleReplyAction(form, showArticleReplyDialog)
+
+const openArticleReplyForm = () => {
+  // The same button reopens a remembered reply ("Edit reply"), so keep the type the agent
+  //   already picked - a forced default would reset it and drop the applied signature.
+  const currentArticleType = form.value?.getNodeByName('articleType')?.value as string | undefined
+
+  return openReplyForm({
+    articleType: currentArticleType || (isTicketAgent.value ? 'note' : 'web'),
+  })
+}
 
 const { liveUserList } = useTicketLiveUser(
   toRef(() => props.internalId),
@@ -283,7 +367,17 @@ const ticketEditSchemaData = reactive({
   securityIntegration,
   newTicketArticleRequested,
   newTicketArticlePresent,
-  currentArticleType,
+  currentArticleType: currentSchemaArticleType,
+  existingAdditionalAddArticleNotes: () => {
+    return Object.keys(additionalAddArticleNotes.value).length > 0
+  },
+  getAdditionalAddArticleNote: (articleType?: AppSpecificTicketArticleType) => {
+    if (!articleType) return undefined
+
+    const accessor = `${articleType.value}-${articleType.internal ? 'internal' : 'public'}`
+
+    return additionalAddArticleNotes.value[accessor]
+  },
 })
 
 const { isOpened: commonSelectOpened } = useCommonSelect()
@@ -335,7 +429,7 @@ const showBottomBanner = computed(() => {
         :initial-values="initialTicketValue"
         :initial-entity-object="ticket"
         :form-updater-id="EnumFormUpdaterId.FormUpdaterUpdaterTicketEdit"
-        use-object-attributes
+        use-entity-attributes
         :aria-hidden="!formVisible"
         :class="formVisible ? 'visible' : 'hidden'"
         @submit="saveTicketForm($event as FormSubmitData<TicketUpdateFormData>)"
@@ -351,7 +445,7 @@ const showBottomBanner = computed(() => {
       :can-save="isTicketEditable && isDirty"
       :can-scroll-down="showScrollDown"
       :hidden="!showBottomBanner"
-      @reply="openReplyForm({ articleType: isTicketAgent ? 'note' : 'web' })"
+      @reply="openArticleReplyForm()"
       @save="submitForm"
     />
   </Teleport>

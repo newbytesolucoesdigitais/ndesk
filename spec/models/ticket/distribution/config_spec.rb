@@ -138,7 +138,7 @@ RSpec.describe Ticket::Distribution::Config, :aggregate_failures do
 
     describe '.update!' do
       it 'rejects an attribute that is not a select' do
-        expect { described_class.update!(complexity_attribute: 'title') }.to raise_error(Exceptions::UnprocessableEntity)
+        expect { described_class.update!(complexity_attribute: 'title') }.to raise_error(Exceptions::UnprocessableContent)
       end
 
       it 'accepts a select attribute' do
@@ -146,18 +146,18 @@ RSpec.describe Ticket::Distribution::Config, :aggregate_failures do
       end
 
       it 'rejects a negative weight' do
-        expect { described_class.update!(weights: { 'facil' => -1 }) }.to raise_error(Exceptions::UnprocessableEntity)
+        expect { described_class.update!(weights: { 'facil' => -1 }) }.to raise_error(Exceptions::UnprocessableContent)
       end
 
       it 'rejects a non-integer weight' do
-        expect { described_class.update!(weights: { 'facil' => 'x' }) }.to raise_error(Exceptions::UnprocessableEntity)
+        expect { described_class.update!(weights: { 'facil' => 'x' }) }.to raise_error(Exceptions::UnprocessableContent)
       end
 
       it 'rejects ids that do not exist' do
-        expect { described_class.update!(ignored_state_ids: [0]) }.to raise_error(Exceptions::UnprocessableEntity)
-        expect { described_class.update!(ignored_priority_ids: [0]) }.to raise_error(Exceptions::UnprocessableEntity)
-        expect { described_class.update!(dispatch_group_id: 0) }.to raise_error(Exceptions::UnprocessableEntity)
-        expect { described_class.update!(dispatch_user_id: 0) }.to raise_error(Exceptions::UnprocessableEntity)
+        expect { described_class.update!(ignored_state_ids: [0]) }.to raise_error(Exceptions::UnprocessableContent)
+        expect { described_class.update!(ignored_priority_ids: [0]) }.to raise_error(Exceptions::UnprocessableContent)
+        expect { described_class.update!(dispatch_group_id: 0) }.to raise_error(Exceptions::UnprocessableContent)
+        expect { described_class.update!(dispatch_user_id: 0) }.to raise_error(Exceptions::UnprocessableContent)
       end
 
       it 'keeps the other keys on a partial update' do
@@ -183,9 +183,9 @@ RSpec.describe Ticket::Distribution::Config, :aggregate_failures do
       end
 
       it 'rejects non-numeric values and non-array id lists' do
-        expect { described_class.update!(dispatch_user_id: 'abc') }.to raise_error(Exceptions::UnprocessableEntity)
-        expect { described_class.update!(ignored_state_ids: 'abc') }.to raise_error(Exceptions::UnprocessableEntity)
-        expect { described_class.update!(weights: { 'facil' => 'abc' }) }.to raise_error(Exceptions::UnprocessableEntity)
+        expect { described_class.update!(dispatch_user_id: 'abc') }.to raise_error(Exceptions::UnprocessableContent)
+        expect { described_class.update!(ignored_state_ids: 'abc') }.to raise_error(Exceptions::UnprocessableContent)
+        expect { described_class.update!(weights: { 'facil' => 'abc' }) }.to raise_error(Exceptions::UnprocessableContent)
       end
 
       it 'replaces the whole weights hash' do

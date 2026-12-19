@@ -72,13 +72,13 @@ RSpec.describe Channel::EmailParser, type: :model do
       end
     end
 
-    # To write new .yml files for emails you can use the following code:
+    # To write new .yml files for emails you can use the following rake task:
     #
-    # File.write('test/data/mail/mailXXX.yml', Channel::EmailParser.new.parse(File.read('test/data/mail/mailXXX.box')).slice(:from, :from_email, :from_display_name, :to, :cc, :subject, :body, :content_type, :'reply-to', :attachments).to_yaml)
+    # rake zammad:email_parser:debug:generate_yml[/path/to/your/email.box]
     #
-    # To renew all existing files, you can use the following code:
+    # To renew all existing files, you can use the following rake task:
     #
-    # Dir.glob(Rails.root.join('test/data/mail/mail*.box')).each { |mail_file| File.write(mail_file.gsub('.box', '.yml'), Channel::EmailParser.new.parse(File.read(mail_file)).slice(:from, :from_email, :from_display_name, :to, :cc, :subject, :body, :content_type, :'reply-to', :attachments).to_yaml) }
+    # rake zammad:email_parser:debug:regenerate_all_ymls
     #
     context 'when checking a bunch of stored emails for correct parsing behaviour' do
       Rails.root.glob('test/data/mail/mail*.box').each do |stored_email|
@@ -90,7 +90,7 @@ RSpec.describe Channel::EmailParser, type: :model do
       end
 
       it 'ensures tests were dynamically generated' do
-        expect(Rails.root.glob('test/data/mail/mail*.box').count).to eq(114)
+        expect(Rails.root.glob('test/data/mail/mail*.box').count).to eq(121)
       end
     end
 
@@ -130,6 +130,114 @@ RSpec.describe Channel::EmailParser, type: :model do
 
       it { expect(parsed['body']).to eq '<div>このアドレスへのメルマガを解除してください。</div>' }
       it { expect(parsed['subject']).to eq 'メルマガ解除' }
+    end
+
+    # regression test for issue 6340 - Mail body silently falls back to CharDet
+    #   when Encoding.find cannot resolve the declared charset label
+    describe 'handling a charset label that Ruby cannot resolve' do
+      let(:mail_file) { Rails.root.join('test/data/mail/mail119.box') }
+      let(:raw_mail)  { File.read(mail_file) }
+      let(:parsed)    { described_class.new.parse(raw_mail) }
+
+      it { expect(parsed['body']).to start_with '<p>Добрый день!</p>' }
+    end
+
+    describe 'handling RFC 2047 encoded-words in From addr-spec (security)' do
+      let(:group)   { create(:group) }
+      let(:channel) { create(:email_channel, group: group) }
+      let(:agent)   { create(:agent, email: 'agent@victim.example', groups: [group]) }
+
+      before do
+        Setting.set('postmaster_sender_is_agent_search_for_customer', false)
+        agent && channel
+        Trigger.destroy_all
+      end
+
+      context 'with multi-segment Q-encoded ladder' do
+        let(:raw_mail) do
+          <<~RAW
+            From: =?utf-8?Q?attacker?Q?agent?=@victim.example
+            To: support@example.test
+            Subject: test
+
+            body
+          RAW
+        end
+
+        it 'does not set article sender to Agent' do
+          described_class.new.process(channel, raw_mail)
+          expect(Ticket::Article.last.sender.name).not_to eq('Agent')
+        end
+      end
+
+      context 'with multi-segment B-encoded ladder' do
+        let(:raw_mail) do
+          <<~RAW
+            From: =?utf-8?B?YXR0YWNrZXI=?B?YWdlbnQ=?=@victim.example
+            To: support@example.test
+            Subject: test
+
+            body
+          RAW
+        end
+
+        it 'does not set article sender to Agent' do
+          described_class.new.process(channel, raw_mail)
+          expect(Ticket::Article.last.sender.name).not_to eq('Agent')
+        end
+      end
+
+      context 'with valid clear-text From address' do
+        let(:raw_mail) do
+          <<~RAW
+            From: agent@victim.example
+            To: support@example.test
+            Subject: test
+
+            body
+          RAW
+        end
+
+        it 'still sets article sender to Agent' do
+          described_class.new.process(channel, raw_mail)
+          expect(Ticket::Article.last.sender.name).to eq('Agent')
+        end
+      end
+
+      context 'with encoded-word in display name only' do
+        let(:raw_mail) do
+          <<~RAW
+            From: =?utf-8?Q?Some+Name?= <agent@victim.example>
+            To: support@example.test
+            Subject: test
+
+            body
+          RAW
+        end
+
+        it 'still sets article sender to Agent' do
+          described_class.new.process(channel, raw_mail)
+          expect(Ticket::Article.last.sender.name).to eq('Agent')
+        end
+      end
+
+      context 'with single QP encoded-word' do
+        let(:raw_mail) do
+          <<~RAW
+            From: =?utf-8?Q?agent=40victim.example?=
+            To: support@example.test
+            Subject: test
+
+            body
+          RAW
+        end
+
+        it 'still sets article sender to Agent' do
+          described_class.new.process(channel, raw_mail)
+          expect(Ticket::Article.last.sender.name).to eq('Agent')
+        end
+      end
+
     end
 
     describe "invalid 'Resent-Date' header field" do
@@ -194,6 +302,32 @@ RSpec.describe Channel::EmailParser, type: :model do
         calendar_attachment = data[:attachments].last
 
         expect(calendar_attachment[:filename]).to eq('calendar.ics')
+      end
+    end
+
+    context 'when an attached email has no filename' do
+      let(:raw_mail) do
+        [
+          'From: foo@example.com',
+          'To: support@example.com',
+          'Subject: Forward',
+          'Content-Type: multipart/mixed; boundary="outer"',
+          '',
+          '--outer',
+          'Content-Type: text/plain',
+          '',
+          'See attached',
+          '--outer',
+          'Content-Type: message/rfc822',
+          '',
+          nested_multipart_mail(described_class::StructureCheck::MAX_DEPTH + 1, subject: 'Attached'),
+          '--outer--',
+          '',
+        ].join("\r\n")
+      end
+
+      it 'names it after its subject, read from its headers only' do
+        expect(described_class.new.parse(raw_mail)[:attachments]).to include(include(filename: 'Attached.eml'))
       end
     end
   end
@@ -284,15 +418,15 @@ RSpec.describe Channel::EmailParser, type: :model do
       describe 'handle database failures' do
         subject(:instance) { described_class.new }
 
-        let(:mail_data)    { attributes_for(:failed_email)[:data] }
+        let(:mail_data) { attributes_for(:failed_email)[:data] }
 
         before do
           allow(instance).to receive(:process_with_timeout).and_raise('error')
-          allow_any_instance_of(FailedEmail).to receive(:valid?).and_return(false)
+          allow_any_instance_of(Ticket).to receive(:valid?).and_return(false)
         end
 
-        it 'raises error even if exception is false' do
-          expect { instance.process({}, mail_data, false) }
+        it 'raises when the error ticket cannot be created either' do
+          expect { instance.process({}, mail_data) }
             .to raise_error(ActiveRecord::ActiveRecordError)
         end
       end
@@ -1124,6 +1258,33 @@ RSpec.describe Channel::EmailParser, type: :model do
               include_examples 'adds message to ticket'
             end
           end
+
+          # https://github.com/zammad/zammad/issues/6141
+          context 'when attachment is malformatted and ticket hook is UTF8' do
+            let(:raw_mail) { <<~RAW.chomp }
+              From: sender@example.org
+              To: support@example.com
+              Subject: test
+              Content-Type: multipart/mixed; boundary="===============2843907148225004358=="
+
+              --===============2843907148225004358==
+              Content-Type: =?utf-8?b?YXBwbGljYXRpb24vcGRmOyBuYW1lPSJzYW1wbMSZLnBkZiI=?=
+              MIME-Version: 1.0
+              Content-Transfer-Encoding: base64
+              Content-Disposition: attachment;
+               filename="=?utf-8?b?c2FtcGzEmS5wZGY=?="
+
+              JVBERi0xLjQKJZOMi54gUmVwb3J0TGFiIEdlbmVyYXRlZCBQREYgZG9jdW1lbnQgKG9wZW5zb3VyY2UpCjEgMCBvYmoKPDwKL0YxIDIgMCBSCj4+CmVuZG9iagoyIDAgb2JqCjw8Ci9CYXNlRm9udCAvSGVsdmV0aWNhIC9FbmNvZGluZyAvV2luQW5zaUVuY29kaW5nIC9OYW1lIC9GMSAvU3VidHlwZSAvVHlwZTEgL1R5cGUgL0ZvbnQKPj4KZW5kb2JqCjMgMCBvYmoKPDwKL0NvbnRlbnRzIDcgMCBSIC9NZWRpYUJveCBbIDAgMCA1OTUuMjc1NiA4NDEuODg5OCBdIC9QYXJlbnQgNiAwIFIgL1Jlc291cmNlcyA8PAovRm9udCAxIDAgUiAvUHJvY1NldCBbIC9QREYgL1RleHQgL0ltYWdlQiAvSW1hZ2VDIC9JbWFnZUkgXQo+PiAvUm90YXRlIDAgL1RyYW5zIDw8Cgo+PiAKICAvVHlwZSAvUGFnZQo+PgplbmRvYmoKNCAwIG9iago8PAovUGFnZU1vZGUgL1VzZU5vbmUgL1BhZ2VzIDYgMCBSIC9UeXBlIC9DYXRhbG9nCj4+CmVuZG9iago1IDAgb2JqCjw8Ci9BdXRob3IgKFwoYW5vbnltb3VzXCkpIC9DcmVhdGlvbkRhdGUgKEQ6MjAyNjA1MTgxODI0MjcrMDMnMDAnKSAvQ3JlYXRvciAoXCh1bnNwZWNpZmllZFwpKSAvS2V5d29yZHMgKCkgL01vZERhdGUgKEQ6MjAyNjA1MTgxODI0MjcrMDMnMDAnKSAvUHJvZHVjZXIgKFJlcG9ydExhYiBQREYgTGlicmFyeSAtIFwob3BlbnNvdXJjZVwpKSAKICAvU3ViamVjdCAoXCh1bnNwZWNpZmllZFwpKSAvVGl0bGUgKFwoYW5vbnltb3VzXCkpIC9UcmFwcGVkIC9GYWxzZQo+PgplbmRvYmoKNiAwIG9iago8PAovQ291bnQgMSAvS2lkcyBbIDMgMCBSIF0gL1R5cGUgL1BhZ2VzCj4+CmVuZG9iago3IDAgb2JqCjw8Ci9GaWx0ZXIgWyAvQVNDSUk4NURlY29kZSAvRmxhdGVEZWNvZGUgXSAvTGVuZ3RoIDE0NAo+PgpzdHJlYW0KR2FwcFZdYWQ6bSY7OXEtTUNEREEvJlotKjsoLCEvJUslTW0rdUVXYDNbMGJdMUdkbyJbInQ0XyljLzVfUlFyVFAic21bWkRHZFoiJ1JlNk0rQTQuPy05JjVsNWVHclpQXGZVKSQiLypXZzdkTDJqPkUuLzQwSk9oLEooMlNfKC5LaSVYSmA6JTdwMTZnQX4+ZW5kc3RyZWFtCmVuZG9iagp4cmVmCjAgOAowMDAwMDAwMDAwIDY1NTM1IGYgCjAwMDAwMDAwNjEgMDAwMDAgbiAKMDAwMDAwMDA5MiAwMDAwMCBuIAowMDAwMDAwMTk5IDAwMDAwIG4gCjAwMDAwMDA0MDIgMDAwMDAgbiAKMDAwMDAwMDQ3MCAwMDAwMCBuIAowMDAwMDAwNzUwIDAwMDAwIG4gCjAwMDAwMDA4MDkgMDAwMDAgbiAKdHJhaWxlcgo8PAovSUQgCls8NTFhNWRhZmFkNmRkOGZmYTYwZGExZTI2NjMwYzUyOTQ+PDUxYTVkYWZhZDZkZDhmZmE2MGRhMWUyNjYzMGM1Mjk0Pl0KJSBSZXBvcnRMYWIgZ2VuZXJhdGVkIFBERiBkb2N1bWVudCAtLSBkaWdlc3QgKG9wZW5zb3VyY2UpCgovSW5mbyA1IDAgUgovUm9vdCA0IDAgUgovU2l6ZSA4Cj4+CnN0YXJ0eHJlZgoxMDQzCiUlRU9GCg==
+
+              --===============2843907148225004358==--
+            RAW
+
+            before do
+              Setting.set('ticket_hook', 'samplę')
+            end
+
+            include_examples 'creates a new ticket'
+          end
         end
 
         context 'when configured to search headers' do
@@ -1169,7 +1330,7 @@ RSpec.describe Channel::EmailParser, type: :model do
             include_examples 'adds message to ticket'
 
             context 'that matches two separate tickets' do
-              let!(:newer_ticket) { create(:ticket) }
+              let!(:newer_ticket)  { create(:ticket) }
               let!(:newer_article) { create(:ticket_article, ticket: newer_ticket, message_id: article.message_id) }
 
               it 'returns more recently created ticket' do
@@ -1373,6 +1534,127 @@ RSpec.describe Channel::EmailParser, type: :model do
       end
     end
 
+    describe 'handling senders that are no valid email address' do
+      shared_examples 'creating a ticket without a failed email' do
+        it 'creates a ticket and no failed email' do
+          expect { described_class.new.process({}, raw_mail) }
+            .to change(Ticket, :count).by(1)
+            .and not_change(FailedEmail, :count)
+        end
+      end
+
+      context 'when the sender address is invalid' do
+        let(:mail_file) { Rails.root.join('test/data/mail/mail121.box') }
+
+        include_examples 'creating a ticket without a failed email'
+
+        it 'creates a customer with the address as login and no email' do
+          ticket, = described_class.new.process({}, raw_mail)
+
+          expect(ticket.customer).to have_attributes(
+            login:     'foo@bar@example.com',
+            email:     '',
+            firstname: 'Foo',
+            lastname:  'Bar',
+          )
+        end
+
+        it 'keeps the body readable' do
+          _ticket, article, = described_class.new.process({}, raw_mail)
+
+          expect(article.body).to include('could you please tell me the status of my order?')
+        end
+
+        it 'assigns a second mail from the same sender to the same customer' do
+          first_ticket, = described_class.new.process({}, raw_mail)
+
+          expect { described_class.new.process({}, raw_mail.sub('invalid-from-20261026091244', 'invalid-from-second')) }
+            .to not_change(User, :count)
+
+          expect(Ticket.last.customer).to eq(first_ticket.customer)
+        end
+      end
+
+      context 'when the invalid sender address is padded with spaces' do
+        let(:raw_mail) { <<~RAW.chomp }
+          From: Foo < foo@bar@example.com >
+          To: support@example.com
+          Subject: Foo
+
+          Lorem ipsum dolor
+        RAW
+
+        include_examples 'creating a ticket without a failed email'
+
+        it 'assigns a second mail from the same sender to the same customer' do
+          first_ticket, = described_class.new.process({}, raw_mail)
+          second_ticket, = described_class.new.process({}, raw_mail.sub('Subject: Foo', 'Subject: Bar'))
+
+          expect(second_ticket.customer).to eq(first_ticket.customer)
+        end
+
+        it 'does not mark the customer with a failed delivery, since no address is kept' do
+          ticket, = described_class.new.process({}, raw_mail)
+
+          expect(ticket.customer.preferences).not_to include('mail_delivery_failed')
+        end
+      end
+
+      context 'when the sender is a word that is no address' do
+        let(:raw_mail) { <<~RAW.chomp }
+          From: domain\\jdoe
+          To: support@example.com
+          Subject: Foo
+
+          Lorem ipsum dolor
+        RAW
+
+        include_examples 'creating a ticket without a failed email'
+
+        it 'creates a customer with the word as login and no email' do
+          ticket, = described_class.new.process({}, raw_mail)
+
+          expect(ticket.customer).to have_attributes(login: 'domain\\jdoe', email: '')
+        end
+      end
+
+      context 'when the mail has no sender field' do
+        let(:mail_file) { Rails.root.join('test/data/mail/no_sender.box') }
+
+        include_examples 'creating a ticket without a failed email'
+
+        it 'assigns the system account as customer' do
+          ticket, article, = described_class.new.process({}, raw_mail)
+
+          expect(ticket.customer_id).to eq(1)
+          expect(article).to have_attributes(created_by_id: 1, sender: Ticket::Article::Sender.lookup(name: 'Customer'))
+        end
+
+        it 'creates no user for the sender' do
+          expect { described_class.new.process({}, raw_mail) }
+            .to not_change { User.where.not(email: 'support@example.com').count }
+        end
+      end
+
+      context 'when the sender is an empty group' do
+        let(:raw_mail) { <<~RAW.chomp }
+          From: undisclosed-recipients:;
+          To: support@example.com
+          Subject: Foo
+
+          Lorem ipsum dolor
+        RAW
+
+        include_examples 'creating a ticket without a failed email'
+
+        it 'assigns the system account as customer' do
+          ticket, = described_class.new.process({}, raw_mail)
+
+          expect(ticket.customer_id).to eq(1)
+        end
+      end
+    end
+
     describe 'signature detection', performs_jobs: true do
       let(:raw_mail) { header + File.read(message_file) }
 
@@ -1533,6 +1815,21 @@ RSpec.describe Channel::EmailParser, type: :model do
             o_id:      Ticket.last.id,
           )
         end
+
+        context 'when the incident number is followed by a colon' do
+          let(:raw_mail) { super().sub('INC678439 --', 'INC678439: --') }
+
+          it 'creates an ExternalSync reference' do
+            described_class.new.process({}, raw_mail)
+
+            expect(ExternalSync.last).to have_attributes(
+              source:    'ServiceNow-example@service-now.com',
+              source_id: 'INC678439',
+              object:    'Ticket',
+              o_id:      Ticket.last.id,
+            )
+          end
+        end
       end
 
       context 'follow up' do
@@ -1554,6 +1851,14 @@ RSpec.describe Channel::EmailParser, type: :model do
         context 'key insensitive sender address' do
 
           let(:raw_mail) { super().gsub('example@service-now.com', 'Example@Service-Now.com') }
+
+          it 'adds Article to existing Ticket' do
+            expect { described_class.new.process({}, raw_mail) }.to change { ticket.reload.articles.reload.count }
+          end
+        end
+
+        context 'when the incident number is followed by a colon' do
+          let(:raw_mail) { super().sub('Incident_INC678439_--', 'Incident_INC678439:_--') }
 
           it 'adds Article to existing Ticket' do
             expect { described_class.new.process({}, raw_mail) }.to change { ticket.reload.articles.reload.count }
@@ -1582,7 +1887,7 @@ RSpec.describe Channel::EmailParser, type: :model do
       context 'follow up' do
 
         let(:mail_file) { Rails.root.join('test/data/mail/mail104.box') }
-        let(:ticket) { create(:ticket) }
+        let(:ticket)    { create(:ticket) }
         let!(:external_sync) do
           create(:external_sync,
                  source:    'Jira-example@jira.com',
@@ -1789,36 +2094,434 @@ RSpec.describe Channel::EmailParser, type: :model do
       context 'from sender: "Agent"' do
         let(:agent) { create(:agent) }
 
-        it 'does not dispatch an email on article creation' do
-          expect(TicketArticleCommunicateEmailJob).not_to receive(:perform_later)
+        it 'does not dispatch an email on article creation', :performs_jobs do
+          expect do
+            described_class.new.process({}, <<~RAW.chomp)
+              From: #{agent.email}
+              To: customer@example.com
+              Subject: some subject
 
-          described_class.new.process({}, <<~RAW.chomp)
-            From: #{agent.email}
-            To: customer@example.com
-            Subject: some subject
-
-            Some Text
-          RAW
+              Some Text
+            RAW
+          end.not_to have_enqueued_job(TicketArticleCommunicateEmailJob)
         end
       end
     end
 
     context 'when an unprocessable mail is received' do
-      let(:parser) { described_class.new }
-      let(:mail)   { attributes_for(:failed_email)[:data] }
+      let(:parser)  { described_class.new }
+      let(:channel) { {} }
+      let(:from)    { 'Foo Bar <foo.bar@example.com>' }
+      let(:mail)    { "From: #{from}\nTo: support@example.com\nSubject: Foo\n\nLorem ipsum dolor" }
+      let(:error)   { Timeout::Error.new('execution expired') }
+      let(:result)  { parser.process(channel, mail) }
+      let(:ticket)  { result.first }
+      let(:article) { result.second }
 
       before do
-        allow(parser).to receive(:_process).and_raise(Timeout::Error)
+        allow(parser).to receive(:_process).and_raise(error)
       end
 
-      it 'saves the unprocessable email' do
-        begin
-          parser.process({}, mail)
-        rescue RuntimeError
-          # expected
+      it 'creates an error ticket and no failed email' do
+        expect { result }
+          .to change(Ticket, :count).by(1)
+          .and not_change(FailedEmail, :count)
+      end
+
+      it 'returns the error ticket, its article and its customer' do
+        expect(result).to eq([ticket, article, ticket.customer, nil])
+      end
+
+      it 'titles the ticket with a fixed text' do
+        expect(ticket.title).to eq('Unprocessable email')
+      end
+
+      it 'creates the ticket as the system account and restores the current user' do
+        agent = create(:agent)
+
+        UserInfo.with_user_id(agent.id) do
+          expect(ticket.created_by_id).to eq(1)
+          expect(UserInfo.current_user_id).to eq(agent.id)
+        end
+      end
+
+      it 'creates one internal article flagged as unprocessable' do
+        expect(ticket.articles.reload).to contain_exactly(have_attributes(
+                                                            internal:    true,
+                                                            from:        from,
+                                                            body:        'This ticket was created because the email could not be processed. The original email and the processing log are attached.',
+                                                            type:        Ticket::Article::Type.lookup(name: 'note'),
+                                                            sender:      Ticket::Article::Sender.lookup(name: 'System'),
+                                                            preferences: include(email_unprocessable: true),
+                                                          ))
+      end
+
+      it 'attaches the raw email and the processing log with their markers' do
+        expect(article.attachments).to contain_exactly(
+          have_attributes(filename: 'unprocessable_email.eml', content: mail, preferences: include('Mime-Type' => 'message/rfc822', 'email_unprocessable' => 'raw')),
+          have_attributes(filename: 'processing_log.txt', content: include('Exception: Timeout::Error', 'Message: execution expired'), preferences: include('Mime-Type' => 'text/plain', 'email_unprocessable' => 'log')),
+        )
+      end
+
+      context 'when the exception message carries bytes of an encoding that cannot be detected' do
+        let(:error) { RuntimeError.new("can not parse |J\xFCrgen|".b) }
+
+        before do
+          allow(CharDet).to receive(:detect).and_return({ 'encoding' => nil, 'confidence' => 0 })
         end
 
-        expect(FailedEmail).to be_exist
+        it 'still creates the error ticket and logs the message as far as it can be read' do
+          expect { result }.to change(Ticket, :count).by(1)
+
+          processing_log = article.attachments.find { |attachment| attachment.preferences['email_unprocessable'] == 'log' }.content
+
+          expect(processing_log).to include('Exception: RuntimeError', 'Message: can not parse |J?rgen|')
+        end
+      end
+
+      context 'when the mail carries a Message-ID' do
+        let(:mail) { "From: #{from}\nMessage-ID: <error-1@example.com>\nSubject: Foo\n\nLorem ipsum dolor" }
+
+        it 'stores it on the article, so that the mail is skipped when it is fetched again' do
+          expect(article.message_id).to eq('<error-1@example.com>')
+
+          validator = Channel::Driver::BaseEmailInbound::MessageValidator.new({ 'Message-ID' => '<error-1@example.com>' })
+
+          expect(validator.already_imported?(true, channel)).to be(true)
+        end
+      end
+
+      context 'when the system language is German' do
+        before do
+          create(:translation, locale: 'de-de', source: 'Unprocessable email', target: 'Nicht verarbeitbare E-Mail')
+          Setting.set('locale_default', 'de-de')
+        end
+
+        it 'titles the ticket in German and keeps the title when the system language changes' do
+          expect(ticket.title).to eq('Nicht verarbeitbare E-Mail')
+
+          Setting.set('locale_default', 'en-us')
+
+          expect(ticket.reload.title).to eq('Nicht verarbeitbare E-Mail')
+        end
+      end
+
+      describe 'picking the group' do
+        let!(:fallback_group) { Group.where(active: true).reorder(id: :asc).first }
+
+        context 'when the channel has a group' do
+          let(:group)   { create(:group) }
+          let(:channel) { create(:email_channel, group:) }
+
+          it 'uses the group of the channel' do
+            expect(ticket).to have_attributes(group: group, preferences: include(channel_id: channel.id))
+          end
+        end
+
+        context 'when the mail is delivered without a channel' do
+          it 'falls back to the first active group' do
+            expect(ticket.group).to eq(fallback_group)
+          end
+        end
+      end
+
+      describe 'identifying the customer' do
+        context 'when the sender is an existing user' do
+          let!(:user) { create(:customer, email: 'foo.bar@example.com') }
+
+          it 'uses that user' do
+            expect(ticket.customer).to eq(user)
+          end
+        end
+
+        context 'when the sender has a name and an address' do
+          it 'creates a customer with that name, the address as login and no email' do
+            expect(ticket.customer).to have_attributes(firstname: 'Foo', lastname: 'Bar', login: 'foo.bar@example.com', email: '')
+          end
+
+          it 'assigns a later error ticket to the same customer' do
+            first_customer = ticket.customer
+
+            expect(described_class.new.tap { |p| allow(p).to receive(:_process).and_raise(error) }.process({}, mail).third)
+              .to eq(first_customer)
+          end
+        end
+
+        context 'when the sender is only an address' do
+          let(:from) { 'foo.bar@example.com' }
+
+          it 'creates a customer with the address as login and first name' do
+            expect(ticket.customer).to have_attributes(firstname: 'foo.bar@example.com', login: 'foo.bar@example.com', email: '')
+          end
+        end
+
+        context 'when the sender is no address' do
+          let(:from) { 'Undisclosed' }
+
+          it 'creates a customer with the value as login and first name' do
+            expect(ticket.customer).to have_attributes(firstname: 'Undisclosed', login: 'undisclosed', email: '')
+          end
+        end
+
+        context 'when the sender name is RFC 2047 encoded' do
+          let(:from) { '=?UTF-8?B?SsO8cmdlbiBNw7xsbGVy?= <juergen@example.com>' }
+
+          it 'decodes the name for the customer and the article' do
+            expect(ticket.customer).to have_attributes(firstname: 'Jürgen', lastname: 'Müller', login: 'juergen@example.com')
+            expect(article.from).to eq('"Jürgen Müller" <juergen@example.com>')
+          end
+        end
+
+        context 'when the sender is an empty group' do
+          let(:from) { 'undisclosed-recipients:;' }
+
+          it 'assigns the system account without creating a user' do
+            expect { result }.not_to change { User.where.not(id: 1).count }
+            expect(ticket.customer_id).to eq(1)
+          end
+        end
+
+        context 'when the mail has no sender' do
+          let(:mail) { "To: support@example.com\nSubject: Foo\n\nLorem ipsum dolor" }
+
+          it 'assigns the system account without creating a user' do
+            expect { result }.not_to change { User.where.not(id: 1).count }
+            expect(ticket.customer_id).to eq(1)
+          end
+        end
+
+        context 'when the mail has no From but another sender field' do
+          let(:mail) { "Sender: ops@example.com\nTo: support@example.com\nSubject: Foo\n\nLorem ipsum dolor" }
+
+          it 'creates the customer from that field, as regular processing would' do
+            expect(ticket.customer).to have_attributes(login: 'ops@example.com', firstname: 'ops@example.com', email: '')
+            expect(article.from).to be_nil
+          end
+        end
+
+        context 'when the customer cannot be created' do
+          before do
+            allow(Channel::Filter::BaseIdentifyUser).to receive(:user_create_without_email).and_raise(ActiveRecord::RecordInvalid)
+          end
+
+          it 'falls back to the system account' do
+            expect(ticket.customer_id).to eq(1)
+          end
+        end
+
+        context 'when the customer insert fails on the database' do
+          # The login is cut to the column length on save, after the uniqueness
+          #   validation compared the full address, so the insert hits the unique index.
+          let(:from) { "#{'a' * 300}@example.com" }
+
+          before { create(:customer, login: 'a' * 255) }
+
+          it 'falls back to the system account' do
+            expect(ticket.customer_id).to eq(1)
+          end
+        end
+      end
+
+      context 'when the error ticket cannot be created either' do
+        before do
+          allow_any_instance_of(Channel::EmailParser::ErrorTicket).to receive(:create!).and_raise('database gone')
+        end
+
+        it 'raises so that the mail stays on the server' do
+          expect { result }.to raise_error(RuntimeError, 'database gone')
+        end
+      end
+
+      context 'when the ticket of the error ticket cannot be created' do
+        before do
+          allow(Ticket).to receive(:create!).and_raise(ActiveRecord::RecordInvalid)
+        end
+
+        it 'leaves no customer behind' do
+          expect { result }
+            .to raise_error(ActiveRecord::RecordInvalid)
+            .and not_change(User, :count)
+        end
+      end
+
+      context 'when creating the error ticket exceeds the time limit' do
+        # Without database work inside the limit: an interrupt during a statement breaks the transaction instead.
+        before do
+          stub_const('Channel::EmailParser::PROCESS_TIME_MAX', 0.1)
+          allow_any_instance_of(Channel::EmailParser::ErrorTicket).to receive(:create!) { sleep 1 }
+        end
+
+        it 'raises so that the mail stays on the server' do
+          expect { result }.to raise_error(Timeout::Error)
+        end
+      end
+    end
+
+    context 'when the input is no mail at all' do
+      let(:input) { attributes_for(:failed_email, :invalid)[:data] }
+
+      it 'creates an error ticket for the system account with the input and the reason attached' do
+        ticket, article, = described_class.new.process({}, input)
+
+        expect(ticket).to have_attributes(title: 'Unprocessable email', customer_id: 1)
+        expect(article.attachments).to contain_exactly(
+          have_attributes(filename: 'unprocessable_email.eml', content: input),
+          have_attributes(filename: 'processing_log.txt', content: include('Exception: Exceptions::MissingAttribute', 'Message: Could not find any header field in the email.')),
+        )
+      end
+    end
+
+    context 'when the mail nests its parts deeper than a recursive walk can follow' do
+      let(:mail) { nested_multipart_mail(3_000) }
+
+      it 'creates an error ticket with the mail attached, logging the exceeded limit' do
+        ticket, article, = described_class.new.process({}, mail)
+
+        expect(ticket.title).to eq('Unprocessable email')
+        expect(article.attachments).to contain_exactly(
+          have_attributes(filename: 'unprocessable_email.eml', content: mail),
+          have_attributes(filename: 'processing_log.txt', content: include('Exception: Channel::EmailParser::StructureCheck::LimitExceeded')),
+        )
+      end
+    end
+
+    context 'when processing overflows the stack' do
+      let(:mail)   { "From: foo@example.com\nTo: support@example.com\nSubject: Foo\n\nLorem ipsum dolor" }
+      let(:parser) { described_class.new }
+
+      before do
+        allow(parser).to receive(:_process).and_raise(SystemStackError, 'stack level too deep')
+      end
+
+      it 'creates an error ticket, logging the overflow' do
+        ticket, article, = parser.process({}, mail)
+
+        expect(ticket.title).to eq('Unprocessable email')
+        expect(article.attachments).to include(have_attributes(filename: 'processing_log.txt', content: include('Exception: SystemStackError')))
+      end
+    end
+
+    context 'when processing fails after the mail became a ticket' do
+      let(:raw_mail) { "From: foo@example.com\nTo: support@example.com\nSubject: Foo\n\nLorem ipsum dolor" }
+
+      before do
+        create(:trigger,
+               condition: { 'ticket.action' => { 'operator' => 'is', 'value' => 'create' } },
+               perform:   { 'ticket.action' => { 'value' => 'delete' } })
+      end
+
+      it 'creates no error ticket for the mail' do
+        expect { described_class.new.process({}, raw_mail) }
+          .to not_change(Ticket, :count)
+          .and not_change(FailedEmail, :count)
+      end
+
+      it 'returns the ticket the mail became' do
+        ticket, = described_class.new.process({}, raw_mail)
+
+        expect(ticket.title).to eq('Foo')
+      end
+    end
+
+    context 'when processing a sample mail fails on its own' do
+      let(:mail_file)      { Rails.root.join('test/data/mail/mail038.box') }
+      let(:mail)           { File.read(mail_file) }
+      let(:result)         { described_class.new.process({}, mail) }
+      let(:raw_email)      { result.second.attachments.find { |attachment| attachment.preferences['email_unprocessable'] == 'raw' }.content }
+      let(:processing_log) { result.second.attachments.find { |attachment| attachment.preferences['email_unprocessable'] == 'log' }.content }
+
+      # The time limit itself is covered by #process_with_timeout: a shortened PROCESS_TIME_MAX
+      #   would also cut off the error ticket creation on a slow runner.
+      context 'when a filter runs into a timeout' do
+        before do
+          allow(Channel::Filter::Trusted).to receive(:run).and_raise(Timeout::Error, 'execution expired')
+        end
+
+        it 'creates an error ticket with the sample mail, logging the timeout' do
+          expect(result.first.title).to eq('Unprocessable email')
+          expect(raw_email.b).to eq(File.binread(mail_file))
+          expect(processing_log).to include('Exception: Timeout::Error')
+        end
+      end
+
+      context 'when the content cannot be parsed' do
+        before do
+          freeze_time
+          allow_any_instance_of(Channel::EmailParser::MessageWalker).to receive(:process_message_body).and_raise(ArgumentError, 'invalid byte sequence in UTF-8')
+        end
+
+        it 'creates an error ticket with the sample mail as it was received' do
+          expect(result.first.title).to eq('Unprocessable email')
+          expect(raw_email.b).to eq(File.binread(mail_file))
+        end
+
+        it 'logs the failure time, the exception and its backtrace' do
+          expect(processing_log.lines.first(3)).to eq([
+                                                        "Failed at: #{Time.zone.now.iso8601}\n",
+                                                        "Exception: ArgumentError\n",
+                                                        "Message: invalid byte sequence in UTF-8\n",
+                                                      ])
+          expect(processing_log).to include('app/models/channel/email_parser/content_parser.rb')
+            .and include('app/models/channel/email_parser.rb')
+        end
+      end
+    end
+  end
+
+  describe '#process_with_timeout' do
+    let(:parser) { described_class.new }
+
+    before do
+      stub_const('Channel::EmailParser::PROCESS_TIME_MAX', 0.1)
+      allow(parser).to receive(:_process) { sleep 1 }
+    end
+
+    it 'stops processing that exceeds the time limit' do
+      expect { parser.process_with_timeout({}, 'mail') }.to raise_error(Timeout::Error)
+    end
+  end
+
+  describe '#process_oversized_mail' do
+    let(:channel)           { create(:email_channel) }
+    let(:raw_incoming_mail) { "From: #{from}\nTo: support@example.com\nSubject: Foo\n\nLorem ipsum dolor" }
+
+    before do
+      create(:email_address, channel:)
+      allow(channel).to receive(:deliver)
+    end
+
+    context 'when the mail has a sender address' do
+      let(:from) { 'foo@example.com' }
+
+      it 'sends a postmaster reply' do
+        described_class.new.process_oversized_mail(channel, raw_incoming_mail)
+
+        expect(channel).to have_received(:deliver).with(include(to: 'foo@example.com'))
+      end
+    end
+
+    context 'when the sender address is empty' do
+      let(:from) { '<>' }
+
+      it 'sends no postmaster reply' do
+        described_class.new.process_oversized_mail(channel, raw_incoming_mail)
+
+        expect(channel).not_to have_received(:deliver)
+      end
+    end
+
+    context 'when the mail has no sender field at all' do
+      let(:raw_incoming_mail) { "To: support@example.com\nSubject: Foo\n\nLorem ipsum dolor" }
+
+      it 'skips the postmaster reply without logging an error' do
+        allow(Rails.logger).to receive(:info)
+        allow(Rails.logger).to receive(:error)
+
+        described_class.new.process_oversized_mail(channel, raw_incoming_mail)
+
+        expect(channel).not_to have_received(:deliver)
+        expect(Rails.logger).to have_received(:info).with('Mail too large has no sender address. Skipping postmaster reply.')
+        expect(Rails.logger).not_to have_received(:error)
       end
     end
   end
@@ -1880,6 +2583,50 @@ RSpec.describe Channel::EmailParser, type: :model do
           body.gsub(%r{\n}, "\r\n")
         end
       end
+    end
+
+    context 'when the body of the mail cannot be parsed' do
+      let(:raw_incoming_mail) { nested_multipart_mail(3_000, subject: 'Too deep') }
+
+      it 'composes the reply from the headers' do
+        reply = described_class.new.send(:compose_postmaster_reply, raw_incoming_mail, 'en')
+
+        expect(reply[:to]).to eq('foo@example.com')
+        expect(reply[:body]).to include('"Too deep"')
+      end
+    end
+
+    context 'when given the headers and the size of the mail only' do
+      let(:raw_incoming_mail) { described_class.header_section(Rails.root.join('test/data/mail/mail010.box').read) }
+
+      it 'reports the given size' do
+        reply = described_class.new.send(:compose_postmaster_reply, raw_incoming_mail, 'en', size: 12 * 1024 * 1024)
+
+        expect(reply[:to]).to eq('smith@example.com')
+        expect(reply[:body]).to include('Your message was 12.00 MB')
+      end
+    end
+  end
+
+  describe '.header_section' do
+    it 'returns the headers up to the first empty line' do
+      expect(described_class.header_section("From: foo@example.com\r\nSubject: Foo\r\n\r\nBody\r\n\r\nMore")).to eq("From: foo@example.com\r\nSubject: Foo")
+    end
+
+    it 'accepts bare line feeds' do
+      expect(described_class.header_section("From: foo@example.com\nSubject: Foo\n\nBody")).to eq("From: foo@example.com\nSubject: Foo")
+    end
+
+    it 'returns the whole input when there is no body' do
+      expect(described_class.header_section('From: foo@example.com')).to eq('From: foo@example.com')
+    end
+
+    it 'ends at a line holding a lone carriage return' do
+      expect(described_class.header_section("From: foo@example.com\r\nSubject: Foo\r\n\r\r\nBody\r\n\r\nMore")).to eq("From: foo@example.com\r\nSubject: Foo")
+    end
+
+    it 'accepts bare carriage returns' do
+      expect(described_class.header_section("From: foo@example.com\rSubject: Foo\r\rBody")).to eq("From: foo@example.com\rSubject: Foo")
     end
   end
 
@@ -1976,5 +2723,4 @@ RSpec.describe Channel::EmailParser, type: :model do
       end
     end
   end
-
 end

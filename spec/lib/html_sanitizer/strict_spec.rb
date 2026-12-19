@@ -52,6 +52,8 @@ RSpec.describe HtmlSanitizer::Strict, :aggregate_failures do
       expect(sanitize('<IFRAME SRC="javascript:alert(\'XSS\');"></IFRAME>')).to eq('')
       expect(sanitize('<TABLE><TD BACKGROUND="javascript:alert(\'XSS\')">')).to eq('<table><tbody><tr><td></td></tr></tbody></table>')
       expect(sanitize('<DIV STYLE="background-image: url(javascript:alert(\'XSS\'), \'\')">')).to eq('<div></div>')
+      expect(sanitize('<TABLE><TD STYLE="background:url(http://xss.rocks/xss.gif)">')).to eq('<table><tbody><tr><td></td></tr></tbody></table>')
+      expect(sanitize('<SPAN STYLE="background:u\\72l(/api/v1/signout)">XSS</SPAN>')).to eq('<span>XSS</span>')
       expect(sanitize('<a href="/some/path">test</a>')).to eq('<a href="/some/path">test</a>')
       expect(sanitize('<a href="https://some/path">test</a>')).to eq('<a href="https://some/path" rel="nofollow noreferrer noopener" target="_blank" title="https://some/path">test</a>')
       expect(sanitize('<a href="https://some/path">test</a>', external: true)).to eq('<a href="https://some/path" rel="nofollow noreferrer noopener" target="_blank" title="https://some/path">test</a>')
@@ -68,9 +70,9 @@ RSpec.describe HtmlSanitizer::Strict, :aggregate_failures do
       expect(sanitize('<a xlink:href="javascript:alert(2)">CLICKME</a>')).to eq('CLICKME')
       expect(sanitize('<a xlink:href="javascript:alert(2)">CLICKME</a>', external: true)).to eq('CLICKME')
       expect(sanitize('<!--<img src="--><img src=x onerror=alert(1)//">')).to eq('<img src="x">')
-      expect(sanitize('<![><img src="]><img src=x onerror=alert(1)//">')).to eq('<img src="]><img src=x onerror=alert(1)//">')
+      expect(sanitize('<![><img src="]><img src=x onerror=alert(1)//">')).to eq('<img src="]&gt;&lt;img src=x onerror=alert(1)//">')
       expect(sanitize('<svg><![CDATA[><image xlink:href="]]><img src=xx:x onerror=alert(2)//"></svg>')).to eq('<img src="xx:x">')
-      expect(sanitize('<abc><img src="</abc><img src=x onerror=alert(1)//">')).to eq('<img src="</abc><img src=x onerror=alert(1)//">')
+      expect(sanitize('<abc><img src="</abc><img src=x onerror=alert(1)//">')).to eq('<img src="&lt;/abc&gt;&lt;img src=x onerror=alert(1)//">')
       expect(sanitize('<object data="data:text/html;base64,PHNjcmlwdD5hbGVydCgxKTwvc2NyaXB0Pg=="></object>')).to eq('')
       expect(sanitize('<embed src="data:text/html;base64,PHNjcmlwdD5hbGVydCgxKTwvc2NyaXB0Pg=="></embed>')).to eq('')
       expect(sanitize('<img[a][b]src=x[d]onerror[c]=[e]"alert(1)">')).to eq('')
@@ -252,6 +254,13 @@ RSpec.describe HtmlSanitizer::Strict, :aggregate_failures do
         expect(sanitize("<a href=\"#{attachment_url}\">No disposition</a>")).to eq("<a href=\"#{attachment_url}\" rel=\"nofollow noreferrer noopener\" target=\"_blank\" title=\"#{attachment_url}\">No disposition</a>")
         expect(sanitize("<a href=\"#{different_fqdn_url}\">Different FQDN</a>")).to eq("<a href=\"#{different_fqdn_url}\" rel=\"nofollow noreferrer noopener\" target=\"_blank\" title=\"#{different_fqdn_url}\">Different FQDN</a>")
         expect(sanitize("<a href=\"#{attachment_url_evil_other}\">Evil link</a>")).to eq("<a href=\"#{attachment_url_good}\" rel=\"nofollow noreferrer noopener\" target=\"_blank\" title=\"#{attachment_url_good}\">Evil link</a>")
+      end
+    end
+
+    context 'when href contains Zammad variable placeholders' do
+      it 'preserves curly brace variables in URL' do
+        expect(sanitize('<a href="https://example.com/?no={ticket.number}">example</a>', external: true))
+          .to eq('<a href="https://example.com/?no={ticket.number}" rel="nofollow noreferrer noopener" target="_blank" title="https://example.com/?no={ticket.number}">example</a>')
       end
     end
   end

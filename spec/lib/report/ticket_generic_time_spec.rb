@@ -4,6 +4,17 @@ require 'rails_helper'
 require 'lib/report_examples'
 
 RSpec.describe Report::TicketGenericTime, searchindex: true do
+  # report profile in expert mode (#6527)
+  let(:expert_selector) do
+    {
+      'operator'   => 'OR',
+      'conditions' => [
+        { 'name' => 'ticket.priority_id', 'operator' => 'is', 'value' => [Ticket::Priority.lookup(name: '2 normal').id] },
+        { 'name' => 'ticket.priority_id', 'operator' => 'is', 'value' => [Ticket::Priority.lookup(name: '3 high').id] },
+      ],
+    }
+  end
+
   include_examples 'with report examples'
 
   describe '.aggs' do
@@ -17,6 +28,38 @@ RSpec.describe Report::TicketGenericTime, searchindex: true do
       )
 
       expect(result).to eq [0, 0, 0, 0, 0, 0, 0, 0, 0, 6, 1, 0]
+    end
+
+    it 'gets monthly aggregated results by created_at excluding merged tickets in expert mode' do
+      result = described_class.aggs(
+        range_start: Time.zone.parse('2015-01-01T00:00:00Z'),
+        range_end:   Time.zone.parse('2015-12-31T23:59:59Z'),
+        interval:    'month',
+        selector:    expert_selector,
+        params:      { field: 'created_at' },
+      )
+
+      expect(result).to eq [0, 0, 0, 0, 0, 0, 0, 0, 0, 6, 1, 0]
+    end
+
+    it 'gets monthly aggregated results by created_at with backend selector in expert mode' do
+      result = described_class.aggs(
+        range_start: Time.zone.parse('2015-01-01T00:00:00Z'),
+        range_end:   Time.zone.parse('2015-12-31T23:59:59Z'),
+        interval:    'month',
+        selector:    expert_selector,
+        params:      {
+          field:    'created_at',
+          selector: {
+            'create_article_sender_id' => {
+              'operator' => 'is',
+              'value'    => Ticket::Article::Sender.lookup(name: 'Agent').id,
+            },
+          },
+        },
+      )
+
+      expect(result).to eq [0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0]
     end
 
     context 'when report profile has a ticket tag condition' do
@@ -220,6 +263,33 @@ RSpec.describe Report::TicketGenericTime, searchindex: true do
 
       expect(SearchIndexBackend).to have_received(:selectors).with(anything, anything, hash_including(current_user: user), anything)
     end
+
+    # https://github.com/zammad/zammad/issues/6134
+    context 'when in Europe/London timezone' do
+      let(:group) { create(:group) }
+      let(:user)  { create(:user, groups: [group]) }
+
+      before do
+        %w[2025-09-13 2025-10-03 2025-10-13 2025-11-11 2025-11-15 2025-11-21]
+          .each { create(:ticket, group:, close_at: it) }
+
+        searchindex_model_reload([Ticket])
+      end
+
+      it 'returns the correct result for October' do
+        result = described_class.aggs(
+          range_start:  '2025-01-01T00:00:00'.in_time_zone('Europe/London'),
+          range_end:    '2025-12-31T23:59:59'.in_time_zone('Europe/London'),
+          interval:     'month', # year, quarter, month, week, day, hour, minute, second
+          selector:     {}, # ticket selector to get only a collection of tickets
+          params:       { field: 'close_at' },
+          current_user: user,
+          timezone:     'Europe/London'
+        )
+
+        expect(result).to eq [0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 3, 0]
+      end
+    end
   end
 
   describe '.items' do
@@ -232,6 +302,36 @@ RSpec.describe Report::TicketGenericTime, searchindex: true do
       )
 
       expect(result).to match_tickets ticket_7, ticket_6, ticket_5, ticket_4, ticket_3, ticket_2, ticket_1
+    end
+
+    it 'gets items in year range by created_at excluding merged tickets in expert mode' do
+      result = described_class.items(
+        range_start: Time.zone.parse('2015-01-01T00:00:00Z'),
+        range_end:   Time.zone.parse('2015-12-31T23:59:59Z'),
+        selector:    expert_selector,
+        params:      { field: 'created_at' },
+      )
+
+      expect(result).to match_tickets ticket_7, ticket_6, ticket_5, ticket_4, ticket_3, ticket_2, ticket_1
+    end
+
+    it 'gets items in year range by created_at with backend selector in expert mode' do
+      result = described_class.items(
+        range_start: Time.zone.parse('2015-01-01T00:00:00Z'),
+        range_end:   Time.zone.parse('2015-12-31T23:59:59Z'),
+        selector:    expert_selector,
+        params:      {
+          field:    'created_at',
+          selector: {
+            'create_article_sender_id' => {
+              'operator' => 'is',
+              'value'    => Ticket::Article::Sender.lookup(name: 'Agent').id,
+            },
+          },
+        },
+      )
+
+      expect(result).to match_tickets ticket_6, ticket_5
     end
 
     it 'gets items in year range by created_at before oct 31st' do
@@ -498,14 +598,14 @@ RSpec.describe Report::TicketGenericTime, searchindex: true do
     it 'correctly handles missing tickets', searchindex: false do
       class_double(SearchIndexBackend, selectors: { object_ids: [-1] }, drop_index: nil, drop_pipeline: nil).as_stubbed_const
 
-      expect do
-        described_class.items(
-          range_start: Time.zone.parse('2015-01-01T00:00:00Z'),
-          range_end:   Time.zone.parse('2015-12-31T23:59:59Z'),
-          selector:    {}, # ticket selector to get only a collection of tickets
-          params:      { field: 'created_at' },
-        )
-      end.not_to raise_error
+      result = described_class.items(
+        range_start: Time.zone.parse('2015-01-01T00:00:00Z'),
+        range_end:   Time.zone.parse('2015-12-31T23:59:59Z'),
+        selector:    {}, # ticket selector to get only a collection of tickets
+        params:      { field: 'created_at' },
+      )
+
+      expect(result).to eq({ ticket_ids: [-1], assets: {} })
     end
   end
 

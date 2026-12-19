@@ -13,7 +13,7 @@ import { mockTicketSharedDraftZoomShowQuery } from '#shared/entities/ticket-shar
 import { mockMacrosQuery } from '#shared/graphql/queries/macros.mocks.ts'
 import { convertToGraphQLId } from '#shared/graphql/utils.ts'
 
-import { mockLinkListQuery } from '../../graphql/queries/linkList.mocks.ts'
+import { mockLinkListQuery } from '#desktop/entities/link/graphql/queries/linkList.mocks.ts'
 
 describe('Ticket detail view - draft handling', () => {
   describe('when user is an agent', () => {
@@ -46,7 +46,7 @@ describe('Ticket detail view - draft handling', () => {
 
       const view = await visitView('/tickets/1')
 
-      const actionMenu = await view.findByLabelText('Additional ticket edit actions')
+      const actionMenu = await view.findByLabelText('Drafts & macros')
 
       await view.events.click(actionMenu)
 
@@ -77,7 +77,7 @@ describe('Ticket detail view - draft handling', () => {
       const view = await visitView('/tickets/1')
       await flushPromises()
 
-      const actionMenu = await view.findByLabelText('Additional ticket edit actions')
+      const actionMenu = await view.findByLabelText('Drafts & macros')
 
       await view.events.click(actionMenu)
 
@@ -250,7 +250,7 @@ describe('Ticket detail view - draft handling', () => {
 
       const view = await visitView('/tickets/1')
 
-      expect(view.queryByLabelText('Additional ticket edit actions')).not.toBeInTheDocument()
+      expect(view.queryByLabelText('Drafts & macros')).not.toBeInTheDocument()
     })
   })
 })

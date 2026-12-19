@@ -1,6 +1,7 @@
 class App.UiElement.richtext.additions.RichTextToolPopupImage extends App.UiElement.richtext.additions.RichTextToolPopup
-  labelNew:      'Insert'
-  labelExisting: 'Replace'
+  labelNew:      __('Insert element')
+  labelExisting: __('Replace element')
+  labelClear: __('Remove element')
 
   apply: (callback) ->
     @el.find('.btn--create').attr('disabled', true)

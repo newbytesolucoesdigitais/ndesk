@@ -4,6 +4,7 @@ import { getNode } from '@formkit/core'
 import { within } from '@testing-library/vue'
 import { expect } from 'vitest'
 
+import { getTestRouter } from '#tests/support/components/renderComponent.ts'
 import { visitView } from '#tests/support/components/visitView.ts'
 import { mockApplicationConfig } from '#tests/support/mock-applicationConfig.ts'
 import { mockPermissions } from '#tests/support/mock-permissions.ts'
@@ -21,11 +22,10 @@ import { createDummyTicket } from '#shared/entities/ticket-article/__tests__/moc
 import { EnumUserErrorException } from '#shared/graphql/types.ts'
 import { convertToGraphQLId } from '#shared/graphql/utils.ts'
 
+import { mockLinkListQuery } from '#desktop/entities/link/graphql/queries/linkList.mocks.ts'
 import { mockChecklistTemplatesQuery } from '#desktop/pages/ticket/graphql/queries/checklistTemplates.mocks.ts'
 import { mockTicketChecklistQuery } from '#desktop/pages/ticket/graphql/queries/ticketChecklist.mocks.ts'
 import { getTicketChecklistUpdatesSubscriptionHandler } from '#desktop/pages/ticket/graphql/subscriptions/ticketChecklistUpdates.mocks.ts'
-
-import { mockLinkListQuery } from '../../graphql/queries/linkList.mocks.ts'
 
 describe('Ticket detail view', () => {
   beforeEach(() => {
@@ -52,6 +52,40 @@ describe('Ticket detail view', () => {
       await view.events.click(view.getByLabelText('Checklist'))
 
       expect(view.getByRole('heading', { name: 'Checklist', level: 2 })).toBeInTheDocument()
+    })
+
+    it('opens the checklist sidebar via the sidebar query parameter', async () => {
+      mockApplicationConfig({ checklist: true })
+
+      mockTicketChecklistQuery({
+        ticketChecklist: null,
+      })
+
+      mockTicketQuery({
+        ticket: createDummyTicket(),
+      })
+
+      const view = await visitView('/tickets/1?sidebar=checklist')
+
+      expect(await view.findByRole('heading', { name: 'Checklist', level: 2 })).toBeInTheDocument()
+    })
+
+    it('opens the checklist sidebar when the sidebar query parameter is set on an open view', async () => {
+      mockApplicationConfig({ checklist: true })
+
+      mockTicketChecklistQuery({
+        ticketChecklist: null,
+      })
+
+      mockTicketQuery({
+        ticket: createDummyTicket(),
+      })
+
+      const view = await visitView('/tickets/1')
+
+      await getTestRouter().push('/tickets/1?sidebar=checklist')
+
+      expect(await view.findByRole('heading', { name: 'Checklist', level: 2 })).toBeInTheDocument()
     })
 
     it('hides checklist if it is disabled and user is agent', async () => {

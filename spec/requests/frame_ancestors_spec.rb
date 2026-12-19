@@ -50,22 +50,23 @@ RSpec.describe 'Frame ancestors allowlist (NDESK-60)', type: :request do
 
       expect(directives).to eq(
         'base-uri'        => "'self'",
-        'default-src'     => "'self' ws: wss: https://images.zammad.com",
+        'default-src'     => "'self'",
+        'connect-src'     => "'self' ws: wss: https://images.zammad.com",
         'font-src'        => "'self' data:",
         'img-src'         => '* data: blob:',
         'object-src'      => "'none'",
         'script-src'      => "'self' 'unsafe-eval'",
         'style-src'       => "'self' 'unsafe-inline'",
-        'frame-src'       => 'www.youtube.com player.vimeo.com',
+        'frame-src'       => 'https://www.youtube.com https://player.vimeo.com',
         'media-src'       => "'self' blob:",
         'frame-ancestors' => allowlist,
       )
     end
   end
 
-  describe 'GET /api/v1/getting_started (JSON público)' do
+  describe 'GET /api/v1/signshow (JSON público, usado também pelo smoke test do deploy)' do
     it 'recebe a mesma allowlist e também sai sem X-Frame-Options', :aggregate_failures do
-      get '/api/v1/getting_started'
+      get '/api/v1/signshow'
 
       expect(response).to have_http_status(:ok)
       expect(response.media_type).to eq('application/json')

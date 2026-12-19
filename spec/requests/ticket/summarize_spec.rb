@@ -3,11 +3,11 @@
 require 'rails_helper'
 
 RSpec.describe 'Ticket Summarize API endpoints', authenticated_as: :user, performs_jobs: true, type: :request do
-  let(:user)                         { create(:agent) }
-  let(:ticket)                       { article.ticket }
-  let(:article)                      { create(:ticket_article) }
-  let(:ai_assistance_ticket_summary) { true }
-  let(:params)                       { {} }
+  let(:user)                                           { create(:agent) }
+  let(:ticket)                                         { article.ticket }
+  let(:article)                                        { create(:ticket_article) }
+  let(:ai_assistance_ticket_summary)                   { true }
+  let(:params)                                         { {} }
 
   before do
     allow(AI::Provider::ZammadAI).to receive(:ping!).and_return(true)
@@ -27,7 +27,7 @@ RSpec.describe 'Ticket Summarize API endpoints', authenticated_as: :user, perfor
       it 'raises error', :aggregate_failures do
         make_request
 
-        expect(response).to have_http_status(:unprocessable_entity)
+        expect(response).to have_http_status(:unprocessable_content)
         expect(json_response['error']).to eq('This feature is not enabled.')
       end
     end
@@ -41,6 +41,26 @@ RSpec.describe 'Ticket Summarize API endpoints', authenticated_as: :user, perfor
 
     context 'when user has agent access' do
       before { user.groups << ticket.group }
+
+      context 'when the ticket summary selector does not match' do
+        before do
+          Setting.set('ai_assistance_ticket_summary_selector', {
+                        'condition' => {
+                          'ticket.priority_id' => {
+                            'operator' => 'is',
+                            'value'    => [Ticket::Priority.find_by(name: '3 high').id.to_s],
+                          },
+                        },
+                      })
+        end
+
+        it 'does not enqueue summary generation job', :aggregate_failures do
+          make_request
+
+          expect(json_response).to eq({ 'result' => nil })
+          expect(TicketAIAssistanceSummarizeJob).not_to have_been_enqueued
+        end
+      end
 
       context 'when cache is present' do
         let(:result) do
@@ -57,17 +77,17 @@ RSpec.describe 'Ticket Summarize API endpoints', authenticated_as: :user, perfor
         let(:ai_analytics_run) do
           AI::Analytics::Run.create!(
             content:         result,
-            version:         AI::Service::TicketSummarize.lookup_version({ articles: ticket.articles.without_system_notifications }, Locale.find_by(locale: user.locale)),
+            version:         Service::AI::Feature::TicketSummarize.lookup_version({ articles: ticket.articles.without_system_notifications }, Locale.find_by(locale: user.locale)),
             ai_service_name: 'TicketSummarize',
-            **AI::Service::TicketSummarize.lookup_attributes({ ticket: }, Locale.find_by(locale: user.locale)),
+            **Service::AI::Feature::TicketSummarize.lookup_attributes({ ticket: }, Locale.find_by(locale: user.locale)),
           )
         end
 
         before do
           AI::StoredResult.create!(
             content:          result,
-            version:          AI::Service::TicketSummarize.lookup_version({ articles: ticket.articles.without_system_notifications }, Locale.find_by(locale: user.locale)),
-            **AI::Service::TicketSummarize.lookup_attributes({ ticket: }, Locale.find_by(locale: user.locale)),
+            version:          Service::AI::Feature::TicketSummarize.lookup_version({ articles: ticket.articles.without_system_notifications }, Locale.find_by(locale: user.locale)),
+            **Service::AI::Feature::TicketSummarize.lookup_attributes({ ticket: }, Locale.find_by(locale: user.locale)),
             ai_analytics_run:,
           )
         end
@@ -97,7 +117,7 @@ RSpec.describe 'Ticket Summarize API endpoints', authenticated_as: :user, perfor
             make_request
 
             expect(TicketAIAssistanceSummarizeJob)
-              .to have_been_enqueued.with(ticket, user.locale, regeneration_of: ai_analytics_run)
+              .to have_been_enqueued.with(ticket, user.locale, current_user: user, regeneration_of: ai_analytics_run)
           end
 
         end
@@ -168,13 +188,46 @@ RSpec.describe 'Ticket Summarize API endpoints', authenticated_as: :user, perfor
           make_request
 
           expect(TicketAIAssistanceSummarizeJob)
-            .to have_been_enqueued.with(ticket, user.locale, regeneration_of: nil)
+            .to have_been_enqueued.with(ticket, user.locale, current_user: user, regeneration_of: nil)
         end
 
         it 'returns empty result' do
           make_request
 
           expect(json_response).to eq({ 'result' => nil })
+        end
+
+        context 'when passing ai_analytics_run_error_id param' do
+          context 'when the run belongs to an accessible ticket' do
+            let(:own_run) do
+              create(:ai_analytics_run,
+                     related_object: ticket,
+                     error:          { 'error_message' => 'provider error' })
+            end
+            let(:params) { { ai_analytics_run_error_id: own_run.id } }
+
+            it 'returns the error message' do
+              make_request
+
+              expect(json_response).to include('error' => true, 'error_message' => 'provider error')
+            end
+          end
+
+          context 'when the run belongs to an inaccessible ticket' do
+            let(:foreign_ticket) { create(:ticket) }
+            let(:foreign_run) do
+              create(:ai_analytics_run,
+                     related_object: foreign_ticket,
+                     error:          { 'error_message' => 'provider error' })
+            end
+            let(:params) { { ai_analytics_run_error_id: foreign_run.id } }
+
+            it 'returns forbidden' do
+              make_request
+
+              expect(response).to have_http_status(:forbidden)
+            end
+          end
         end
       end
     end

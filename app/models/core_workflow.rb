@@ -2,6 +2,7 @@
 
 class CoreWorkflow < ApplicationModel
   include ChecksClientNotification
+  include HasAuditLogs
   include ChecksCoreWorkflow
   include HasSearchIndexBackend
   include CanSelector
@@ -10,19 +11,25 @@ class CoreWorkflow < ApplicationModel
   include CoreWorkflow::Assets
   include CoreWorkflow::Search
 
+  CUSTOM_MODULE_OPERATORS = ['match all modules', 'match one module', 'match no modules'].freeze
+
+  self.audit_log_attributes_ignored = %i[preferences]
+
   core_workflow_screens 'create', 'edit'
+  core_workflow_permission 'admin.core_workflow'
 
   default_scope { order(:priority, :id) }
   scope :active, -> { where(active: true) }
   scope :changeable, -> { where(changeable: true) }
   scope :object, ->(object) { where(object: [object, nil]) }
 
-  store :preferences
-  store :condition_saved
-  store :condition_selected
-  store :perform
+  attribute :preferences, :indifferent_json
+  attribute :condition_saved, :indifferent_json
+  attribute :condition_selected, :indifferent_json
+  attribute :perform, :indifferent_json
 
   validates :name, presence: true, uniqueness: { case_sensitive: false }
+  validate :validate_custom_modules
 
   def self.classes
     Models.all.keys.select { |m| m.include?(ChecksCoreWorkflow) }
@@ -53,8 +60,8 @@ Runs the core workflow engine based on the current state of the object.
 
 =end
 
-  def self.perform(payload:, user:, assets: {}, assets_in_result: true, result: {}, form_updater: false)
-    CoreWorkflow::Result.new(payload: payload, user: user, assets: assets, assets_in_result: assets_in_result, result: result, form_updater: form_updater).run
+  def self.perform(payload:, user:, assets: {}, assets_in_result: true, result: {}, form_updater: false, policy: true)
+    CoreWorkflow::Result.new(payload: payload, user: user, assets: assets, assets_in_result: assets_in_result, result: result, form_updater: form_updater, policy: policy).run
   rescue => e
     return {} if e.is_a?(ArgumentError)
     raise e if !Rails.env.production?
@@ -104,7 +111,7 @@ Match payload selected data:
 
 =end
 
-  def self.matches_selector?(user:, selector:, id: nil, class_name: 'Ticket', params: {}, screen: 'edit', request_id: 'ChecksCoreWorkflow.validate_workflows', event: 'core_workflow', check: 'saved')
+  def self.matches_selector?(user:, selector:, id: nil, class_name: 'Ticket', params: {}, screen: 'edit', request_id: 'ChecksCoreWorkflow.validate_workflows', event: 'core_workflow', check: 'saved', policy: false)
     if id.present?
       params['id'] = id
     end
@@ -115,7 +122,7 @@ Match payload selected data:
                                'class_name' => class_name,
                                'screen'     => screen,
                                'params'     => params,
-                             }, user: user, assets: false, assets_in_result: false).matches_selector?(selector: selector, check: check)
+                             }, user: user, assets: false, assets_in_result: false, policy: policy).matches_selector?(selector: selector, check: check)
   rescue => e
     return {} if e.is_a?(ArgumentError)
     raise e if !Rails.env.production?
@@ -123,5 +130,27 @@ Match payload selected data:
     Rails.logger.error 'Error performing Core Workflow engine.'
     Rails.logger.error e
     false
+  end
+
+  private
+
+  def validate_custom_modules
+    custom_module_paths.each do |module_path|
+      next if CoreWorkflow::Custom.lookup(module_path)
+
+      errors.add(:base, format(__("Custom module '%s' is not available."), module_path))
+    end
+  end
+
+  def custom_module_paths
+    Array(perform.dig('custom.module', 'execute')) + condition_module_paths
+  end
+
+  def condition_module_paths
+    [condition_saved, condition_selected].flat_map(&:values).flat_map do |condition|
+      next [] if CUSTOM_MODULE_OPERATORS.exclude?(condition['operator'])
+
+      Array.wrap(condition['value']).map { |value| value.is_a?(Hash) ? value['value'] : value }
+    end
   end
 end

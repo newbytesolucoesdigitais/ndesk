@@ -36,9 +36,26 @@ function check_zammad_ready {
   check_no_restore_running
 
   echo 'Checking if Zammad is ready...'
-  # Verify that migrations have been ran and seeds executed to process ENV vars like FQDN correctly.
-  until bundle exec rails r 'ActiveRecord::Migration.check_all_pending!; Translation.any? || raise' &> /dev/null; do
+  # Verify that migrations have been ran and seeds executed to process ENV vars like FQDN correctly,
+  #   and that staged addon packages are fully installed and migrated.
+  until bundle exec rails r 'ActiveRecord::Migration.check_all_pending!; Package.check_staged_packages_applied!; Translation.any? || raise' &> /dev/null; do
     echo "  waiting for init container to finish install or update..."
+    sleep 2
+  done
+}
+
+function check_railsserver_ready {
+  check_no_restore_running
+
+  # nginx only proxies to the railsserver, so it waits for it instead of booting Rails itself.
+  # The railsserver only starts listening once Zammad is ready.
+  echo 'Checking if the railsserver is ready...'
+
+  # Strip possible surrounding brackets from IPv6 addresses.
+  CLEAN_RAILSSERVER_HOST=${ZAMMAD_RAILSSERVER_HOST#[}; CLEAN_RAILSSERVER_HOST=${CLEAN_RAILSSERVER_HOST%]}
+
+  until (echo > /dev/tcp/"${CLEAN_RAILSSERVER_HOST}/${ZAMMAD_RAILSSERVER_PORT}") &> /dev/null; do
+    echo "  waiting for railsserver to be ready..."
     sleep 2
   done
 }
@@ -71,6 +88,13 @@ if [ "$1" = 'zammad-init' ]; then
       bundle exec rake db:migrate db:seed
     fi
 
+    # Connections between containers of the same stack are not external, so exclude Elasticsearch
+    #   from proxy routing. Only done on first install, so that admins can change the value later.
+    if [ "${ELASTICSEARCH_ENABLED}" != "false" ]; then
+      echo "Excluding ${ELASTICSEARCH_HOST} from proxy routing..."
+      bundle exec rails r "Setting.set('proxy_no', '${ELASTICSEARCH_HOST}')"
+    fi
+
     # create autowizard.json on first install
     if base64 -d <<< "${AUTOWIZARD_JSON}" &>> /dev/null; then
       echo "Saving autowizard json payload..."
@@ -85,6 +109,19 @@ if [ "$1" = 'zammad-init' ]; then
 
     echo Synchronizing locales and translations...
     bundle exec rails r "Locale.sync; Translation.sync"
+  fi
+
+  # uninstall addon packages staged in packages/uninstall/ (runs their down migrations)
+  if compgen -G "packages/uninstall/*.zpm" > /dev/null; then
+    echo "uninstalling addon packages..."
+    bundle exec rake zammad:package:uninstall_dir packages/uninstall
+  fi
+
+  # install / update addon packages staged in packages/install/
+  if compgen -G "packages/install/*.zpm" > /dev/null; then
+    echo "installing / updating addon packages..."
+    bundle exec rake zammad:package:install_dir packages/install
+    bundle exec rake zammad:package:migrate
   fi
 
   # es config
@@ -116,7 +153,7 @@ if [ "$1" = 'zammad-init' ]; then
 
 # zammad nginx
 elif [ "$1" = 'zammad-nginx' ]; then
-  check_zammad_ready
+  check_railsserver_ready
 
   # configure nginx
 

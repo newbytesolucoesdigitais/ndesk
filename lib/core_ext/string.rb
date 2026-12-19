@@ -1,7 +1,5 @@
 # Copyright (C) 2012-2026 Zammad Foundation, https://zammad-foundation.org/
 
-require 'rchardet'
-
 class String
   alias old_strip strip
   alias old_strip! strip!
@@ -91,7 +89,9 @@ class String
   options:
     string_only - if true, returns simplified text without link references
     strict - if true, preserves some formatting
-    link_style - :numbered (default) uses [1] references, :markdown uses [text](url) format
+    link_style - :numbered (default) uses [1] references
+                 :markdown uses [text](url) format
+                 :plain leaves link text in place if present, otherwise only the link itself
 
   returns
 
@@ -149,8 +149,7 @@ class String
         end
       end
     elsif string.scan(%r{<a[[:space:]]}i).count < 5_000
-      if link_style == :markdown
-        # Markdown style: [text](url) - always consistent format
+      if %i[plain markdown].include?(link_style)
         string.gsub!(%r{<a[[:space:]]+(|\S+[[:space:]]+)href=("|')(.+?)("|')([[:space:]]*|[[:space:]]+[^>]*)>(.+?)<[[:space:]]*/a[[:space:]]*>}mxi) do |_placeholder|
           link = $3
           text = $6
@@ -158,7 +157,11 @@ class String
           link.presence&.strip!
           text.presence&.strip!
 
-          if link.present? && text.present?
+          # Plain style: just text or link - simple format
+          if link_style == :plain
+            text.presence || link.presence || ''
+          # Markdown style: [text](url) - always consistent format
+          elsif link.present? && text.present?
             "[#{text}](#{link})"
           elsif link.present? && text.blank?
             link
@@ -293,7 +296,7 @@ class String
         chr_orig
       end
     end
-    string = string.utf8_encode(fallback: :read_as_sanitized_binary)
+    string = TextEncoding.utf8_encode(string, fallback: :read_as_sanitized_binary)
 
     # signature block handling 1/2
     string.gsub!(%r{^-- \s{1}}, '###SIGNATURE_BLOCK###')
@@ -407,11 +410,15 @@ class String
         '<blockquote(|.+?)>[[:space:]]*<div>[[:space:]]*(On|Am|Le|El|Den|Dňa|W dniu|Il|Op|Dne|Dana)[[:space:]]',
         '<div(|.+?)>[[:space:]]*<br>[[:space:]]*(On|Am|Le|El|Den|Dňa|W dniu|Il|Op|Dne|Dana)[[:space:]].{1,500}<blockquote',
       ]
+
       map.each do |regexp|
         string.sub!(%r{#{regexp}}m) do |placeholder|
           "#{marker}#{placeholder}"
         end
+      rescue Regexp::TimeoutError => e
+        Rails.logger.error "Signature identification RegExp #{regexp} timed out: #{e.inspect}"
       end
+
       return string
     end
 
@@ -422,8 +429,13 @@ class String
     end
 
     # search for signature separator "--\n"
-    string.sub!(%r{^\s{0,2}--\s{0,2}$}) do |placeholder|
-      "#{marker}#{placeholder}"
+    signature_separator_regex = %r{^\s{0,2}--\s{0,2}$}
+    begin
+      string.sub!(signature_separator_regex) do |placeholder|
+        "#{marker}#{placeholder}"
+      end
+    rescue Regexp::TimeoutError => e
+      Rails.logger.error "Signature identification RegExp #{signature_separator_regex.source} timed out: #{e.inspect}"
     end
 
     map = {}
@@ -487,78 +499,14 @@ class String
     string
   end
 
-  # Returns a copied string whose encoding is UTF-8.
-  # If both the provided and current encodings are invalid,
-  # an auto-detected encoding is tried.
-  #
-  # Supports some fallback strategies if a valid encoding cannot be found.
-  #
-  # Options:
-  #
-  #   * from: An encoding to try first.
-  #           Takes precedence over the current and auto-detected encodings.
-  #
-  #   * fallback: The strategy to follow if no valid encoding can be found.
-  #     * `:output_to_binary` returns an ASCII-8BIT-encoded string.
-  #     * `:read_as_sanitized_binary` returns a UTF-8-encoded string with all
-  #       invalid byte sequences replaced with "?" characters.
-  def utf8_encode(...)
-    dup.utf8_encode!(...)
+  # Kept for third-party code only; no caller in this repository remains.
+  def utf8_encode(**)
+    ActiveSupport::Deprecation.new.warn('String#utf8_encode is deprecated and will be removed in Zammad 8.0. Please use TextEncoding.utf8_encode(string, **options) instead.')
+
+    TextEncoding.utf8_encode(self, **)
   end
 
-  def utf8_encode!(**options)
-    return force_encoding('utf-8') if dup.force_encoding('utf-8').valid_encoding?
-
-    # convert string to given charset, if valid_encoding? is true
-    if options[:from].present?
-      begin
-        encoding = Encoding.find(options[:from])
-        if encoding.present? && dup.force_encoding(encoding).valid_encoding?
-          force_encoding(encoding)
-          return encode!('utf-8', encoding)
-        end
-      rescue ArgumentError, EncodingError => e
-        Rails.logger.error { e.inspect }
-      end
-    end
-
-    # try to find valid encodings of string
-    viable_encodings.each do |enc|
-
-      return encode!('utf-8', enc)
-    rescue EncodingError => e
-      Rails.logger.error { e.inspect }
-
-    end
-
-    case options[:fallback]
-    when :output_to_binary
-      force_encoding('ascii-8bit')
-    when :read_as_sanitized_binary
-      encode!('utf-8', 'ascii-8bit', invalid: :replace, undef: :replace, replace: '?')
-    else
-      raise EncodingError, 'could not find a valid input encoding'
-    end
-  end
-
-  private
-
-  def viable_encodings(try_first: nil)
-    return dup.viable_encodings(try_first: try_first) if frozen?
-
-    provided = Encoding.find(try_first) if try_first.present?
-    original = encoding
-    detected = CharDet.detect(self)['encoding']
-
-    [provided, original, detected]
-      .compact
-      .reject { |e| Encoding.find(e) == Encoding::ASCII_8BIT }
-      .reject { |e| Encoding.find(e) == Encoding::UTF_8 }
-      .select { |e| force_encoding(e).valid_encoding? }
-      .tap { force_encoding(original) } # clean up changes from previous line
-
-  # if `try_first` is not a valid encoding, try_first again without it
-  rescue ArgumentError
-    try_first.present? ? viable_encodings : raise
+  def json_escape
+    to_json[1..-2] # convert to JSON string, and remove surrounding quotes
   end
 end

@@ -1,8 +1,8 @@
 // Copyright (C) 2012-2026 Zammad Foundation, https://zammad-foundation.org/
 
-import { email as emailValidation } from '@formkit/rules'
 import { ref, type Ref } from 'vue'
 
+import { emailFilterValueValidator } from '#shared/components/Form/fields/FieldRecipient/features/filterValueValidators.ts'
 import stopEvent from '#shared/utils/events.ts'
 
 import type { DropdownOptionsAction } from '#desktop/components/CommonSelect/types.ts'
@@ -12,19 +12,16 @@ import type {
   SelectOptionFunction,
 } from '#desktop/components/Form/fields/FieldAutoComplete/types.ts'
 
-import type { FormKitNode } from '@formkit/core'
-
-export const emailFilterValueValidator = (filter: string) =>
-  emailValidation({ value: filter } as FormKitNode)
-
-export const phoneFilterValueValidator = (filter: string) => /^\+?[1-9]\d+$/.test(filter)
-
 export const useAddUnknownValueAction = (
-  label?: Ref<string>,
+  label?: Ref<string> | ((filter: string) => string),
   filterValueValidator?: (filter: string) => boolean | Promise<boolean>,
 ) => {
   const actions = ref<DropdownOptionsAction[]>([])
   const actionLabel = label ?? ref(__('add new email address'))
+
+  // A field taking values of more than one kind names the kind the typed value is.
+  const labelFor = (filter: string) =>
+    typeof actionLabel === 'function' ? actionLabel(filter) : actionLabel.value
 
   const isValidFilterValue = filterValueValidator ?? emailFilterValueValidator
 
@@ -60,7 +57,7 @@ export const useAddUnknownValueAction = (
     actions.value = [
       {
         key: 'addUnknownValue',
-        label: actionLabel.value,
+        label: labelFor(filter),
         icon: 'plus-square-fill',
         onClick: (focus) => {
           addUnknownValue(filter, selectOption, clearFilter, focus)

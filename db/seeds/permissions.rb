@@ -38,7 +38,7 @@ Permission.create_if_not_exists(
 )
 Permission.create_if_not_exists(
   name:        'admin.text_module',
-  label:       __('Text modules'),
+  label:       __('Text Modules'),
   description: __('Manage text modules of your system.'),
   preferences: { prio: 1060 }
 )
@@ -199,6 +199,12 @@ Permission.create_if_not_exists(
   preferences: { prio: 1300 }
 )
 Permission.create_if_not_exists(
+  name:        'admin.dashboard',
+  label:       __('Dashboard'),
+  description: __('Manage dashboard settings of your system.'),
+  preferences: { prio: 1305 }
+)
+Permission.create_if_not_exists(
   name:        'admin.system',
   label:       __('System'),
   description: __('Manage core system settings.'),
@@ -251,6 +257,18 @@ Permission.create_if_not_exists(
   label:       __('AI Agents'),
   description: __('Manage AI agents of your system.'),
   preferences: { prio: 1336 }
+)
+Permission.create_if_not_exists(
+  name:        'admin.ai_feedback_logs',
+  label:       __('AI Feedback & Logs'),
+  description: __('Manage AI feedback and logs of your system.'),
+  preferences: { prio: 1338 }
+)
+Permission.create_if_not_exists(
+  name:        'admin.ai_knowledge_base',
+  label:       __('AI Knowledge Base'),
+  description: __('Manage AI features which operate on your knowledge base content.'),
+  preferences: { prio: 1339 }
 )
 Permission.create_if_not_exists(
   name:        'admin.integration',
@@ -323,6 +341,12 @@ Permission.create_if_not_exists(
   label:       __('Sessions'),
   description: __('Manage active user sessions of your system.'),
   preferences: { prio: 1450 }
+)
+Permission.create_if_not_exists(
+  name:        'admin.audit_log',
+  label:       __('Audit Logs'),
+  description: __('Manage audit logs of your system.'),
+  preferences: { prio: 1455 }
 )
 Permission.create_if_not_exists(
   name:        'admin.system_report',

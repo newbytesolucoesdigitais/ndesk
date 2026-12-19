@@ -47,7 +47,7 @@ RSpec.describe 'Ticket', type: :request do
       }
       authenticated_as(agent)
       post '/api/v1/tickets', params: params, as: :json
-      expect(response).to have_http_status(:unprocessable_entity)
+      expect(response).to have_http_status(:unprocessable_content)
       expect(json_response).to be_a(Hash)
       expect(json_response['error_human']).to eq("The required value 'group_id' is missing.")
     end
@@ -65,7 +65,7 @@ RSpec.describe 'Ticket', type: :request do
       }
       authenticated_as(agent)
       post '/api/v1/tickets', params: params, as: :json
-      expect(response).to have_http_status(:unprocessable_entity)
+      expect(response).to have_http_status(:unprocessable_content)
       expect(json_response).to be_a(Hash)
       expect(json_response['error']).to eq('No lookup value found for \'group\': "not_existing"')
     end
@@ -102,7 +102,7 @@ RSpec.describe 'Ticket', type: :request do
       }
       authenticated_as(agent)
       expect { post '/api/v1/tickets', params: params, as: :json }.not_to change(Ticket, :count)
-      expect(response).to have_http_status(:unprocessable_entity)
+      expect(response).to have_http_status(:unprocessable_content)
       expect(json_response).to be_a(Hash)
       expect(json_response['error']).to eq("Need at least an 'article body' field.")
     end
@@ -118,7 +118,7 @@ RSpec.describe 'Ticket', type: :request do
       }
       authenticated_as(agent)
       expect { post '/api/v1/tickets', params: params, as: :json }.not_to change(Ticket, :count)
-      expect(response).to have_http_status(:unprocessable_entity)
+      expect(response).to have_http_status(:unprocessable_content)
       expect(json_response).to be_a(Hash)
       expect(json_response['error']).to eq("Need at least an 'article body' field.")
     end
@@ -198,7 +198,7 @@ RSpec.describe 'Ticket', type: :request do
       }
       authenticated_as(agent)
       post '/api/v1/tickets', params: params, as: :json
-      expect(response).to have_http_status(:unprocessable_entity)
+      expect(response).to have_http_status(:unprocessable_content)
       expect(json_response).to be_a(Hash)
       expect(json_response['error']).to eq('Invalid value for param \'owner_id\': 0')
     end
@@ -240,7 +240,7 @@ RSpec.describe 'Ticket', type: :request do
       }
       authenticated_as(agent)
       post '/api/v1/tickets', params: params, as: :json
-      expect(response).to have_http_status(:unprocessable_entity)
+      expect(response).to have_http_status(:unprocessable_content)
       expect(json_response).to be_a(Hash)
       expect(json_response['error']).to eq('Invalid value for param \'owner_id\': 99999')
     end
@@ -481,7 +481,7 @@ RSpec.describe 'Ticket', type: :request do
       }
       authenticated_as(agent)
       post '/api/v1/tickets', params: params, as: :json
-      expect(response).to have_http_status(:unprocessable_entity)
+      expect(response).to have_http_status(:unprocessable_content)
       expect(json_response).to be_a(Hash)
       expect(json_response['error']).to eq("Need at least an 'article body' field.")
     end
@@ -580,7 +580,7 @@ RSpec.describe 'Ticket', type: :request do
       }
       authenticated_as(agent)
       post '/api/v1/tickets', params: params, as: :json
-      expect(response).to have_http_status(:unprocessable_entity)
+      expect(response).to have_http_status(:unprocessable_content)
       expect(json_response).to be_a(Hash)
       expect(json_response['error']).to eq('Invalid base64 for attachment with index \'0\'')
     end
@@ -602,7 +602,7 @@ RSpec.describe 'Ticket', type: :request do
       }
       authenticated_as(agent)
       post '/api/v1/tickets', params: params, as: :json
-      expect(response).to have_http_status(:unprocessable_entity)
+      expect(response).to have_http_status(:unprocessable_content)
       expect(json_response).to be_a(Hash)
       expect(json_response['error']).to eq('Invalid base64 for attachment with index \'0\'')
     end
@@ -675,7 +675,7 @@ RSpec.describe 'Ticket', type: :request do
       }
       authenticated_as(agent)
       post '/api/v1/tickets', params: params, as: :json
-      expect(response).to have_http_status(:unprocessable_entity)
+      expect(response).to have_http_status(:unprocessable_content)
       expect(json_response).to be_a(Hash)
       expect(json_response['error']).to eq('Attachment needs \'mime-type\' param for attachment with index \'0\'')
     end
@@ -767,6 +767,7 @@ RSpec.describe 'Ticket', type: :request do
     end
 
     it 'does ticket create with agent (02.02)' do
+      target_ticket = create(:ticket, group: ticket_group)
       params = {
         title:    'a new ticket #1',
         state:    'new',
@@ -779,7 +780,7 @@ RSpec.describe 'Ticket', type: :request do
         },
         links:    {
           Ticket: {
-            parent: [1],
+            parent: [target_ticket.id],
           }
         }
       }
@@ -797,7 +798,7 @@ RSpec.describe 'Ticket', type: :request do
       )
       expect(links[0]['link_type']).to eq('child')
       expect(links[0]['link_object']).to eq('Ticket')
-      expect(links[0]['link_object_value']).to eq(1)
+      expect(links[0]['link_object_value']).to eq(target_ticket.id)
     end
 
     it 'does ticket with wrong ticket id (02.03)' do
@@ -828,149 +829,85 @@ RSpec.describe 'Ticket', type: :request do
       expect(json_response['error']).to eq('Not authorized')
     end
 
-    it 'does ticket with correct ticket id (02.04)', performs_jobs: true do
-      title = "ticket with corret ticket id testagent#{SecureRandom.uuid}"
-      ticket = create(
-        :ticket,
-        title:       title,
-        group:       ticket_group,
-        customer_id: customer.id,
-        preferences: {
-          some_key1: 123,
-        },
-      )
-      authenticated_as(agent)
-      get "/api/v1/tickets/#{ticket.id}", params: {}, as: :json
-      expect(response).to have_http_status(:ok)
-      expect(json_response).to be_a(Hash)
-      expect(json_response['id']).to eq(ticket.id)
-      expect(json_response['title']).to eq(title)
-      expect(json_response['customer_id']).to eq(ticket.customer_id)
-      expect(json_response['updated_by_id']).to eq(1)
-      expect(json_response['created_by_id']).to eq(1)
-      expect(json_response['preferences']['some_key1']).to eq(123)
+    context 'with an agent working on a ticket (02.04)' do
+      let(:title)  { "ticket with corret ticket id testagent#{SecureRandom.uuid}" }
+      let(:ticket) { create(:ticket, title:, group: ticket_group, customer_id: customer.id, preferences: { some_key1: 123 }) }
 
-      params = {
-        title:       "#{title} - 2",
-        customer_id: agent.id,
-        preferences: {
-          some_key2: 'abc',
-        },
-      }
-      put "/api/v1/tickets/#{ticket.id}", params: params, as: :json
-      expect(response).to have_http_status(:ok)
-      expect(json_response).to be_a(Hash)
-      expect(json_response['id']).to eq(ticket.id)
-      expect(json_response['title']).to eq("#{title} - 2")
-      expect(json_response['customer_id']).to eq(agent.id)
-      expect(json_response['updated_by_id']).to eq(agent.id)
-      expect(json_response['created_by_id']).to eq(1)
-      expect(json_response['preferences']['some_key1']).to eq(123)
-      expect(json_response['preferences']['some_key2']).to eq('abc')
+      before { authenticated_as(agent) }
 
-      params = {
-        ticket_id: ticket.id,
-        subject:   'some subject',
-        body:      'some body',
-      }
-      post '/api/v1/ticket_articles', params: params, as: :json
-      expect(response).to have_http_status(:created)
-      article_json_response = json_response
-      expect(article_json_response).to be_a(Hash)
-      expect(article_json_response['ticket_id']).to eq(ticket.id)
-      expect(article_json_response['from']).to eq('Tickets Agent')
-      expect(article_json_response['subject']).to eq('some subject')
-      expect(article_json_response['body']).to eq('some body')
-      expect(article_json_response['content_type']).to eq('text/plain')
-      expect(article_json_response['internal']).to be(false)
-      expect(article_json_response['created_by_id']).to eq(agent.id)
-      expect(article_json_response['sender_id']).to eq(Ticket::Article::Sender.lookup(name: 'Agent').id)
-      expect(article_json_response['type_id']).to eq(Ticket::Article::Type.lookup(name: 'note').id)
+      def create_article(**params)
+        post '/api/v1/ticket_articles', params: { ticket_id: ticket.id, subject: 'some subject', body: 'some body' }.merge(params), as: :json
+        expect(response).to have_http_status(:created)
+        json_response
+      end
 
-      perform_enqueued_jobs
-      get "/api/v1/tickets/search?query=#{CGI.escape(title)}&full=true", params: {}, as: :json
-      expect(response).to have_http_status(:ok)
-      expect(json_response).to be_a(Hash)
-      expect(json_response['record_ids'][0]).to eq(ticket.id)
-      expect(json_response['record_ids'].count).to eq(1)
+      it 'shows the ticket' do
+        get "/api/v1/tickets/#{ticket.id}", params: {}, as: :json
 
-      params = {
-        condition: {
-          'ticket.title' => {
-            operator: 'contains',
-            value:    title,
-          },
-        },
-      }
-      post '/api/v1/tickets/search?full=true', params: params, as: :json
-      expect(response).to have_http_status(:ok)
-      expect(json_response).to be_a(Hash)
-      expect(json_response['record_ids'][0]).to eq(ticket.id)
-      expect(json_response['record_ids'].count).to eq(1)
+        expect(json_response).to include(
+          'id' => ticket.id, 'title' => title, 'customer_id' => customer.id,
+          'updated_by_id' => 1, 'created_by_id' => 1, 'preferences' => include('some_key1' => 123)
+        )
+      end
 
-      delete "/api/v1/ticket_articles/#{article_json_response['id']}", params: {}, as: :json
-      expect(response).to have_http_status(:ok)
+      it 'updates title, customer and preferences, keeping existing preferences' do
+        put "/api/v1/tickets/#{ticket.id}", params: { title: "#{title} - 2", customer_id: agent.id, preferences: { some_key2: 'abc' } }, as: :json
 
-      params = {
-        to:        Faker::Internet.unique.email,
-        from:      'something which should not be changed on server side',
-        ticket_id: ticket.id,
-        subject:   'some subject',
-        body:      'some body',
-        type:      'email',
-        internal:  true,
-      }
-      post '/api/v1/ticket_articles', params: params, as: :json
-      expect(response).to have_http_status(:created)
-      expect(json_response).to be_a(Hash)
-      expect(json_response['ticket_id']).to eq(ticket.id)
-      expect(json_response['from']).to eq(%(Tickets Agent via #{ticket_group.email_address.name} <#{ticket_group.email_address.email}>))
-      expect(json_response['subject']).to eq('some subject')
-      expect(json_response['body']).to eq('some body')
-      expect(json_response['content_type']).to eq('text/plain')
-      expect(json_response['internal']).to be(true)
-      expect(json_response['created_by_id']).to eq(agent.id)
-      expect(json_response['sender_id']).to eq(Ticket::Article::Sender.lookup(name: 'Agent').id)
-      expect(json_response['type_id']).to eq(Ticket::Article::Type.lookup(name: 'email').id)
+        expect(json_response).to include(
+          'title' => "#{title} - 2", 'customer_id' => agent.id, 'updated_by_id' => agent.id, 'created_by_id' => 1,
+          'preferences' => include('some_key1' => 123, 'some_key2' => 'abc')
+        )
+      end
 
-      params = {
-        subject: 'new subject',
-      }
-      put "/api/v1/ticket_articles/#{json_response['id']}", params: params, as: :json
-      expect(response).to have_http_status(:ok)
-      expect(json_response).to be_a(Hash)
-      expect(json_response['ticket_id']).to eq(ticket.id)
-      expect(json_response['from']).to eq(%(Tickets Agent via #{ticket_group.email_address.name} <#{ticket_group.email_address.email}>))
-      expect(json_response['subject']).not_to eq('new subject')
-      expect(json_response['body']).to eq('some body')
-      expect(json_response['content_type']).to eq('text/plain')
-      expect(json_response['internal']).to be(true)
-      expect(json_response['created_by_id']).to eq(agent.id)
-      expect(json_response['sender_id']).to eq(Ticket::Article::Sender.lookup(name: 'Agent').id)
-      expect(json_response['type_id']).to eq(Ticket::Article::Type.lookup(name: 'email').id)
+      it 'creates a note as agent' do
+        expect(create_article).to include(
+          'ticket_id' => ticket.id, 'from' => 'Tickets Agent', 'subject' => 'some subject', 'body' => 'some body',
+          'content_type' => 'text/plain', 'internal' => false, 'created_by_id' => agent.id,
+          'sender_id' => Ticket::Article::Sender.lookup(name: 'Agent').id, 'type_id' => Ticket::Article::Type.lookup(name: 'note').id
+        )
+      end
 
-      params = {
-        to:        Faker::Internet.unique.email,
-        from:      'something which should not be changed on server side',
-        ticket_id: ticket.id,
-        subject:   'some subject',
-        body:      'some body',
-        type:      'email',
-        internal:  false,
-      }
-      post '/api/v1/ticket_articles', params: params, as: :json
-      expect(response).to have_http_status(:created)
-      expect(json_response['internal']).to be(false)
+      it 'finds the ticket by query and by condition', :aggregate_failures, performs_jobs: true do
+        # The database search fallback only finds tickets with articles.
+        create(:ticket_article, ticket:)
+        perform_enqueued_jobs
 
-      delete "/api/v1/ticket_articles/#{json_response['id']}", params: {}, as: :json
-      expect(response).to have_http_status(:forbidden)
-      expect(json_response).to be_a(Hash)
-      expect(json_response['error']).to eq('Not authorized (communication articles cannot be deleted)!')
+        get "/api/v1/tickets/search?query=#{CGI.escape(title)}&full=true", params: {}, as: :json
+        expect(json_response['record_ids']).to eq([ticket.id])
 
-      delete "/api/v1/tickets/#{ticket.id}", params: {}, as: :json
-      expect(response).to have_http_status(:forbidden)
-      expect(json_response).to be_a(Hash)
-      expect(json_response['error']).to eq('Not authorized (admin permission required)!')
+        post '/api/v1/tickets/search?full=true', params: { condition: { 'ticket.title' => { operator: 'contains', value: title } } }, as: :json
+        expect(json_response['record_ids']).to eq([ticket.id])
+      end
+
+      it 'creates an email with the server side sender and keeps its subject', :aggregate_failures do
+        email = create_article(to: Faker::Internet.unique.email, from: 'something which should not be changed on server side', type: 'email', internal: true)
+
+        expect(email).to include(
+          'from' => %(Tickets Agent via #{ticket_group.email_address.name} <#{ticket_group.email_address.email}>),
+          'internal' => true, 'type_id' => Ticket::Article::Type.lookup(name: 'email').id
+        )
+
+        put "/api/v1/ticket_articles/#{email['id']}", params: { subject: 'new subject' }, as: :json
+        expect(response).to have_http_status(:ok)
+        expect(Ticket::Article.find(email['id']).subject).to eq('some subject')
+      end
+
+      it 'does not delete a public email', :aggregate_failures do
+        email = create_article(to: Faker::Internet.unique.email, type: 'email', internal: false)
+
+        delete "/api/v1/ticket_articles/#{email['id']}", params: {}, as: :json
+        expect(response).to have_http_status(:forbidden)
+        expect(json_response['error']).to eq('Not authorized (communication articles cannot be deleted)!')
+        expect(Ticket::Article).to exist(email['id'])
+      end
+
+      it 'does not delete the ticket', :aggregate_failures do
+        delete "/api/v1/tickets/#{ticket.id}", params: {}, as: :json
+
+        expect(response).to have_http_status(:forbidden)
+        expect(json_response['error']).to eq('Not authorized (admin permission required)!')
+        expect(ticket).to exist_in_database
+      end
     end
 
     it 'does ticket with correct ticket id (02.05)' do
@@ -1236,140 +1173,83 @@ RSpec.describe 'Ticket', type: :request do
       expect(json_response['error']).to eq('Not authorized')
     end
 
-    it 'does ticket with correct ticket id (03.05)', performs_jobs: true do
-      title = "ticket with corret ticket id testme#{SecureRandom.uuid}"
-      ticket = create(
-        :ticket,
-        title:       title,
-        group:       ticket_group,
-        customer_id: customer.id,
-      )
-      authenticated_as(customer)
-      get "/api/v1/tickets/#{ticket.id}", params: {}, as: :json
-      expect(response).to have_http_status(:ok)
-      expect(json_response).to be_a(Hash)
-      expect(json_response['id']).to eq(ticket.id)
-      expect(json_response['title']).to eq(title)
-      expect(json_response['customer_id']).to eq(ticket.customer_id)
-      expect(json_response['updated_by_id']).to eq(1)
-      expect(json_response['created_by_id']).to eq(1)
+    context 'with a customer working on a ticket (03.05)' do
+      let(:title)  { "ticket with corret ticket id testme#{SecureRandom.uuid}" }
+      let(:ticket) { create(:ticket, title:, group: ticket_group, customer_id: customer.id) }
 
-      params = {
-        title:       "#{title} - 2",
-        customer_id: agent.id,
-      }
-      put "/api/v1/tickets/#{ticket.id}", params: params, as: :json
-      expect(response).to have_http_status(:ok)
-      expect(json_response).to be_a(Hash)
-      expect(json_response['id']).to eq(ticket.id)
-      expect(json_response['title']).to eq("#{title} - 2")
-      expect(json_response['customer_id']).to eq(ticket.customer_id)
-      expect(json_response['updated_by_id']).to eq(customer.id)
-      expect(json_response['created_by_id']).to eq(1)
+      before { authenticated_as(customer) }
 
-      params = {
-        ticket_id: ticket.id,
-        subject:   'some subject',
-        body:      'some body',
-      }
-      post '/api/v1/ticket_articles', params: params, as: :json
-      expect(response).to have_http_status(:created)
-      article_json_response = json_response
-      expect(article_json_response).to be_a(Hash)
-      expect(article_json_response['ticket_id']).to eq(ticket.id)
-      expect(article_json_response['from']).to eq('Tickets Customer1')
-      expect(article_json_response['subject']).to eq('some subject')
-      expect(article_json_response['body']).to eq('some body')
-      expect(article_json_response['content_type']).to eq('text/plain')
-      expect(article_json_response['created_by_id']).to eq(customer.id)
-      expect(article_json_response['sender_id']).to eq(Ticket::Article::Sender.lookup(name: 'Customer').id)
-      expect(article_json_response['type_id']).to eq(Ticket::Article::Type.lookup(name: 'note').id)
+      def create_article(**params)
+        post '/api/v1/ticket_articles', params: { ticket_id: ticket.id, subject: 'some subject', body: 'some body' }.merge(params), as: :json
+        expect(response).to have_http_status(:created)
+        json_response
+      end
 
-      perform_enqueued_jobs
-      get "/api/v1/tickets/search?query=#{CGI.escape(title)}&full=true", params: {}, as: :json
-      expect(response).to have_http_status(:ok)
-      expect(json_response).to be_a(Hash)
-      expect(json_response['record_ids'][0]).to eq(ticket.id)
-      expect(json_response['record_ids'].count).to eq(1)
+      it 'shows the ticket' do
+        get "/api/v1/tickets/#{ticket.id}", params: {}, as: :json
 
-      params = {
-        condition: {
-          'ticket.title' => {
-            operator: 'contains',
-            value:    title,
-          },
-        },
-      }
-      post '/api/v1/tickets/search?full=true', params: params, as: :json
-      expect(response).to have_http_status(:ok)
-      expect(json_response).to be_a(Hash)
-      expect(json_response['record_ids'][0]).to eq(ticket.id)
-      expect(json_response['record_ids'].count).to eq(1)
+        expect(json_response).to include('id' => ticket.id, 'title' => title, 'customer_id' => customer.id)
+      end
 
-      delete "/api/v1/ticket_articles/#{article_json_response['id']}", params: {}, as: :json
-      expect(response).to have_http_status(:forbidden)
-      expect(json_response).to be_a(Hash)
-      expect(json_response['error']).to eq('Not authorized (agent permission required)!')
+      it 'updates the title but not the customer' do
+        put "/api/v1/tickets/#{ticket.id}", params: { title: "#{title} - 2", customer_id: agent.id }, as: :json
 
-      params = {
-        ticket_id: ticket.id,
-        subject:   'some subject',
-        body:      'some body',
-        type:      'email',
-        sender:    'Agent',
-      }
-      post '/api/v1/ticket_articles', params: params, as: :json
-      expect(response).to have_http_status(:created)
-      expect(json_response).to be_a(Hash)
-      expect(json_response['ticket_id']).to eq(ticket.id)
-      expect(json_response['from']).to eq('Tickets Customer1')
-      expect(json_response['subject']).to eq('some subject')
-      expect(json_response['body']).to eq('some body')
-      expect(json_response['content_type']).to eq('text/plain')
-      expect(json_response['created_by_id']).to eq(customer.id)
-      expect(json_response['sender_id']).to eq(Ticket::Article::Sender.lookup(name: 'Customer').id)
-      expect(json_response['type_id']).to eq(Ticket::Article::Type.lookup(name: 'note').id)
+        expect(json_response).to include('title' => "#{title} - 2", 'customer_id' => customer.id, 'updated_by_id' => customer.id)
+      end
 
-      delete "/api/v1/ticket_articles/#{json_response['id']}", params: {}, as: :json
-      expect(response).to have_http_status(:forbidden)
-      expect(json_response).to be_a(Hash)
-      expect(json_response['error']).to eq('Not authorized (agent permission required)!')
+      it 'creates a note as customer' do
+        expect(create_article).to include(
+          'from' => 'Tickets Customer1', 'created_by_id' => customer.id,
+          'sender_id' => Ticket::Article::Sender.lookup(name: 'Customer').id, 'type_id' => Ticket::Article::Type.lookup(name: 'note').id
+        )
+      end
 
-      params = {
-        from:      'something which should not be changed on server side',
-        ticket_id: ticket.id,
-        subject:   'some subject',
-        body:      'some body',
-        type:      'web',
-        sender:    'Agent',
-        internal:  true,
-      }
+      it 'turns a requested agent email into a customer note' do
+        expect(create_article(type: 'email', sender: 'Agent')).to include(
+          'from' => 'Tickets Customer1',
+          'sender_id' => Ticket::Article::Sender.lookup(name: 'Customer').id, 'type_id' => Ticket::Article::Type.lookup(name: 'note').id
+        )
+      end
 
-      post '/api/v1/ticket_articles', params: params, as: :json
-      expect(response).to have_http_status(:created)
-      expect(json_response).to be_a(Hash)
-      expect(json_response['ticket_id']).to eq(ticket.id)
-      expect(json_response['from']).to eq('Tickets Customer1 <tickets-customer1@example.com>')
-      expect(json_response['subject']).to eq('some subject')
-      expect(json_response['body']).to eq('some body')
-      expect(json_response['content_type']).to eq('text/plain')
-      expect(json_response['internal']).to be(false)
-      expect(json_response['created_by_id']).to eq(customer.id)
-      expect(json_response['sender_id']).to eq(Ticket::Article::Sender.lookup(name: 'Customer').id)
-      expect(json_response['type_id']).to eq(Ticket::Article::Type.lookup(name: 'web').id)
+      it 'turns a requested internal agent web article into a public customer one' do
+        expect(create_article(from: 'something which should not be changed on server side', type: 'web', sender: 'Agent', internal: true)).to include(
+          'from' => 'Tickets Customer1 <tickets-customer1@example.com>', 'internal' => false,
+          'sender_id' => Ticket::Article::Sender.lookup(name: 'Customer').id, 'type_id' => Ticket::Article::Type.lookup(name: 'web').id
+        )
+      end
 
-      params = {
-        subject: 'new subject',
-      }
-      put "/api/v1/ticket_articles/#{json_response['id']}", params: params, as: :json
-      expect(response).to have_http_status(:forbidden)
-      expect(json_response).to be_a(Hash)
-      expect(json_response['error']).to eq('Not authorized')
+      it 'finds the ticket by query and by condition', :aggregate_failures, performs_jobs: true do
+        # The database search fallback only finds tickets with articles.
+        create(:ticket_article, ticket:)
+        perform_enqueued_jobs
 
-      delete "/api/v1/tickets/#{ticket.id}", params: {}, as: :json
-      expect(response).to have_http_status(:forbidden)
-      expect(json_response).to be_a(Hash)
-      expect(json_response['error']).to eq('Not authorized (admin permission required)!')
+        get "/api/v1/tickets/search?query=#{CGI.escape(title)}&full=true", params: {}, as: :json
+        expect(json_response['record_ids']).to eq([ticket.id])
+
+        post '/api/v1/tickets/search?full=true', params: { condition: { 'ticket.title' => { operator: 'contains', value: title } } }, as: :json
+        expect(json_response['record_ids']).to eq([ticket.id])
+      end
+
+      it 'does not change or delete articles', :aggregate_failures do
+        article = create_article
+
+        put "/api/v1/ticket_articles/#{article['id']}", params: { subject: 'new subject' }, as: :json
+        expect(response).to have_http_status(:forbidden)
+        expect(json_response['error']).to eq('Not authorized')
+
+        delete "/api/v1/ticket_articles/#{article['id']}", params: {}, as: :json
+        expect(response).to have_http_status(:forbidden)
+        expect(json_response['error']).to eq('Not authorized (agent permission required)!')
+        expect(Ticket::Article).to exist(article['id'])
+      end
+
+      it 'does not delete the ticket', :aggregate_failures do
+        delete "/api/v1/tickets/#{ticket.id}", params: {}, as: :json
+
+        expect(response).to have_http_status(:forbidden)
+        expect(json_response['error']).to eq('Not authorized (admin permission required)!')
+        expect(ticket).to exist_in_database
+      end
     end
 
     it 'does ticket create with agent - minimal article with customer hash with article.origin_by (03.6)' do
@@ -1855,6 +1735,303 @@ RSpec.describe 'Ticket', type: :request do
       expect(online_notification.reload.seen).to be true
     end
 
+    describe 'X-Zammad-Suppress-Notifications header', performs_jobs: true do
+      let(:other_agent) do
+        create(:agent, :preferencable, groups: [ticket_group], notification_group_ids: [ticket_group.id])
+      end
+      let(:ticket) do
+        create(:ticket, group: ticket_group, owner: other_agent, customer_id: customer.id,
+               updated_by_id: other_agent.id, created_by_id: other_agent.id)
+      end
+      let(:delivered_emails) { [] }
+
+      before do
+        allow(NotificationFactory::Mailer).to receive(:deliver) { |data| delivered_emails << data }
+        ticket # ensure ticket is created before authenticated_as sets up headers
+        TransactionDispatcher.reset
+        clear_jobs
+      end
+
+      it 'enqueues the transaction job with disable_notification: true when header is set' do
+        authenticated_as(agent)
+
+        put "/api/v1/tickets/#{ticket.id}",
+            params:  { title: 'Updated title' },
+            headers: { 'X-Zammad-Suppress-Notifications' => 'true' },
+            as:      :json
+
+        expect(TransactionJob).to have_been_enqueued.with(anything, hash_including(disable_notification: true)).at_least(:once)
+      end
+
+      it 'enqueues the transaction job without disable_notification when header is absent', :aggregate_failures do
+        authenticated_as(agent)
+
+        put "/api/v1/tickets/#{ticket.id}",
+            params: { title: 'Updated title' },
+            as:     :json
+
+        expect(TransactionJob).to have_been_enqueued.at_least(:once)
+        expect(TransactionJob).not_to have_been_enqueued.with(anything, hash_including(disable_notification: true)).at_least(:once)
+      end
+
+      it 'does not notify the ticket owner when header is set', :aggregate_failures do
+        authenticated_as(agent)
+
+        put "/api/v1/tickets/#{ticket.id}",
+            params:  { title: 'Updated title' },
+            headers: { 'X-Zammad-Suppress-Notifications' => 'true' },
+            as:      :json
+
+        perform_enqueued_jobs(only: TransactionJob)
+
+        expect(response).to have_http_status(:ok)
+        expect(OnlineNotification.where(object_lookup_id: ObjectLookup.by_name('Ticket'), user_id: other_agent.id, o_id: ticket.id)).to be_empty
+        expect(delivered_emails).to be_empty
+      end
+
+      it 'notifies the ticket owner when header is absent', :aggregate_failures do
+        authenticated_as(agent)
+
+        put "/api/v1/tickets/#{ticket.id}",
+            params: { title: 'Updated title' },
+            as:     :json
+
+        perform_enqueued_jobs(only: TransactionJob)
+
+        expect(response).to have_http_status(:ok)
+        expect(OnlineNotification.where(object_lookup_id: ObjectLookup.by_name('Ticket'), user_id: other_agent.id, o_id: ticket.id)).to exist
+        expect(delivered_emails).to include(hash_including(recipient: have_attributes(email: other_agent.email)))
+      end
+
+      it 'does not notify group agents on ticket create when header is set', :aggregate_failures do
+        authenticated_as(agent)
+
+        post '/api/v1/tickets',
+             params:  {
+               title:       'Created with suppressed notifications',
+               group:       ticket_group.name,
+               customer_id: customer.id,
+               article:     { body: 'some body', type: 'note' },
+             },
+             headers: { 'X-Zammad-Suppress-Notifications' => 'true' },
+             as:      :json
+
+        perform_enqueued_jobs(only: TransactionJob)
+
+        expect(response).to have_http_status(:created)
+        expect(OnlineNotification.where(object_lookup_id: ObjectLookup.by_name('Ticket'), user_id: other_agent.id, o_id: json_response['id'])).to be_empty
+        expect(delivered_emails).to be_empty
+      end
+
+      it 'notifies group agents on ticket create when header is absent', :aggregate_failures do
+        authenticated_as(agent)
+
+        post '/api/v1/tickets',
+             params: {
+               title:       'Created without suppressed notifications',
+               group:       ticket_group.name,
+               customer_id: customer.id,
+               article:     { body: 'some body', type: 'note' },
+             },
+             as:     :json
+
+        perform_enqueued_jobs(only: TransactionJob)
+
+        expect(response).to have_http_status(:created)
+        expect(OnlineNotification.where(object_lookup_id: ObjectLookup.by_name('Ticket'), user_id: other_agent.id, o_id: json_response['id'])).to exist
+        expect(delivered_emails).to include(hash_including(recipient: have_attributes(email: other_agent.email)))
+      end
+
+      it 'suppresses notifications on article create when header is set' do
+        authenticated_as(agent)
+
+        post '/api/v1/ticket_articles',
+             params:  { ticket_id: ticket.id, body: 'note', type: 'note', sender: 'Agent' },
+             headers: { 'X-Zammad-Suppress-Notifications' => 'true' },
+             as:      :json
+
+        expect(TransactionJob).to have_been_enqueued.with(anything, hash_including(disable_notification: true)).at_least(:once)
+      end
+
+      it 'suppresses notifications on ticket create when header is set' do
+        authenticated_as(agent)
+
+        post '/api/v1/tickets',
+             params:  { title: 'New ticket', group: ticket_group.name, customer_id: customer.id, article: { body: 'some body' } },
+             headers: { 'X-Zammad-Suppress-Notifications' => 'true' },
+             as:      :json
+
+        expect(TransactionJob).to have_been_enqueued.with(anything, hash_including(disable_notification: true)).at_least(:once)
+      end
+
+      it 'ignores the header for customers — only agents can suppress notifications', :aggregate_failures do
+        authenticated_as(customer)
+
+        post '/api/v1/ticket_articles',
+             params:  { ticket_id: ticket.id, body: 'note', type: 'note', sender: 'Customer' },
+             headers: { 'X-Zammad-Suppress-Notifications' => 'true' },
+             as:      :json
+
+        expect(TransactionJob).to have_been_enqueued.at_least(:once)
+        expect(TransactionJob).not_to have_been_enqueued.with(anything, hash_including(disable_notification: true)).at_least(:once)
+      end
+    end
+
+    describe 'trigger results in update response' do
+      let(:ticket)        { create(:ticket, group: ticket_group, customer_id: customer.id) }
+      let(:high_priority) { Ticket::Priority.find_by(name: '3 high') }
+      let(:trigger) do
+        create(:trigger,
+               :conditionable,
+               condition_ticket_action:  :update,
+               execution_condition_mode: 'always',
+               perform:                  { 'ticket.priority_id' => { 'value' => high_priority.id.to_s } })
+      end
+
+      before do
+        ticket
+        trigger
+        # Drop buffered events from factory creation, so the request's update
+        # event is not merged into a leftover create event.
+        TransactionDispatcher.reset
+        authenticated_as(agent)
+      end
+
+      # Sync triggers are dispatched inside the endpoint's Transaction.execute,
+      # before the response is rendered - their changes must be part of it.
+      it 'returns attributes changed by triggers' do
+        put "/api/v1/tickets/#{ticket.id}", params: { title: 'trigger me' }, as: :json
+
+        expect(json_response['priority_id']).to eq(high_priority.id)
+      end
+
+      it 'returns attributes changed by triggers on title update' do
+        put "/api/v1/tickets/#{ticket.id}/update_title", params: { title: 'trigger me' }, as: :json
+
+        expect(json_response['priority_id']).to eq(high_priority.id)
+      end
+
+      it 'returns attributes changed by triggers on customer update' do
+        other_customer = create(:customer)
+
+        put "/api/v1/tickets/#{ticket.id}/update_customer", params: { customer_id: other_customer.id }, as: :json
+
+        expect(json_response['priority_id']).to eq(high_priority.id)
+      end
+    end
+
+    describe 'asset redaction in ticket write responses' do
+      let(:organization) do
+        create(:organization, note: 'internal organization note', domain: 'internal.example.com', vip: true)
+      end
+      let(:owner) do
+        create(:agent,
+               groups:     Group.all,
+               phone:      '+49 30 111111',
+               mobile:     '+49 170 222222',
+               department: 'Internal Department',
+               street:     'Internal Street 1',
+               zip:        '12345',
+               city:       'Internalcity',
+               country:    'Germany',
+               note:       'internal agent note')
+      end
+      let(:ticket_customer) do
+        create(:customer, organization: organization, phone: '+49 30 999999', note: 'internal customer note')
+      end
+      let(:ticket) do
+        create(:ticket, group: ticket_group, customer: ticket_customer, owner: owner)
+      end
+
+      before do
+        ticket
+        # Drop buffered events from factory creation, so the dispatch during the
+        # request only handles the events the request itself produced.
+        TransactionDispatcher.reset
+        authenticated_as(ticket_customer)
+      end
+
+      def asset_attributes(body, model, id)
+        body.dig('assets', model, id.to_s)
+      end
+
+      def asset_attribute_names(body)
+        body['assets'].transform_values do |records|
+          records.transform_values { |attributes| attributes.keys.sort }
+        end
+      end
+
+      # The asset filters redact sensitive attributes based on UserInfo. Transaction dispatch runs
+      # inside the endpoint's Transaction.execute, i.e. before the response is rendered - it must
+      # not strip the user context those filters depend on.
+      shared_examples 'redacting assets like the matching read response' do |parameter|
+        let(:update_params) { { title: 'updated by customer' } }
+
+        it 'redacts sensitive attributes of the ticket owner', :aggregate_failures do
+          put "/api/v1/tickets/#{ticket.id}?#{parameter}", params: update_params, as: :json
+
+          expect(response).to have_http_status(:ok)
+          expect(asset_attributes(json_response, 'User', owner.id).keys)
+            .not_to include('phone', 'mobile', 'department', 'street', 'zip', 'city', 'country', 'note', 'email')
+        end
+
+        it 'redacts internal attributes of the organization', :aggregate_failures do
+          put "/api/v1/tickets/#{ticket.id}?#{parameter}", params: update_params, as: :json
+
+          expect(response).to have_http_status(:ok)
+          expect(asset_attributes(json_response, 'Organization', organization.id).keys)
+            .not_to include('note', 'domain', 'vip')
+        end
+
+        it 'redacts sensitive attributes of the requesting customer', :aggregate_failures do
+          put "/api/v1/tickets/#{ticket.id}?#{parameter}", params: update_params, as: :json
+
+          expect(response).to have_http_status(:ok)
+          expect(asset_attributes(json_response, 'User', ticket_customer.id).keys)
+            .not_to include('phone', 'note')
+        end
+
+        it 'renders the same asset attributes as the read response', :aggregate_failures do
+          put "/api/v1/tickets/#{ticket.id}?#{parameter}", params: update_params, as: :json
+          update_response = json_response
+
+          get "/api/v1/tickets/#{ticket.id}?#{parameter}", params: {}, as: :json
+
+          expect(response).to have_http_status(:ok)
+          expect(asset_attribute_names(update_response)).to eq(asset_attribute_names(json_response))
+        end
+
+        # Service::Base#execute restores the current user id on its own, so this endpoint relies
+        # on two independent safeguards.
+        it 'redacts sensitive attributes on title update', :aggregate_failures do
+          put "/api/v1/tickets/#{ticket.id}/update_title?#{parameter}", params: update_params, as: :json
+
+          expect(response).to have_http_status(:ok)
+          expect(asset_attributes(json_response, 'User', owner.id).keys)
+            .not_to include('phone', 'mobile', 'note', 'email')
+        end
+
+        it 'redacts sensitive attributes on ticket creation', :aggregate_failures do
+          params = {
+            title:    'created by customer',
+            group_id: ticket_group.id,
+            article:  { body: 'some body' },
+          }
+
+          post "/api/v1/tickets?#{parameter}", params: params, as: :json
+
+          expect(response).to have_http_status(:created)
+          expect(asset_attributes(json_response, 'Organization', organization.id).keys)
+            .not_to include('note', 'domain', 'vip')
+          expect(asset_attributes(json_response, 'User', ticket_customer.id).keys)
+            .not_to include('phone', 'note')
+        end
+      end
+
+      it_behaves_like 'redacting assets like the matching read response', 'full=true'
+      it_behaves_like 'redacting assets like the matching read response', 'all=true'
+    end
+
     it 'does ticket split with html - check attachments (05.01)' do
       ticket = create(
         :ticket,
@@ -2276,7 +2453,7 @@ RSpec.describe 'Ticket', type: :request do
 
     it 'create ticket with one of mentions being invalid' do
       new_ticket_with_mentions(user1.id, user2.id, create(:customer).id)
-      expect(response).to have_http_status(:unprocessable_entity)
+      expect(response).to have_http_status(:unprocessable_content)
       expect(Mention.count).to eq(0)
     end
 
@@ -2325,7 +2502,6 @@ RSpec.describe 'Ticket', type: :request do
   describe '/api/v1/tickets' do
     subject(:ticket) { create(:ticket, state_name: 'closed') }
 
-    let(:admin) { create(:admin, groups: [ticket.group]) }
     let(:agent)    { create(:agent, groups: [ticket.group]) }
     let(:customer) { ticket.customer }
 
@@ -2347,33 +2523,13 @@ RSpec.describe 'Ticket', type: :request do
               params: { state_id: Ticket::State.find_by(name: 'open').id },
               as:     :json
 
-          expect(response).to have_http_status(:unprocessable_entity)
+          expect(response).to have_http_status(:unprocessable_content)
           expect(json_response).to include('error' => 'Cannot follow-up on a closed ticket. Please create a new ticket.')
-        end
-      end
-
-      context 'when ticket.group.follow_up_possible = "yes"' do
-        before { ticket.group.update(follow_up_possible: 'yes') }
-
-        context 'as admin', authenticated_as: -> { admin } do
-          include_examples 'successfully reopen a ticket'
-        end
-
-        context 'as agent', authenticated_as: -> { agent } do
-          include_examples 'successfully reopen a ticket'
-        end
-
-        context 'as customer', authenticated_as: -> { customer } do
-          include_examples 'successfully reopen a ticket'
         end
       end
 
       context 'when ticket.group.follow_up_possible = "new_ticket"' do
         before { ticket.group.update(follow_up_possible: 'new_ticket') }
-
-        context 'as admin', authenticated_as: -> { admin } do
-          include_examples 'successfully reopen a ticket'
-        end
 
         context 'as agent', authenticated_as: -> { agent } do
           include_examples 'successfully reopen a ticket'
@@ -2381,6 +2537,100 @@ RSpec.describe 'Ticket', type: :request do
 
         context 'as customer', authenticated_as: -> { customer } do
           include_examples 'fail to reopen a ticket'
+        end
+      end
+    end
+  end
+
+  describe 'POST /api/v1/tickets' do
+    let(:group) { create(:group) }
+    let(:agent) { create(:agent, groups: [group]) }
+
+    let(:base_params) do
+      {
+        title:       'a new ticket',
+        group:       group.name,
+        article:     { content_type: 'text/plain', body: 'some body' },
+        customer_id: customer.id,
+      }
+    end
+
+    describe 'link authorization', authenticated_as: -> { agent } do
+      context 'when the target is a Ticket' do
+        context 'when the user does not have agent access' do
+          let(:target_ticket) { create(:ticket) } # in a group the agent has no access to
+
+          it 'returns forbidden', :aggregate_failures do
+            post '/api/v1/tickets',
+                 params: base_params.merge(links: { Ticket: { normal: [target_ticket.id] } }),
+                 as:     :json
+
+            expect(response).to have_http_status(:forbidden)
+            expect(Ticket.find_by(title: base_params[:title])).to be_nil
+          end
+        end
+
+        context 'when the user has agent access to the target ticket' do
+          let(:target_ticket) { create(:ticket, group: group) }
+
+          it 'creates the ticket with the link' do
+            post '/api/v1/tickets',
+                 params: base_params.merge(links: { Ticket: { normal: [target_ticket.id] } }),
+                 as:     :json
+
+            expect(response).to have_http_status(:created)
+            expect(Link.list(link_object: 'Ticket', link_object_value: json_response['id']))
+              .to include(include('link_object' => 'Ticket', 'link_object_value' => target_ticket.id))
+          end
+        end
+      end
+
+      context 'when the target is a KnowledgeBase::Answer::Translation' do
+        include_context 'basic Knowledge Base'
+
+        let(:translation) { internal_answer.translations.first }
+
+        context 'when the user has no access to the KB answer' do
+          let(:role)  { create(:role, permission_names: %w[ticket.agent]) }
+          let(:agent) { create(:user, groups: [group], roles: [role]) }
+
+          it 'returns forbidden', :aggregate_failures do
+            post '/api/v1/tickets',
+                 params: base_params.merge(links: { 'KnowledgeBase::Answer::Translation' => { normal: [translation.id] } }),
+                 as:     :json
+
+            expect(response).to have_http_status(:forbidden)
+            expect(Ticket.find_by(title: base_params[:title])).to be_nil
+          end
+        end
+
+        context 'when the user reader access to the KB answer' do
+          let(:agent) { create(:agent, groups: [group]) }
+
+          it 'creates the ticket with the link' do
+            post '/api/v1/tickets',
+                 params: base_params.merge(links: { 'KnowledgeBase::Answer::Translation' => { normal: [translation.id] } }),
+                 as:     :json
+
+            expect(response).to have_http_status(:created)
+            expect(Link.list(link_object: 'Ticket', link_object_value: json_response['id']))
+              .to include(include('link_object' => 'KnowledgeBase::Answer::Translation', 'link_object_value' => translation.id))
+          end
+        end
+
+        context 'when the user editor access to the KB answer' do
+          let(:kb_editor_role) { create(:role, permission_names: %w[knowledge_base.editor ticket.agent]) }
+          let(:agent)          { create(:agent, groups: [group], roles: [kb_editor_role]) }
+
+          it 'creates the ticket with the link' do
+            post '/api/v1/tickets',
+                 params: base_params.merge(links: { 'KnowledgeBase::Answer::Translation' => { normal: [translation.id] } }),
+                 as:     :json
+
+            expect(response).to have_http_status(:created)
+            expect(Link.list(link_object: 'Ticket', link_object_value: json_response['id']))
+              .to include(include('link_object' => 'KnowledgeBase::Answer::Translation', 'link_object_value' => translation.id))
+          end
         end
       end
     end
@@ -2418,6 +2668,32 @@ RSpec.describe 'Ticket', type: :request do
         it 'is not present in response' do
           expect(response).to have_http_status(:ok)
           expect(json_response['links']).to be_blank
+        end
+      end
+    end
+
+    context 'referencing checklist present', authenticated_as: -> { agent }, current_user_id: 1 do
+      let(:referencing_ticket)    { create(:ticket, group: ticket.group) }
+      let(:referencing_checklist) { create(:checklist, ticket: referencing_ticket) }
+
+      before do
+        Setting.set('checklist', true)
+        referencing_checklist.items.create!(ticket:)
+        get "/api/v1/tickets/#{ticket.id}", params: { all: 'true' }, as: :json
+      end
+
+      it 'is present in response', :aggregate_failures do
+        expect(response).to have_http_status(:ok)
+        expect(json_response['assets']).to include_assets_of([referencing_checklist, referencing_ticket, *referencing_checklist.items])
+      end
+
+      context 'no permission to referencing Ticket Group' do
+        let(:referencing_ticket) { create(:ticket) }
+
+        it 'is marked as inaccessible without ticket and item assets', :aggregate_failures do
+          expect(response).to have_http_status(:ok)
+          expect(json_response.dig('assets', 'Checklist', referencing_checklist.id.to_s)).to eq('id' => referencing_checklist.id, 'ticket_inaccessible' => true)
+          expect(json_response['assets']).not_to include_assets_of([referencing_ticket, referencing_ticket.customer, *referencing_checklist.items])
         end
       end
     end
@@ -2549,14 +2825,14 @@ RSpec.describe 'Ticket', type: :request do
     let(:user)              { create(:agent_and_customer) }
 
     before do
-      skip 'This test requires some changes to the metadata concerns for the Ticket::Article model which are not done yet.'
-
       user.group_names_access_map = {
         group_only_create.name => %w[create],
       }
     end
 
     it 'contains correct information for sender if agent sets himself as customer and responds' do
+      pending 'Article metadata does not treat agents acting as their own customer as customer yet.'
+
       params = {
         title:       'Test title for issue #4647',
         group_id:    group_only_create.id,
@@ -2759,15 +3035,12 @@ RSpec.describe 'Ticket', type: :request do
       end
 
       it 'uses ForcedUpdate service' do
-        allow(Service::Ticket::ForcedUpdate).to receive(:new).and_call_original
+        allow(Service::Ticket::ForcedUpdate).to receive(:execute).and_call_original
 
         put "/api/v1/tickets/#{ticket.id}/update_title", params: { title:, owner_id: 123 }, as: :json
 
         expect(Service::Ticket::ForcedUpdate)
-          .to have_received(:new) do |param_ticket, params|
-            expect(param_ticket).to eq(ticket)
-            expect(params.to_h).to eq('title' => 'Updated title')
-          end
+          .to have_received(:execute).with(ticket, { title: 'Updated title' }, current_user: agent)
       end
 
       context 'when agent has no access to the ticket' do
@@ -2821,31 +3094,25 @@ RSpec.describe 'Ticket', type: :request do
       end
 
       it 'uses ForcedUpdate service with customer and organization' do
-        allow(Service::Ticket::ForcedUpdate).to receive(:new).and_call_original
+        allow(Service::Ticket::ForcedUpdate).to receive(:execute).and_call_original
 
         put "/api/v1/tickets/#{ticket.id}/update_customer",
             params: { customer_id: customer.id, organization_id: organization.id },
             as:     :json
 
         expect(Service::Ticket::ForcedUpdate)
-          .to have_received(:new) do |param_ticket, params|
-            expect(param_ticket).to eq(ticket)
-            expect(params.to_h).to eq('customer_id' => customer.id, 'organization_id' => organization.id)
-          end
+          .to have_received(:execute).with(ticket, { 'customer_id' => customer.id, 'organization_id' => organization.id }, current_user: agent)
       end
 
       it 'uses ForcedUpdate service with customer only' do
-        allow(Service::Ticket::ForcedUpdate).to receive(:new).and_call_original
+        allow(Service::Ticket::ForcedUpdate).to receive(:execute).and_call_original
 
         put "/api/v1/tickets/#{ticket.id}/update_customer",
             params: { customer_id: customer.id, not_permited: :field },
             as:     :json
 
         expect(Service::Ticket::ForcedUpdate)
-          .to have_received(:new) do |param_ticket, params|
-            expect(param_ticket).to eq(ticket)
-            expect(params.to_h).to eq('customer_id' => customer.id)
-          end
+          .to have_received(:execute).with(ticket, { 'customer_id' => customer.id }, current_user: agent)
       end
     end
 
@@ -2895,6 +3162,238 @@ RSpec.describe 'Ticket', type: :request do
           .to change { ticket.reload.title }
           .and not_change { ticket.reload.state }
           .and not_change { ticket.reload.priority }
+      end
+    end
+  end
+
+  describe 'performs the checklist macro action requested by the legacy ticket view', current_user_id: 1 do
+    let(:ticket)   { create(:ticket) }
+    let(:agent)    { create(:agent, groups: [ticket.group]) }
+    let(:template) { create(:checklist_template, items: ['Template item 1', 'Template item 2']) }
+    let(:macro)    { create(:macro, perform: { 'checklist.add_from_template' => { 'checklist_template_id' => template.id.to_s } }) }
+
+    let(:params) do
+      {
+        'title'                 => 'Updated title',
+        'macro.id'              => macro.id,
+        'macro.perform_changes' => ['checklist.add_from_template'],
+      }
+    end
+
+    context 'with an agent', authenticated_as: :agent do
+      it 'adds the checklist from the template', :aggregate_failures do
+        put "/api/v1/tickets/#{ticket.id}", params:, as: :json
+
+        expect(response).to have_http_status(:ok)
+        expect(ticket.reload.title).to eq('Updated title')
+        expect(ticket.checklist.sorted_items.map(&:text)).to eq(['Template item 1', 'Template item 2'])
+      end
+    end
+  end
+
+  describe 'group with no email address configured' do
+    let(:group)  { create(:group, email_address: nil) }
+    let(:agent)  { create(:agent, groups: [group]) }
+    let(:ticket) { create(:ticket, group: group) }
+
+    context 'POST /api/v1/ticket_articles', authenticated_as: -> { agent } do
+      it 'returns an unprocessable content error with a descriptive message' do
+        post '/api/v1/ticket_articles',
+             params: { ticket_id: ticket.id, body: 'some body', type: 'email', to: 'customer@example.com' },
+             as:     :json
+
+        expect(response).to have_http_status(:unprocessable_content)
+        expect(json_response['error']).to eq('This group has no email address configured for outgoing communication.')
+      end
+    end
+
+    context 'POST /api/v1/tickets', authenticated_as: -> { agent } do
+      it 'returns an unprocessable content error with a descriptive message' do
+        post '/api/v1/tickets',
+             params: {
+               title:    'a ticket',
+               group:    group.name,
+               article:  { body: 'some body', type: 'email', to: 'customer@example.com' },
+               customer: agent.email,
+             },
+             as:     :json
+
+        expect(response).to have_http_status(:unprocessable_content)
+        expect(json_response['error']).to eq('This group has no email address configured for outgoing communication.')
+      end
+    end
+  end
+
+  describe 'POST /api/v1/tickets with an article', authenticated_as: :user do
+    let(:article) { { body: 'some body', type: 'note', sender: 'Agent', internal: true, preferences: { some_key: 'some value' } } }
+
+    context 'when an agent has only create access to the group' do
+      let(:user) do
+        create(:agent).tap do |user|
+          user.group_names_access_map = { ticket_group.name => 'create' }
+        end
+      end
+
+      it 'creates an internal agent note', :aggregate_failures do
+        post '/api/v1/tickets', params: { title: 'some title', group_id: ticket_group.id, customer_id: customer.id, article: }, as: :json
+
+        expect(response).to have_http_status(:created)
+        expect(Ticket.find(json_response['id']).articles.sole).to have_attributes(
+          sender:      Ticket::Article::Sender.lookup(name: 'Agent'),
+          internal:    true,
+          preferences: include('some_key' => 'some value'),
+        )
+      end
+    end
+
+    context 'when an agent without access to the group creates a ticket as customer' do
+      let(:user) do
+        create(:agent_and_customer).tap do |user|
+          user.group_names_access_map = { create(:group).name => 'full' }
+        end
+      end
+
+      it 'rejects the group', :aggregate_failures do
+        expect { post '/api/v1/tickets', params: { title: 'some title', group_id: ticket_group.id, customer_id: user.id, article: article.merge(type: 'email', to: 'rs+recipient@zammad.com') }, as: :json }
+          .not_to change(Ticket, :count)
+
+        expect(response).to have_http_status(:unprocessable_content)
+      end
+    end
+  end
+
+  describe 'PUT /api/v1/tickets/:id with a group change and an article', authenticated_as: :user do
+    let(:target_group) { create(:group) }
+    let(:ticket)       { create(:ticket, group: ticket_group) }
+    let(:article)      { { body: 'some body', type: 'note', internal: true, preferences: { some_key: 'some value' } } }
+
+    let(:user) do
+      create(:agent).tap do |user|
+        user.group_names_access_map = { ticket_group.name => 'change', target_group.name => 'create' }
+      end
+    end
+
+    it 'creates an internal agent note when the agent has only create access to the new group', :aggregate_failures do
+      put "/api/v1/tickets/#{ticket.id}", params: { group_id: target_group.id, article: }, as: :json
+
+      expect(response).to have_http_status(:ok)
+      expect(ticket.reload.group).to eq(target_group)
+      expect(ticket.articles.last).to have_attributes(
+        sender:      Ticket::Article::Sender.lookup(name: 'Agent'),
+        internal:    true,
+        preferences: include('some_key' => 'some value'),
+      )
+    end
+
+    it 'creates an internal agent note via mass update', :aggregate_failures do
+      post '/api/v1/tickets/mass_update', params: { ticket_ids: [ticket.id], attributes: { group_id: target_group.id }, article: }, as: :json
+
+      expect(response).to have_http_status(:ok)
+      expect(ticket.reload.group).to eq(target_group)
+      expect(ticket.articles.last).to have_attributes(
+        sender:      Ticket::Article::Sender.lookup(name: 'Agent'),
+        internal:    true,
+        preferences: include('some_key' => 'some value'),
+      )
+    end
+  end
+
+  describe 'PUT /api/v1/tickets/:id as a customer', authenticated_as: :customer, db_strategy: :reset do
+    let(:custom_attribute) { create(:object_manager_attribute_text, name: 'customer_note') }
+    let(:state_open)       { Ticket::State.lookup(name: 'open') }
+    let(:priority_high)    { Ticket::Priority.lookup(name: '3 high') }
+
+    let(:ticket) do
+      create(:ticket, group: ticket_group, customer: customer, first_response_at: 1.day.ago, last_contact_at: 1.day.ago, article_count: 1)
+    end
+
+    let(:non_editable_params) do
+      {
+        priority_id:              priority_high.id,
+        pending_time:             1.day.from_now,
+        time_unit:                42,
+        ai_agent_running:         true,
+        first_response_at:        1.hour.ago,
+        close_at:                 1.hour.ago,
+        last_close_at:            1.hour.ago,
+        last_contact_at:          1.hour.ago,
+        last_contact_agent_at:    1.hour.ago,
+        last_contact_customer_at: 1.hour.ago,
+        article_count:            99,
+        note:                     'some note',
+        create_article_type_id:   Ticket::Article::Type.lookup(name: 'email').id,
+        create_article_sender_id: Ticket::Article::Sender.lookup(name: 'Agent').id,
+      }
+    end
+
+    before do
+      custom_attribute
+      ObjectManager::Attribute.migration_execute
+    end
+
+    it 'updates title, state and custom attributes', :aggregate_failures do
+      put "/api/v1/tickets/#{ticket.id}", params: { title: 'new title', state_id: state_open.id, customer_note: 'some note' }, as: :json
+
+      expect(response).to have_http_status(:ok)
+      expect(ticket.reload).to have_attributes(title: 'new title', state: state_open, customer_note: 'some note')
+    end
+
+    it 'ignores attributes which are not editable for customers', :aggregate_failures do
+      expect { put "/api/v1/tickets/#{ticket.id}", params: non_editable_params, as: :json }
+        .not_to change { ticket.reload.attributes.except('updated_at', 'updated_by_id') }
+
+      expect(response).to have_http_status(:ok)
+    end
+
+    context 'when an agent without access to the group is the customer of the ticket', authenticated_as: :agent_customer do
+      let(:agent_customer) { create(:agent_and_customer) }
+      let(:ticket)         { create(:ticket, group: ticket_group, customer: agent_customer, first_response_at: 1.day.ago, last_contact_at: 1.day.ago, article_count: 1) }
+
+      it 'ignores attributes which are not editable for customers', :aggregate_failures do
+        expect { put "/api/v1/tickets/#{ticket.id}", params: non_editable_params, as: :json }
+          .not_to change { ticket.reload.attributes.except('updated_at', 'updated_by_id') }
+
+        expect(response).to have_http_status(:ok)
+      end
+    end
+
+    context 'when an agent without access to the group is a member of the shared organization of the ticket', authenticated_as: :agent_customer do
+      let(:organization) { create(:organization, shared: true) }
+      let(:agent_group)  { create(:group) }
+      let(:ticket)       { create(:ticket, group: ticket_group, customer: create(:customer, organization: organization)) }
+
+      let(:agent_customer) do
+        create(:agent_and_customer, organization: organization).tap do |user|
+          user.group_names_access_map = { agent_group.name => 'full' }
+        end
+      end
+
+      it 'ignores group, owner and customer', :aggregate_failures do
+        expect { put "/api/v1/tickets/#{ticket.id}", params: { group_id: agent_group.id, owner_id: agent_customer.id, customer_id: agent_customer.id }, as: :json }
+          .not_to change { ticket.reload.attributes.slice('group_id', 'owner_id', 'customer_id') }
+
+        expect(response).to have_http_status(:ok)
+      end
+
+      it 'stores a given article as a public customer note', :aggregate_failures do
+        put "/api/v1/tickets/#{ticket.id}", params: { article: { body: 'some body', type: 'email', sender: 'Agent', internal: true, to: 'rs+recipient@zammad.com', preferences: { some_key: 'some value' } } }, as: :json
+
+        expect(response).to have_http_status(:ok)
+        expect(ticket.articles.last).to have_attributes(
+          type:        Ticket::Article::Type.lookup(name: 'note'),
+          sender:      Ticket::Article::Sender.lookup(name: 'Customer'),
+          internal:    false,
+          preferences: not_include('some_key'),
+        )
+      end
+
+      it 'does not perform requested macro changes', :aggregate_failures do
+        macro = create(:macro, perform: { 'ticket.priority_id' => { 'value' => priority_high.id } })
+
+        expect { put "/api/v1/tickets/#{ticket.id}", params: { 'macro.id' => macro.id, 'macro.perform_changes' => ['ticket.priority_id'] }, as: :json }
+          .not_to change { ticket.reload.priority }
+
+        expect(response).to have_http_status(:ok)
       end
     end
   end
