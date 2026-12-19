@@ -310,6 +310,15 @@ RSpec.describe Gql::Mutations::Ticket::Update::Bulk, :aggregate_failures, type: 
           expect(gql.result.data[:errors].pluck(:message)).to eq([refusal, "Ticket##{ticket1.number} - Ticket 1", '…'])
         end
 
+        it 'does not refuse the batch because of a ticket the agent may not change', :aggregate_failures do
+          foreign = create(:ticket, group: create(:group), customer:, title: 'Foreign', complexidades: nil)
+
+          gql.execute(query, variables: variables.merge(selector: { entityIds: [gql.id(ticket1), gql.id(foreign)] }))
+
+          expect(gql.result.data).to include(errors: nil, total: 2, failedCount: 1, inaccessibleTicketIds: [gql.id(foreign)])
+          expect(ticket1.reload.owner_id).to be_in([n2_a.id, n2_b.id])
+        end
+
         it 'does not name a ticket the agent may change, but not read' do
           hidden = create(:ticket, group: create(:group), customer:, title: 'Hidden', complexidades: nil)
           agent.group_ids_access_map = agent.group_ids_access_map.merge(hidden.group_id => 'change')
