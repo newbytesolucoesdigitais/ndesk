@@ -342,6 +342,8 @@ Alteracoes:
   para o painel e para arrastar ate a macro. A mensagem diz quais tickets faltam, entre os que o agente pode ler.
 - **Rascunho de nota ou e-mail nos apps Vue**: o campo de canal novo aceita qualquer valor. A troca para telefone e feita no
   servidor (`FormUpdater::ApplyValue::ArticleType`), sem mexer na visibilidade: nota interna continua interna.
+- **Resposta comecada na tela classica**: o 7.3.1 guarda sempre a visibilidade na Aba, vazia para o cliente, e o `/desktop`
+  nao conseguia enviar. O servidor converte em sim ou nao (`FormUpdater::ApplyValue::ArticleVisibility`).
 - **Erros**: `Exceptions::UnprocessableEntity` virou `UnprocessableContent`, e a chave JSON `unprocessable_entity` virou
   `unprocessable_content`. As telas classicas da distribuicao liam a chave antiga e perderiam o aviso fixo.
 - **Colecoes da Taskbar (defeito que ja existia em producao)**: o login pela tela apagava as Colecoes, porque
