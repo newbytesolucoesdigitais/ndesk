@@ -1,9 +1,22 @@
 # Copyright (C) 2012-2026 Zammad Foundation, https://zammad-foundation.org/
 
-class Service::Ticket::Create < Service::BaseWithCurrentUser
+class Service::Ticket::Create < Service::Base
   include Service::Concerns::HandlesCoreWorkflow
 
-  def execute(ticket_data:)
+  requires_current_user!
+
+  PHONE_NUMBER = %r{\A\+?[\d\s\-()/.]+\z}
+
+  attr_reader :ticket_data
+
+  # @param prepared_article [Boolean] the article comes with its sender and recipients set, as a client named them;
+  #   without, they are filled in from the ticket's group and customer
+  def initialize(ticket_data:, prepared_article: false)
+    @ticket_data      = ticket_data
+    @prepared_article = prepared_article
+  end
+
+  def execute
     Transaction.execute do
       handle_shared_draft(ticket_data)
 
@@ -29,13 +42,17 @@ class Service::Ticket::Create < Service::BaseWithCurrentUser
 
   private
 
+  def prepared_article?
+    @prepared_article
+  end
+
   def create_article(ticket, article_data)
     return if article_data.blank?
 
-    preprocess_article_data! ticket, article_data
+    preprocess_article_data! ticket, article_data if !prepared_article?
 
     Service::Ticket::Article::Create
-      .new(current_user: current_user)
+      .with_current_user(current_user)
       .execute(article_data: article_data, ticket: ticket)
   end
 
@@ -52,7 +69,16 @@ class Service::Ticket::Create < Service::BaseWithCurrentUser
   def add_links(ticket, link_data)
     return if link_data.blank?
 
+    Pundit.authorize current_user, ticket, :agent_create_access?
+
     link_data.each do |link|
+      case link[:link_object]
+      when ::Ticket
+        Pundit.authorize current_user, link[:link_object], :agent_read_access?
+      when ::KnowledgeBase::Answer::Translation
+        Pundit.authorize current_user, link[:link_object], :show?
+      end
+
       Link.add(
         link_type:                link[:link_type],
         link_object_target:       link[:link_object].class.name,
@@ -63,26 +89,54 @@ class Service::Ticket::Create < Service::BaseWithCurrentUser
     end
   end
 
+  # An unknown customer arrives as { email: } or { phone: }, and becomes a user here.
   def find_or_create_customer(ticket_data)
-    return if ticket_data[:customer].blank? || ticket_data[:customer].is_a?(::User)
+    customer = ticket_data[:customer]
+    return if customer.blank? || customer.is_a?(::User)
 
-    email_address = ticket_data[:customer]
+    ticket_data[:customer] = if customer.key?(:phone)
+                               find_or_create_customer_by_phone(customer[:phone])
+                             else
+                               find_or_create_customer_by_email(customer[:email])
+                             end
+  end
+
+  def find_or_create_customer_by_email(email_address)
     EmailAddressValidation.new(email_address).valid!
 
-    customer = User.find_by(email: email_address.downcase)
-    if customer.present?
-      ticket_data[:customer] = customer
-      return
-    end
-
-    customer = User.create(
+    User.find_by(email: email_address.downcase) || User.create(
       firstname: '',
       lastname:  '',
       email:     email_address,
       password:  '',
       active:    true,
     )
-    ticket_data[:customer] = customer
+  end
+
+  def find_or_create_customer_by_phone(phone)
+    number = phone.match?(PHONE_NUMBER) ? Cti::CallerId.normalize_number(phone) : nil
+
+    if number.blank? || number.length < 6
+      raise Exceptions::InvalidAttribute.new('customer_id', __('The phone number is invalid.'))
+    end
+
+    find_customer_by_number(number) || User.create(
+      firstname: '',
+      lastname:  '',
+      phone:     phone,
+      password:  '',
+      active:    true,
+    )
+  end
+
+  # Matched through the caller ID index like a call is, so a number written
+  #   differently on the existing customer does not turn into a second one.
+  def find_customer_by_number(number)
+    user_ids = Cti::CallerId.where(caller_id: number, level: 'known', object: 'User').pluck(:user_id)
+
+    User.where(id: user_ids).reorder(id: :desc).find do |user|
+      [user.phone, user.mobile].any? { |value| Cti::CallerId.extract_numbers(value).include?(number) }
+    end
   end
 
   # Desktop UI supplies this data from frontend
@@ -180,8 +234,10 @@ class Service::Ticket::Create < Service::BaseWithCurrentUser
     return if !shared_draft
 
     if shared_draft.group_id != ticket_data[:group].id || !shared_draft.group.shared_drafts?
-      raise Exceptions::UnprocessableEntity, __('Shared draft cannot be selected for this ticket.')
+      raise Exceptions::UnprocessableContent, __('Shared draft cannot be selected for this ticket.')
     end
+
+    Pundit.authorize(current_user, shared_draft, :destroy?)
 
     shared_draft.destroy!
   end

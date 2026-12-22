@@ -3,6 +3,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 
+import { useConfirmation } from '#shared/composables/useConfirmation.ts'
 import { useOnlineNotificationActions } from '#shared/entities/online-notification/composables/useOnlineNotificationActions.ts'
 import { useOnlineNotificationCount } from '#shared/entities/online-notification/composables/useOnlineNotificationCount.ts'
 import { useOnlineNotificationsQuery } from '#shared/entities/online-notification/graphql/queries/onlineNotifications.api.ts'
@@ -17,7 +18,7 @@ import NotificationItem from '../components/NotificationItem.vue'
 
 const notificationsHandler = new QueryHandler(useOnlineNotificationsQuery())
 
-const loading = notificationsHandler.loading()
+const loading = notificationsHandler.loadingWithoutCachedResult()
 const notificationsResult = notificationsHandler.result()
 let mutationTriggered = false
 
@@ -31,7 +32,7 @@ const notifications = computed(
   () => edgesToArray(notificationsResult.value?.onlineNotifications) as OnlineNotification[],
 )
 
-const { seenNotification, markAllRead } = useOnlineNotificationActions()
+const { seenNotification, markAllRead, deleteAllNotifications } = useOnlineNotificationActions()
 
 const runSeenNotification = (id: Scalars['ID']['output']) => {
   mutationTriggered = true
@@ -43,15 +44,38 @@ const markingAsSeen = ref(false)
 const runMarkAllRead = async () => {
   markingAsSeen.value = true
 
-  const onlineNotificationIds = notifications.value
-    .filter((elem) => !elem.seen)
-    .map((elem) => elem.id)
+  mutationTriggered = true
+
+  await markAllRead()
+
+  markingAsSeen.value = false
+}
+
+const clearingAll = ref(false)
+
+const { waitForConfirmation } = useConfirmation()
+
+const runClearAll = async () => {
+  const confirmed = await waitForConfirmation(
+    __('All notifications will be deleted. This action cannot be undone.'),
+    {
+      headerTitle: __('Clear all notifications'),
+      buttonLabel: __('Delete all'),
+      buttonVariant: 'danger',
+    },
+  )
+
+  if (!confirmed) return
+
+  clearingAll.value = true
 
   mutationTriggered = true
 
-  await markAllRead(onlineNotificationIds)
-
-  markingAsSeen.value = false
+  try {
+    await deleteAllNotifications()
+  } finally {
+    clearingAll.value = false
+  }
 }
 
 const notificationRemoved = () => {
@@ -59,7 +83,10 @@ const notificationRemoved = () => {
 }
 
 // TODO: currently this triggered in some situations a real subscription on the server: https://github.com/apollographql/apollo-client/issues/10117
-const { unseenCount, notificationsCountSubscription } = useOnlineNotificationCount()
+// The same variables as the push cleanup, so the client holds one subscription.
+const { unseenCount, notificationsCountSubscription } = useOnlineNotificationCount({
+  withPushTags: true,
+})
 
 notificationsCountSubscription.watchOnResult(() => {
   notificationsHandler.refetch()
@@ -71,7 +98,7 @@ const haveUnread = computed(() => (unseenCount.value ? unseenCount.value > 0 : f
 </script>
 
 <template>
-  <CommonLoader :loading="!notifications.length && loading">
+  <CommonLoader :loading="loading">
     <div class="ltr:pr-4 ltr:pl-3 rtl:pr-3 rtl:pl-4">
       <NotificationItem
         v-for="notification of notifications"
@@ -87,16 +114,26 @@ const haveUnread = computed(() => (unseenCount.value ? unseenCount.value > 0 : f
 
       <!-- TODO: Add some better solution when mark as seen is running.
         Maybe disabled state that it can not be clicked twice or hidding the action completley. -->
-      <div
-        v-if="haveUnread"
-        class="flex flex-1 cursor-pointer justify-center px-4 py-3 text-base text-blue"
-        :class="{ 'text-red': markingAsSeen }"
-        role="button"
-        tabindex="0"
-        @keydown.enter="runMarkAllRead"
-        @click="runMarkAllRead"
-      >
-        {{ $t('Mark all as read') }}
+      <div class="flex justify-center gap-6">
+        <button
+          v-if="haveUnread"
+          type="button"
+          class="cursor-pointer py-3 text-base text-blue"
+          :class="{ 'text-red': markingAsSeen }"
+          @click="runMarkAllRead"
+        >
+          {{ $t('Mark all as read') }}
+        </button>
+
+        <button
+          v-if="notifications.length"
+          type="button"
+          class="cursor-pointer py-3 text-base text-blue"
+          :class="{ 'text-red': clearingAll }"
+          @click="runClearAll"
+        >
+          {{ $t('Clear all') }}
+        </button>
       </div>
     </div>
   </CommonLoader>

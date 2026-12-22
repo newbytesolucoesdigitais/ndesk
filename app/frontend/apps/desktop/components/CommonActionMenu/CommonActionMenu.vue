@@ -28,6 +28,7 @@ export interface Props {
   disabled?: boolean
   noSingleActionMode?: boolean
   customMenuButtonLabel?: string
+  headerLabel?: string
   defaultIcon?: string
   defaultButtonVariant?: ButtonVariant | 'neutral-light' | 'neutral-dark'
   zIndex?: string
@@ -51,8 +52,10 @@ const { filteredMenuItems, singleMenuItemPresent, singleMenuItem } = usePopoverM
   { provides: true },
 )
 
-const entityId = computed(() => props.entity?.id || getUuid())
-const menuId = computed(() => `popover-${entityId.value}`)
+// Generated per component instance instead of derived from the entity, so
+// the same entity rendered in multiple places (e.g. compact/full headers) never ends up with duplicate DOM ids.
+const instanceId = getUuid()
+const menuId = computed(() => `popover-${instanceId}`)
 
 const singleActionAriaLabel = computed(() => {
   if (typeof singleMenuItem.value?.ariaLabel === 'function') {
@@ -67,10 +70,10 @@ const buttonVariantClassExtension = computed(() => {
   const hoverClass = 'dark:hover:border-blue-700! hover:border-blue-800!'
 
   if (props.defaultButtonVariant === 'neutral-dark')
-    return `${outlineClass} border! border-neutral-100! bg-neutral-50! hover:bg-white! hover:dark:bg-gray-500! text-gray-100! dark:border-gray-900! dark:bg-gray-500! dark:text-neutral-400! ${hoverClass}`
+    return `${outlineClass} border! border-neutral-100! bg-neutral-50! hover:bg-white! hover:dark:bg-gray-500! text-normal! dark:border-gray-900! dark:bg-gray-500! ${hoverClass}`
 
   if (props.defaultButtonVariant === 'neutral-light')
-    return `${outlineClass} border! border-neutral-100! bg-blue-100! text-gray-100! dark:border-gray-900! dark:bg-stone-500! dark:text-neutral-400! ${hoverClass}`
+    return `${outlineClass} border! border-neutral-100! bg-blue-100! text-normal! dark:border-gray-900! dark:bg-stone-500! ${hoverClass}`
 
   return ''
 })
@@ -84,7 +87,7 @@ const singleActionMode = computed(() => {
 const variantClasses = computed(() => {
   if (singleMenuItem.value?.variant === 'secondary') return 'text-blue-800!'
   if (singleMenuItem.value?.variant === 'danger') return 'text-red-500!'
-  return 'text-stone-200! dark:text-neutral-500!'
+  return 'text-muted!'
 })
 
 const router = useRouter()
@@ -124,10 +127,11 @@ const router = useRouter()
 
     <template v-else>
       <CommonButton
-        :id="`action-menu-${entityId}`"
+        :id="`action-menu-${instanceId}`"
         ref="popoverTarget"
-        :aria-label="$t(customMenuButtonLabel || 'Action menu button')"
+        v-tooltip="customMenuButtonLabel || $t('Action menu button')"
         aria-haspopup="true"
+        :aria-expanded="popoverIsOpen"
         :aria-controls="popoverIsOpen ? menuId : undefined"
         :disabled="disabled"
         class="outline-offset-0!"
@@ -156,7 +160,7 @@ const router = useRouter()
         :orientation="orientation"
         :owner="popoverTarget"
       >
-        <CommonPopoverMenu :entity="entity" :popover="popover" />
+        <CommonPopoverMenu :entity="entity" :popover="popover" :header-label="headerLabel" />
       </CommonPopover>
     </template>
   </div>

@@ -8,8 +8,7 @@ RSpec.shared_context 'with ticket distribution complexity' do
            display:             'Complexidades',
            data_option_options: { 'facil' => 'Fácil', 'moderado' => 'Moderado', 'complexo' => 'Complexo' },
            screens:             { 'edit' => { 'ticket.agent' => { 'shown' => true, 'required' => false } } })
-    # rubocop:disable Zammad/ExistsDbStrategy -- quem inclui declara db_strategy: :reset
+    # rubocop:disable-next Zammad/ExistsDbStrategy -- quem inclui declara db_strategy: :reset
     ObjectManager::Attribute.migration_execute
-    # rubocop:enable Zammad/ExistsDbStrategy
   end
 end

@@ -49,6 +49,7 @@ fragment ticketArticleAttributes on TicketArticle {
   }
   preferences
   bodyWithUrls
+  bodyRenderingError
   internal
   createdAt
   author {
@@ -87,4 +88,13 @@ fragment ticketArticleAttributes on TicketArticle {
     error
   }
   detectedLanguage
+  timeUnit
+  accountedTimeType {
+    name
+  }
+  highlightedTexts {
+    startIndex
+    endIndex
+    colorClass
+  }
 }

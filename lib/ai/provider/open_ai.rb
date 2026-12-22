@@ -3,20 +3,70 @@
 class AI::Provider::OpenAI < AI::Provider
   include AI::Provider::Concerns::HandlesOpenAIMessages
   include AI::Provider::Concerns::HasConfigurableModel
+  include AI::Provider::Concerns::HasModelsWithoutTemperatureFallback
+  include AI::Provider::Concerns::ListsModels
 
   OPENAI_API_BASE_URL = 'https://api.openai.com/v1'.freeze
 
-  # default model also in app/assets/javascripts/app/lib/app_post/ai_provider/open_ai.coffee
   DEFAULT_OPTIONS = {
     temperature:                0.1,
     model:                      'gpt-4.1',
-    embedding_model:            'text-embedding-3-small',
-    models_without_temperature: ['gpt-5']
+    models_without_temperature: [%r{\Agpt-[5-9]}, %r{\Ao\d}]
   }.freeze
 
-  EMBEDDING_SIZES = {
-    'text-embedding-3-small' => 1536
-  }.freeze
+  RECOMMENDED_EMBEDDING_MODEL = 'text-embedding-3-small'.freeze
+
+  def self.supports_embeddings?
+    true
+  end
+
+  def self.recommended_embedding_model
+    RECOMMENDED_EMBEDDING_MODEL
+  end
+
+  def self.check_temperature_support!(config, related_object: nil)
+    model            = config[:model] || DEFAULT_OPTIONS[:model]
+    temperature_sent = !model_without_temperature?(model)
+
+    request_body = {
+      model:,
+      messages: [{ role: 'user', content: 'Hello' }],
+      stream:   false,
+      store:    false,
+    }
+    request_body[:temperature] = DEFAULT_OPTIONS[:temperature] if temperature_sent
+
+    response = UserAgent.post(
+      "#{OPENAI_API_BASE_URL}/chat/completions",
+      request_body,
+      {
+        **REQUEST_TIMEOUT_OPTIONS,
+        verify_ssl:   true,
+        bearer_token: config[:token],
+        json:         true,
+        log:          log_options(only_on_error: true, related_object:),
+      },
+    )
+
+    evaluate_temperature_probe!(response, temperature_sent:)
+  rescue CheckTemperatureSupportError
+    raise
+  rescue => e
+    raise CheckTemperatureSupportError, e.message
+  end
+
+  def self.models(config, related_object: nil)
+    response = model_list_response("#{OPENAI_API_BASE_URL}/models", related_object:, bearer_token: config[:token])
+
+    data = validate_response!(response)
+
+    # OpenAI reports nothing but the ids, so the capabilities come from the heuristics.
+    normalize_models(model_list_entries!(data), 'id') do |_entry, id|
+      model_descriptor(id:)
+    end
+  end
+
+  private
 
   def chat(prompt_system:, prompt_user:, prompt_image:)
     request_body = {
@@ -36,15 +86,11 @@ class AI::Provider::OpenAI < AI::Provider
       "#{OPENAI_API_BASE_URL}/chat/completions",
       request_body,
       {
-        open_timeout:  4,
-        read_timeout:  60,
-        verify_ssl:    true,
-        bearer_token:  config[:token],
-        total_timeout: 60,
-        json:          true,
-        log:           {
-          facility: 'AI::Provider',
-        },
+        **REQUEST_TIMEOUT_OPTIONS,
+        verify_ssl:   true,
+        bearer_token: config[:token],
+        json:         true,
+        log:          log_options,
       },
     )
 
@@ -58,53 +104,20 @@ class AI::Provider::OpenAI < AI::Provider
     response = UserAgent.post(
       "#{OPENAI_API_BASE_URL}/embeddings",
       {
-        model: options[:embedding_model] || DEFAULT_OPTIONS[:embedding_model],
+        model: embedding_model!,
         input: input,
       },
       {
-        open_timeout:  4,
-        read_timeout:  60,
-        verify_ssl:    true,
-        bearer_token:  config[:token],
-        total_timeout: 60,
-        json:          true,
+        **REQUEST_TIMEOUT_OPTIONS,
+        verify_ssl:   true,
+        bearer_token: config[:token],
+        json:         true,
+        log:          log_options,
       },
     )
 
     data = validate_response!(response)
-    data['data'].first['embedding']
-  end
-
-  def self.ping!(config)
-    response = UserAgent.get(
-      "#{OPENAI_API_BASE_URL}/models",
-      {},
-      {
-        open_timeout:  4,
-        read_timeout:  60,
-        verify_ssl:    true,
-        bearer_token:  config[:token],
-        total_timeout: 60,
-        json:          true,
-        log:           {
-          facility:          'AI::Provider',
-          log_only_on_error: true,
-        },
-      },
-    )
-
-    validate_response!(response)
-
-    nil
-  end
-
-  private
-
-  def model_supports_temperature?
-    current_model = options[:model]
-
-    # Check if any model in the list starts with the current model name
-    options[:models_without_temperature].none? { |model_pattern| current_model.start_with?(model_pattern) }
+    data['data'].pluck('embedding')
   end
 
   def specific_metadata

@@ -1,10 +1,8 @@
 // Copyright (C) 2012-2026 Zammad Foundation, https://zammad-foundation.org/
 
-/// <reference types="vitest/config" />
-
 import { createRequire } from 'module'
 import { readFileSync } from 'node:fs'
-import { resolve, dirname, join } from 'node:path'
+import { resolve, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { homedir } from 'os'
 
@@ -13,7 +11,11 @@ import VuePlugin from '@vitejs/plugin-vue'
 import { defineConfig } from 'vite'
 import { VitePWA } from 'vite-plugin-pwa'
 
+import { discoverAddonWeaveRules } from './app/frontend/build/addonWeave/discoverRules.mjs'
+import addonWeavePlugin from './app/frontend/build/addonWeave/plugin.mjs'
 import svgIconsPlugin from './app/frontend/build/iconsPlugin.mjs'
+import { discoverSkinMarkerClashes } from './app/frontend/build/skinMarker/discoverClashes.mjs'
+import skinMarkerPlugin from './app/frontend/build/skinMarker/plugin.mjs'
 
 const dir = dirname(fileURLToPath(import.meta.url))
 
@@ -21,13 +23,39 @@ const SSL_PATH = resolve(homedir(), '.local/state/localhost.rb')
 
 const isEnvBooleanSet = (value) => ['true', '1'].includes(value)
 
-export default defineConfig(({ mode, command }) => {
-  const isTesting = ['test', 'cypress'].includes(mode)
+// The HMR websocket cannot ride the Rails asset proxy (no upgrade support), so the client is
+// pointed directly at the Vite port. A proxy that forwards websocket upgrades (see
+// .devcontainer/with-caddy) sets VITE_HMR_SAME_ORIGIN to keep it on the page origin instead.
+// `clientPort` must be an own property either way, or vite-plugin-ruby forces the Vite port.
+const hmrClientOptions = () => {
+  if (isEnvBooleanSet(process.env.VITE_HMR_SAME_ORIGIN)) {
+    return { clientPort: undefined }
+  }
+
+  return {
+    host: process.env.VITE_RUBY_HOST || 'localhost',
+    clientPort: Number(process.env.VITE_RUBY_PORT || 3036),
+  }
+}
+
+export default defineConfig(async ({ mode, command }) => {
+  const isTesting = mode === 'test'
   const isBuild = command === 'build'
 
   const require = createRequire(import.meta.url)
 
+  // Build-time addon weave: discover every installed addon's *.weave.mjs manifest
+  // and rewrite the targeted core SFC source before the Vue compiler runs.
+  const addonWeaveRules = await discoverAddonWeaveRules()
+
   const plugins = [
+    // enforce: 'pre' → both run before VuePlugin compiles the SFC.
+    addonWeavePlugin(addonWeaveRules),
+    // Auto-stamp data-zammad-target on native SFC roots — the stable custom-CSS
+    // hook. Skipped under test, where it would perturb component DOM snapshots.
+    ...(isTesting || isEnvBooleanSet(process.env.VITE_TEST_MODE)
+      ? []
+      : [skinMarkerPlugin(discoverSkinMarkerClashes())]),
     tailwindcss(),
     VuePlugin({
       template: {
@@ -58,8 +86,15 @@ export default defineConfig(({ mode, command }) => {
         includeManifestIcons: false,
         injectRegister: null,
         strategies: 'injectManifest',
+        // The worker caches nothing, so the manifest the plugin would inject is left out.
+        injectManifest: { injectionPoint: undefined },
       }),
     )
+  }
+
+  if (isTesting) {
+    // make sure timezone is always correct - in CLI and in the extension
+    process.env.TZ = 'utc'
   }
 
   let https = false
@@ -83,44 +118,55 @@ export default defineConfig(({ mode, command }) => {
 
   return {
     publicDir,
-    esbuild: {
-      // TODO: Remove the following line once the related upstream TailwindCSS issue has been addressed,
-      //   since it can mask potential syntax errors.
-      //   https://github.com/tailwindlabs/tailwindcss/issues/16582
-      logOverride: { 'css-syntax-error': 'silent' },
-    },
     build: {
-      rollupOptions: {
+      rolldownOptions: {
         output: {
-          manualChunks: {
-            lodash: ['lodash-es'],
-            vue: ['vue', 'vue-router', 'pinia'],
-            datepicker: ['@vuepic/vue-datepicker'],
-            linkifyjs: ['linkifyjs', 'linkify-string'],
-            graphql: [
-              'graphql',
-              // 🚨 'graphql-ruby-client',
-              // Important: don't include the package root here, it pulls in the Node-only `sync` entry
-              // which imports fs/path/crypto/http/... and triggers Vite "externalized for browser" warnings.
-              'graphql-ruby-client/subscriptions/ActionCableLink',
-              'graphql-tag',
-              '@apollo/client',
-              '@vue/apollo-composable',
-              '@rails/actioncable',
-            ],
-            formkit: [
-              '@formkit/core',
-              '@formkit/dev',
-              // '@formkit/drag-and-drop', # is not used in mobile
-              '@formkit/i18n',
-              '@formkit/inputs',
-              '@formkit/rules',
-              '@formkit/tailwindcss',
-              '@formkit/themes',
-              '@formkit/utils',
-              '@formkit/validation',
-              '@formkit/vue',
-            ],
+          manualChunks(id) {
+            const manualChunksMap = {
+              lodash: ['lodash-es'],
+              vue: ['vue', 'vue-router', 'pinia'],
+              linkifyjs: ['linkifyjs', 'linkify-string'],
+              graphql: [
+                'graphql',
+                // 🚨 'graphql-ruby-client',
+                // Important: don't include the package root here, it pulls in the Node-only `sync` entry
+                // which imports fs/path/crypto/http/... and triggers Vite "externalized for browser" warnings.
+                'graphql-ruby-client/subscriptions/ActionCableLink',
+                'graphql-tag',
+                '@apollo/client',
+                '@vue/apollo-composable',
+                'rxjs',
+                '@rails/actioncable',
+              ],
+              formkit: [
+                '@formkit/core',
+                '@formkit/dev',
+                // '@formkit/drag-and-drop', # is not used in mobile
+                '@formkit/i18n',
+                '@formkit/inputs',
+                '@formkit/rules',
+                '@formkit/themes',
+                '@formkit/utils',
+                '@formkit/validation',
+                '@formkit/vue',
+              ],
+            }
+
+            if (!id.includes('node_modules')) return undefined
+
+            for (const [chunkName, packages] of Object.entries(manualChunksMap)) {
+              if (
+                packages.some(
+                  (pkg) =>
+                    id.includes(`node_modules/${pkg}/`) ||
+                    id.includes(`node_modules/.pnpm/${pkg.replace('/', '+').replace('@', '')}`),
+                )
+              ) {
+                return chunkName
+              }
+            }
+
+            return undefined
           },
         },
       },
@@ -139,6 +185,7 @@ export default defineConfig(({ mode, command }) => {
     },
     server: {
       https,
+      ws: hmrClientOptions(),
       watch: {
         ignored: isTesting
           ? []
@@ -152,47 +199,6 @@ export default defineConfig(({ mode, command }) => {
     define: {
       VITE_TEST_MODE:
         isEnvBooleanSet(process.env.VITEST) || isEnvBooleanSet(process.env.VITE_TEST_MODE),
-    },
-    test: {
-      globals: true,
-      // narrowing down test folder speeds up fast-glob in Vitest
-      root: './app/frontend',
-      setupFiles: ['./tests/vitest.setup.ts'],
-      environment: 'jsdom',
-      clearMocks: true,
-      css: false,
-      testTimeout: isEnvBooleanSet(process.env.CI) ? 30_000 : 5_000,
-      unstubGlobals: true,
-      onConsoleLog(log) {
-        if (
-          log.includes('Not implemented: navigation') ||
-          log.includes('<Suspense> is an experimental feature')
-        )
-          return false
-      },
-      // perf improvements
-      server: {
-        deps: {
-          // vue-datepicker imports from date-fns and we don't want it to import ES version
-          inline: ['@vuepic/vue-datepicker'],
-        },
-      },
-      alias: [
-        // ESM version of date-fns exports a lot of extra files which takes 500ms to load on M4 Mac
-        // CJS version takes ~175ms which is also a lot, but not as much
-        {
-          find: /^date-fns$/,
-          replacement: join(dirname(require.resolve('date-fns/package.json')), 'index.cjs'),
-        },
-      ],
-      experimental: {
-        // persistent cache between reruns, invalidates if any dependency is updated
-        // vitest doesn't cache files with `import.meta.glob` inside, so it might be a good
-        // idea to put them all inside as few files as possible just for a small perf boost
-        // the perf difference is noticible when running a single/a few tests, but has
-        // negligible impact when running the whole suite due to parallelisation
-        fsModuleCache: true,
-      },
     },
     plugins,
   }

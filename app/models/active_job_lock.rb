@@ -20,4 +20,11 @@ class ActiveJobLock < ActiveRecord::Base
       updated_at:    reset_time_stamp
     )
   end
+
+  # This method is used to find the Delayed::Job record representing the ActiveJob associated with this lock.
+  #
+  # @return [Delayed::Job, nil] the related Delayed::Job record, or nil if not found
+  def related_job
+    ApplicationJob.job_by_active_job_id(active_job_id)
+  end
 end

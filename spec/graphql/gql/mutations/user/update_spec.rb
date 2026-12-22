@@ -68,6 +68,18 @@ RSpec.describe Gql::Mutations::User::Update, type: :graphql do
       end
     end
 
+    context 'with a password change' do
+      let(:input) { { password: 'SomeTestPassword123!' } }
+
+      it 'notifies the user' do
+        allow(NotificationFactory::Mailer).to receive(:notification)
+
+        gql.execute(query, variables: variables)
+
+        expect(NotificationFactory::Mailer).to have_received(:notification).with(include(template: 'password_change'))
+      end
+    end
+
     context 'with multiple secondary organizations' do
       let(:organization_a) { create(:organization) }
       let(:organization_b) { create(:organization) }
@@ -102,6 +114,26 @@ RSpec.describe Gql::Mutations::User::Update, type: :graphql do
 
           expect(user.reload).to have_attributes(organizations: [organization_b])
         end
+      end
+    end
+
+    context 'when swapping primary and secondary organizations' do
+      let(:organization_a) { create(:organization) }
+      let(:organization_b) { create(:organization) }
+      let(:user)           { create(:user, organization: organization_a) }
+
+      let(:input) do
+        {
+          organizationIds: [gql.id(organization_a)],
+          organizationId:  gql.id(organization_b),
+        }
+      end
+
+      it 'moves the primary organization to the secondary ones', :aggregate_failures do
+        gql.execute(query, variables: variables)
+
+        expect(gql.result.data[:errors]).to be_nil
+        expect(user.reload).to have_attributes(organization: organization_b, organizations: [organization_a])
       end
     end
 

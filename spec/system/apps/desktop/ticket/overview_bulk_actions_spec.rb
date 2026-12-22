@@ -86,10 +86,12 @@ RSpec.describe 'Desktop > Overviews > Bulk Actions', app: :desktop_view, authent
         .and have_text('I have the same problem')
     end
 
+    # NB: Wait for the ticket detail form to settle before closing its tab again, so that the number of fired form
+    #   updater requests is deterministic for the `within_form` calls below.
+    wait_for_form_to_settle("form-ticket-edit-#{similar_tickets.first.id}")
+
     within 'aside[aria-label="Main sidebar"]' do
-      find('li', text: 'Similar problem')
-        .find('button[aria-label="Close this tab"]', visible: :all)
-        .click
+      within('li', text: 'Similar problem') { find('button[aria-label="Close this tab"]', visible: :all).click }
     end
 
     within 'main' do
@@ -105,10 +107,20 @@ RSpec.describe 'Desktop > Overviews > Bulk Actions', app: :desktop_view, authent
       click_on 'Bulk actions'
     end
 
+    # Wait for the form to be initially settled
+    wait_for_form_to_settle('form-tickets-bulk-edit')
+    # The group field is autofocused, so its dropdown opens by itself.
+    expect(page).to have_css('[role="combobox"][aria-expanded="true"]')
+
     # NB: Due to dropdown menus being mounted to the end of the document body, we need the scope outside of the flyout
     #   container here.
-    find_treeselect('Group').select_option('First level support')
-    find_select('Owner').select_option(agent1.fullname)
+    # NB: Wait for the form updater response after each selection, otherwise its processing may close the next
+    #   dropdown right after it was opened. Two form updater requests were already fired at this point: one by the
+    #   ticket detail view above and one by the initial rendering of the bulk edit form.
+    within_form(form_updater_gql_number: 2) do
+      find_treeselect('Group').select_option('First level support')
+      find_select('Owner').select_option(agent1.fullname)
+    end
 
     within 'aside[role="complementary"]' do
       find_toggle('Note').toggle_on
@@ -117,7 +129,7 @@ RSpec.describe 'Desktop > Overviews > Bulk Actions', app: :desktop_view, authent
       click_on 'Apply'
     end
 
-    expect(page).to have_text('The 2 selected tickets have been updated successfully.')
+    expect(page).to have_text('Bulk action successful for 2 ticket(s).')
 
     within 'main' do
       expect(page).to have_no_text(similar_tickets.first.number)
@@ -133,10 +145,20 @@ RSpec.describe 'Desktop > Overviews > Bulk Actions', app: :desktop_view, authent
       click_on 'Bulk actions'
     end
 
+    # Wait for the form to be initially settled
+    wait_for_form_to_settle('form-tickets-bulk-edit')
+    # The group field is autofocused, so its dropdown opens by itself.
+    expect(page).to have_css('[role="combobox"][aria-expanded="true"]')
+
     # NB: Due to dropdown menus being mounted to the end of the document body, we need the scope outside of the flyout
     #   container here.
-    find_treeselect('Group').select_option('Technical assistance')
-    find_select('Priority').select_option('3 high')
+    # NB: Seven form updater requests were already fired at this point: the two from above, one each for the group,
+    #   owner, note toggle and editor field changes of the first bulk edit round, and one by the initial rendering
+    #   of the reopened bulk edit form.
+    within_form(form_updater_gql_number: 7) do
+      find_treeselect('Group').select_option('Technical assistance')
+      find_select('Priority').select_option('3 high')
+    end
 
     within 'aside[role="complementary"]' do
       find_toggle('Note').toggle_on
@@ -145,7 +167,7 @@ RSpec.describe 'Desktop > Overviews > Bulk Actions', app: :desktop_view, authent
       click_on 'Apply'
     end
 
-    expect(page).to have_text('The 3 selected tickets have been updated successfully.')
+    expect(page).to have_text('Bulk action successful for 3 ticket(s).')
 
     within 'main' do
       expect(page).to have_no_text(exploding_tickets.first.number)
@@ -162,15 +184,22 @@ RSpec.describe 'Desktop > Overviews > Bulk Actions', app: :desktop_view, authent
       click_on 'Bulk actions'
     end
 
+    # Wait for the form to be initially settled
+    wait_for_form_to_settle('form-tickets-bulk-edit')
+    # The group field is autofocused, so its dropdown opens by itself.
+    expect(page).to have_css('[role="combobox"][aria-expanded="true"]')
+
     within 'aside[role="complementary"]' do
-      click 'button[aria-label="Context menu"]'
+      click 'button[aria-label="Macros"]'
     end
+
+    wait_for_test_flag('common-popover.opened')
 
     # NB: Due to popover menus being mounted to the end of the document body, we need the scope outside of the flyout
     #   container here.
     click_on 'Close & Tag as Spam'
 
-    expect(page).to have_text('The 4 selected tickets have been updated successfully.')
+    expect(page).to have_text('Bulk action successful for 4 ticket(s).')
 
     within 'main' do
       expect(page).to have_no_text(spam_tickets.first.number)

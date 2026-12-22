@@ -86,6 +86,8 @@ class Channel::Driver::Pop3 < Channel::Driver::BaseEmailInbound
       @pop.enable_ssl(ssl_verify ? OpenSSL::SSL::VERIFY_PEER : OpenSSL::SSL::VERIFY_NONE)
     end
     @pop.start(options[:user], options[:password])
+  rescue => e
+    raise e.exception(humanized_error_message(e, options))
   end
 
   def messages_iterator(_keep_on_server, _options, reverse: false)
@@ -122,8 +124,8 @@ class Channel::Driver::Pop3 < Channel::Driver::BaseEmailInbound
 
         return MessageResult.new(success: false, after_action: [:too_large_ignored, "#{info}\n"])
       end
-    else
-      process(@channel, message.pop, false)
+    elsif (unprocessed = process_message(mail, count, count_all))
+      return unprocessed
     end
 
     message.delete
@@ -161,5 +163,9 @@ class Channel::Driver::Pop3 < Channel::Driver::BaseEmailInbound
       'X-Zammad-Ignore'      => mail.include?('X-Zammad-Verify: true') ? 'true' : 'false',
       'X-Zammad-Verify-Time' => mail.match(%r{X-Zammad-Verify-Time:\s(.+?)\s})&.captures&.first,
     }.with_indifferent_access
+  end
+
+  def authentication_error_class
+    Net::POPAuthenticationError
   end
 end

@@ -22,7 +22,7 @@ RSpec.describe 'Integration PGP', :aggregate_failures, authenticated_as: :user, 
     let(:user) { create(:admin) }
 
     context 'when calling GET / key_show' do
-      let(:pgp_key)     { create(:'pgp_key/zammad@localhost') }
+      let(:pgp_key)     { create(:'pgp_key/zammad@localhost', passphrase: 'some_passphrase') }
       let(:fingerprint) { pgp_key.fingerprint }
 
       before do
@@ -66,7 +66,7 @@ RSpec.describe 'Integration PGP', :aggregate_failures, authenticated_as: :user, 
           let(:params) { 'secret=true' }
 
           it 'returns an error' do
-            expect(response).to have_http_status(:unprocessable_entity)
+            expect(response).to have_http_status(:unprocessable_content)
           end
         end
       end
@@ -92,7 +92,7 @@ RSpec.describe 'Integration PGP', :aggregate_failures, authenticated_as: :user, 
     end
 
     context 'when calling GET / key_list' do
-      let(:pgp_key)     { create(:'pgp_key/zammad@localhost') }
+      let(:pgp_key)     { create(:'pgp_key/zammad@localhost', passphrase: 'some_passphrase') }
       let(:fingerprint) { pgp_key.fingerprint }
 
       before do
@@ -153,6 +153,7 @@ RSpec.describe 'Integration PGP', :aggregate_failures, authenticated_as: :user, 
 
             it 'creates a key if copy-pasted value has leading whitespace' do
               expect(response).to have_http_status(:created)
+              expect(PGPKey.sole).to have_attributes(fingerprint:, secret: false)
             end
           end
 
@@ -162,7 +163,7 @@ RSpec.describe 'Integration PGP', :aggregate_failures, authenticated_as: :user, 
             end
 
             it 'returns an error' do
-              expect(response).to have_http_status(:unprocessable_entity)
+              expect(response).to have_http_status(:unprocessable_content)
             end
           end
 
@@ -172,7 +173,7 @@ RSpec.describe 'Integration PGP', :aggregate_failures, authenticated_as: :user, 
             end
 
             it 'returns an error' do
-              expect(response).to have_http_status(:unprocessable_entity)
+              expect(response).to have_http_status(:unprocessable_content)
             end
           end
 
@@ -274,6 +275,7 @@ RSpec.describe 'Integration PGP', :aggregate_failures, authenticated_as: :user, 
       context 'with admin user' do
         it 'deletes the key' do
           expect(response).to have_http_status(:ok)
+          expect(PGPKey).not_to exist(pgp_key.id)
         end
       end
 

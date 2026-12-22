@@ -1,7 +1,7 @@
 // Copyright (C) 2012-2026 Zammad Foundation, https://zammad-foundation.org/
 
 import type { Props as CommonLinkProps } from '#shared/components/CommonLink/CommonLink.vue'
-import type { ObjectAttribute } from '#shared/entities/object-attributes/types/store.ts'
+import type { EntityAttribute } from '#shared/entities/core/attributes/types/store.ts'
 import type { EnumObjectManagerObjects, EnumOrderDirection } from '#shared/graphql/types.ts'
 
 import type { MenuItem } from '#desktop/components/CommonPopoverMenu/types.ts'
@@ -21,6 +21,7 @@ type TableHeaderPreference = {
   noResize?: boolean
   displayWidth?: number
   noSorting?: boolean
+  minimumWidth?: number
 }
 
 type TableColumnPreference = {
@@ -28,6 +29,7 @@ type TableColumnPreference = {
    * @default 'left'
    * */
   alignContent?: 'center' | 'right' | 'left'
+  noPadding?: boolean
 }
 
 export interface TableSimpleHeader<K = string>
@@ -54,6 +56,8 @@ export interface TableAdvancedItem {
     update?: boolean
   }
 }
+
+export type TableRowClass = string | string[] | Record<string, boolean>
 
 interface BaseTableProps {
   actions?: MenuItem[]
@@ -87,28 +91,52 @@ export interface TableAttribute {
     link?: Pick<CommonLinkProps, 'internal' | 'openInNewTab'> & {
       getLink: (item: TableAdvancedItem, tableAttribute: TableAttribute) => string
     }
+    tooltip?: (item: TableAdvancedItem) => string | undefined
   }
-  dataType: ObjectAttribute['dataType']
-  dataOption?: ObjectAttribute['dataOption']
+  dataType: EntityAttribute['dataType']
+  dataOption?: EntityAttribute['dataOption']
 }
 
 export interface AdvancedTableProps extends BaseTableProps {
   items: TableAdvancedItem[]
   headers: string[]
+  /**
+   * Used to determine the total number of items for pagination and infinite scroll
+   */
+  totalItemsCount: number
+
   attributes?: TableAttribute[]
   attributeExtensions?: Record<string, Partial<TableAttribute>>
-  object?: EnumObjectManagerObjects
+  /**
+   * Do not offer sorting for columns which display the value of a related record.
+   * Needed for the Elasticsearch-based search, which can only sort them by the raw
+   * reference (e.g. `customer_id`) and not by the displayed value.
+   */
+  disableRelationSorting?: boolean
+  entity?: EnumObjectManagerObjects
   /**
    * Used to set a default selected row
    * Is not used for checkbox
    * */
   selectedRowId?: string
-  hasCheckboxColumn?: boolean // TODO: rename this prop, related to bulk???
+  /**.
+   * Indicates if the table has a checkbox column for bulk actions
+   */
+  hasBulkAction?: boolean
 
-  totalItems: number
+  /**
+   * Disable all checkbox cells, requires hasBulkAction to be true
+   */
+  disableBulkAction?: boolean
+
   maxItems?: number
 
   onClickRow?: (tableItem: TableAdvancedItem) => void
+
+  /**
+   * Additional classes for a row, e.g. to highlight or dim it depending on the item
+   */
+  rowClass?: (tableItem: TableAdvancedItem) => TableRowClass
 
   reachedScrollTop?: boolean
 
@@ -124,11 +152,17 @@ export interface AdvancedTableProps extends BaseTableProps {
   orderDirection?: EnumOrderDirection
 
   isSorting?: boolean
+
+  dynamicRowHeight?: boolean
 }
 
 export interface ListTableProps<T> {
   tableId: string
   headers: string[]
+  /**
+   * Do not offer sorting for columns which display the value of a related record.
+   */
+  disableRelationSorting?: boolean
   orderDirection?: EnumOrderDirection
   orderBy?: string
   groupBy?: string

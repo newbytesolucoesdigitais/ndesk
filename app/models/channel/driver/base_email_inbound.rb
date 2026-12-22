@@ -3,7 +3,7 @@
 class Channel::Driver::BaseEmailInbound < Channel::EmailParser
   ACTIVE_CHECK_INTERVAL = 20
 
-  MessageResult = Struct.new(:success, :after_action, keyword_init: true)
+  MessageResult = Struct.new(:success, :after_action)
 
   def fetchable?(_channel)
     true
@@ -94,7 +94,39 @@ class Channel::Driver::BaseEmailInbound < Channel::EmailParser
     (count % ACTIVE_CHECK_INTERVAL).zero? && channel_has_changed?(@channel)
   end
 
+  # A message that could become no ticket at all, not even an error ticket, stays on the server
+  #   for the next run, and the remaining messages of this run are still fetched.
+  def process_message(msg, count, count_all)
+    process(@channel, msg)
+
+    nil
+  rescue => e
+    info = "  - message #{count}/#{count_all} could not be processed and stays on the server: #{e.inspect}"
+    Rails.logger.error info
+
+    MessageResult.new(success: false, after_action: [:result_error, "#{info}\n"])
+  end
+
   def fetch_wrap_up; end
+
+  def server_identifier(options)
+    "#{options[:user]}/#{options[:host]}"
+  end
+
+  def humanized_error_message(e, options)
+    identifier = server_identifier(options)
+
+    case e
+    when Net::OpenTimeout
+      "Network connection to #{identifier} timed out: #{e.message}"
+    when Errno::ECONNREFUSED
+      "Network connection to #{identifier} could not be established: #{e.message}"
+    when authentication_error_class
+      "Authentication on #{identifier} failed: #{e.message}"
+    else
+      "#{identifier}: #{e.message}"
+    end
+  end
 
   # Checks if mailbox has anything besides Zammad verification emails.
   # If any real messages exists, return the real count including messages to be ignored when importing.

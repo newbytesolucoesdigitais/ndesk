@@ -230,6 +230,34 @@ RSpec.describe Channel::Driver::Imap, integration: true, required_envs: %w[MAIL_
           expect { channel.fetch(true) }.not_to change(Ticket::Article, :count)
           expect(channel.reload).to have_attributes(status_in: 'ok')
         end
+
+        it 'keeps a message unread that could become no ticket at all, so that the next fetch retries it' do
+          allow_any_instance_of(described_class).to receive(:_process).and_raise('content parser gone')
+          allow_any_instance_of(Channel::EmailParser::ErrorTicket).to receive(:create!).and_raise('database gone')
+
+          imap.append(folder, email1, [], Time.zone.now)
+
+          # fetch messages - neither a ticket nor an error ticket can be created
+          expect { channel.fetch(true) }.not_to change(Ticket, :count)
+          expect(channel.reload).to have_attributes(status_in: 'error', last_log_in: include('could not be processed and stays on the server'))
+
+          # message is still on server and still unseen
+          message_ids = imap.sort(['DATE'], ['ALL'], 'US-ASCII')
+          expect(message_ids.count).to be(1)
+
+          message_meta = imap.fetch(1, ['FLAGS'])[0].attr
+          expect(message_meta['FLAGS']).not_to include(:Seen)
+
+          # fetch messages - the error ticket can be created again, so the message is imported now
+          allow_any_instance_of(Channel::EmailParser::ErrorTicket).to receive(:create!).and_call_original
+
+          expect { channel.fetch(true) }.to change(Ticket, :count).by(1)
+          expect(channel.reload).to have_attributes(status_in: 'ok')
+          expect(Ticket.last).to have_attributes(title: 'Unprocessable email')
+
+          message_meta = imap.fetch(1, ['FLAGS'])[0].attr
+          expect(message_meta['FLAGS']).to include(:Seen)
+        end
       end
 
       context 'without keep_on_server flag' do
@@ -320,6 +348,7 @@ RSpec.describe Channel::Driver::Imap, integration: true, required_envs: %w[MAIL_
       let(:oversized_email_size) { format('%<MB>.2f', MB: oversized_email.size.to_f / 1024 / 1024) }
 
       def fetch_oversized_email
+        allow_any_instance_of(described_class).to receive(:fetch_message_body).and_raise('The body of an oversized email must not be downloaded.')
         imap.append(folder, oversized_email, [], Time.zone.now)
         channel.fetch(true)
       end
@@ -354,6 +383,7 @@ RSpec.describe Channel::Driver::Imap, integration: true, required_envs: %w[MAIL_
           expect(parsed_oversized_email_reply).to include(
             {
               from_email: email_address.email,
+              from_display_name: email_address.name,
               subject: '[undeliverable] Message too large',
               'references' => "<#{cid}@zammad.test.com>",
               'in-reply-to' => "<#{cid}@zammad.test.com>",
@@ -604,5 +634,49 @@ RSpec.describe Channel::Driver::Imap, integration: true, required_envs: %w[MAIL_
     end
 
     Channel::EmailBuild.build(**attrs).to_s
+  end
+
+  describe '#setup_connection' do
+    let(:options) { { host: 'mail.example.com', user: 'test@example.com', port: 143, ssl: 'off', ssl_verify: false } }
+
+    before do
+      allow(Net::IMAP).to receive(:new).and_raise(error)
+    end
+
+    context 'when a connection timeout occurs' do
+      let(:error) { Net::OpenTimeout.new('connection timed out') }
+
+      it 'raises with a humanized message' do
+        expect { described_class.new.send(:setup_connection, options) }
+          .to raise_error(Net::OpenTimeout, 'Network connection to test@example.com/mail.example.com timed out: connection timed out')
+      end
+    end
+
+    context 'when a connection is refused' do
+      let(:error) { Errno::ECONNREFUSED.new }
+
+      it 'raises with a humanized message' do
+        expect { described_class.new.send(:setup_connection, options) }
+          .to raise_error(Errno::ECONNREFUSED, include('Network connection to test@example.com/mail.example.com could not be established'))
+      end
+    end
+
+    context 'when authentication fails' do
+      let(:error) { Net::IMAP::NoResponseError.new(double(data: double(text: 'Invalid credentials'))) }
+
+      it 'raises with a humanized message' do
+        expect { described_class.new.send(:setup_connection, options) }
+          .to raise_error(Net::IMAP::NoResponseError, include('Authentication on test@example.com/mail.example.com failed'))
+      end
+    end
+
+    context 'when an unknown error occurs' do
+      let(:error) { RuntimeError.new('something unexpected') }
+
+      it 'raises with a humanized message' do
+        expect { described_class.new.send(:setup_connection, options) }
+          .to raise_error(RuntimeError, 'test@example.com/mail.example.com: something unexpected')
+      end
+    end
   end
 end

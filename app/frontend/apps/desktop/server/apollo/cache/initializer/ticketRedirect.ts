@@ -2,8 +2,8 @@
 
 import registerRedirect from '#shared/server/apollo/cache/utils/registerRedirect.ts'
 
-import type { InMemoryCacheConfig } from '@apollo/client/cache/inmemory/types'
+import type { InMemoryCacheConfig } from '@apollo/client/cache'
 
 export default function register(config: InMemoryCacheConfig) {
-  return registerRedirect(config, 'ticketId', 'Ticket')
+  return registerRedirect(config, 'ticket', 'Ticket')
 }

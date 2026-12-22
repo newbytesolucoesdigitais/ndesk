@@ -150,7 +150,8 @@ class EmailReply extends App.Controller
     if selected
       quote_header = @replyQuoteHeader(article)
 
-      selected = "<div><br><br/></div><div><blockquote type=\'cite\'>#{quote_header}#{selected}<br></blockquote></div><div><br></div>"
+      marker = if signaturePosition is 'top' then ' data-marker=\'signature-before\'' else ''
+      selected = "<div><br><br/></div><div><blockquote type=\'cite\'#{marker}>#{quote_header}#{selected}<br></blockquote></div><div><br></div>"
 
       # add selected text to body
       body = selected + body
@@ -172,7 +173,8 @@ class EmailReply extends App.Controller
 
   @cleanUpHtmlSelection: (selected) ->
     if selected
-      cleaned_up = App.Utils.htmlCleanup(selected).html()
+      # A selection of a single element would otherwise be cleaned up as the root and lose its own tag.
+      cleaned_up = App.Utils.htmlCleanup($('<div>').html(selected)).html()
 
       return cleaned_up if cleaned_up
 
@@ -225,6 +227,9 @@ class EmailReply extends App.Controller
 
   # Selection.containsNode is not supported in IE, hence check
   @containsNode: (node) ->
+    # HTML articles with an empty body render no content element
+    return false if !node
+
     selected = App.ClipBoard.getSelectedObject()
     if typeof selected.containsNode == 'function'
       return selected.containsNode(node, false)
@@ -259,7 +264,7 @@ class EmailReply extends App.Controller
 
     quote_header = App.FullQuoteHeader.fullQuoteHeaderForward(article)
 
-    body = "<br/><div>---#{App.i18n.translateInline('Begin forwarded message')}:---<br/><br/></div><div><blockquote type=\"cite\">#{quote_header}#{body}</blockquote></div><div><br></div>"
+    body = "<br/><div>---#{App.i18n.translateInline('Begin forwarded message')}:---<br/><br/></div><div><blockquote type=\"cite\" data-marker=\"signature-before\">#{quote_header}#{body}</blockquote></div><div><br></div>"
 
     articleNew = {}
     articleNew.body = body
@@ -334,10 +339,8 @@ class EmailReply extends App.Controller
     task = App.TaskManager.get(ui.taskKey)
     if task && task.state && task.state.ticket && task.state.ticket.group_id
       group_id = task.state.ticket.group_id
-    group = App.Group.find(group_id)
-    signature = undefined
-    if group && group.signature_id
-      signature = App.Signature.find(group.signature_id)
+
+    result = App.SignatureHelper.findForGroup(group_id)
 
     # remove signature if it was added but type is no longer email
     # https://github.com/zammad/zammad/issues/4453
@@ -346,34 +349,39 @@ class EmailReply extends App.Controller
       return
 
     # add/replace signature
-    if signature && signature.active && signature.body
+    if result
 
-      # if signature has changed, remove it but skip signatures in quoted messages
-      # https://github.com/zammad/zammad/issues/5634
-      signature_selector = ui.$('[data-signature=true]').not('blockquote [data-signature=true]')
-      signature_id = signature_selector.data('signature-id')
-      if signature_id && signature_id.toString() isnt signature.id.toString()
-        signature_selector.remove()
+      existingTopLevelSignature = ui.$('[data-signature=true]').not('blockquote [data-signature=true]').first()
+      if existingTopLevelSignature.length > 0 && existingTopLevelSignature.attr('data-signature-id') is "#{result.signature.id}"
+        unless signaturePosition is 'top'
+          App.Utils.htmlImage2DataUrlAsyncInline(ui.$('[contenteditable=true]'))
+          return
+
+      # remove existing top-level signature (skip signatures in quoted messages)
+      # https://github.com/zammad/zammad/issues/5634, https://github.com/zammad/zammad/issues/2319
+      App.SignatureHelper.removeTopLevel(ui.$('[data-name=body]'))
 
       # apply new signature
-      signatureFinished = App.Utils.replaceTags(signature.body, { user: App.Session.get(), ticket: ticketCurrent, config: App.Config.all() })
+      signatureFinished = App.SignatureHelper.render(result.signature.body, ticketCurrent)
 
       body = ui.$('[data-name=body]')
-      if App.Utils.signatureCheck(body.html() || '', signatureFinished)
-        if !App.Utils.htmlLastLineEmpty(body)
-          body.append('<br><br>')
-        signature = $("<div data-signature=\"true\" data-signature-id=\"#{signature.id}\">#{signatureFinished}</div>")
-        App.Utils.htmlStrip(signature)
+      sigEl = App.SignatureHelper.buildElement(result.signature.id, signatureFinished)
 
-        placeholder = body.find('[data-signature-placeholder]')
-        if placeholder.length > 0
-          placeholder[0].replaceWith(signature[0])
-        else if signaturePosition is 'top'
-          body.prepend(signature)
+      placeholder = body.find('[data-signature-placeholder]')
+      if placeholder.length > 0
+        placeholder[0].replaceWith(sigEl[0])
+      else
+        # detect full-quote layout on autosave restore: check data-marker first, then leading BR fingerprint
+        effectiveSigPosition = signaturePosition
+        if not signaturePosition? && (body.find('blockquote[type=cite][data-marker=signature-before]').length > 0 || EmailReply.hasFullQuoteLayout(body))
+          effectiveSigPosition = 'top'
+
+        if effectiveSigPosition is 'top'
+          body.prepend(sigEl)
           body.prepend('<br><br>')
         else
-          body.append(signature)
-        ui.$('[data-name=body]').replaceWith(body)
+          App.SignatureHelper.appendToBottom(body, sigEl)
+      ui.$('[data-name=body]').replaceWith(body)
     else
       body = ui.$('[data-name=body]')
 
@@ -392,6 +400,61 @@ class EmailReply extends App.Controller
           @remove()
 
         ui.$('[data-name=body]').replaceWith(body)
+
+    # convert remote images into data urls
+    App.Utils.htmlImage2DataUrlAsyncInline(ui.$('[contenteditable=true]'))
+
+  # returns true when the body starts with a bare BR before a blockquote (full-quote fingerprint)
+  @hasFullQuoteLayout: (body) ->
+    return false unless body.find('blockquote[type=cite]').length > 0
+    firstChild = body.get(0)?.firstChild
+    firstChild = firstChild.nextSibling while firstChild?.nodeType is 3
+    firstChild?.nodeName is 'BR'
+
+  @updateSignatureByGroup: (type, ticket, ui, newGroupId) ->
+    return if type isnt 'email'
+
+    ticketCurrent = App.Ticket.fullLocal(ticket.id)
+    result = App.SignatureHelper.findForGroup(newGroupId)
+
+    body = ui.$('[data-name=body]')
+
+    if result
+
+      # apply new signature
+      signatureFinished = App.SignatureHelper.render(result.signature.body, ticketCurrent)
+      newSig = App.SignatureHelper.buildElement(result.signature.id, signatureFinished)
+
+      existingSignature = body.find('[data-signature=true]').not('blockquote [data-signature=true]').first()
+      if existingSignature.length > 0
+        # preserve signature in place if it already matches the new group (e.g. no actual change)
+        if existingSignature.attr('data-signature-id') is "#{result.signature.id}"
+          App.Utils.htmlImage2DataUrlAsyncInline(ui.$('[contenteditable=true]'))
+          return
+        # replace in-place to preserve the signature's position in the body
+        existingSignature.replaceWith(newSig[0])
+      else
+        # place signature before the full-quote block if marked, append otherwise
+        markedBlockquote = body.find('blockquote[type=cite][data-marker=signature-before]').first()
+        if markedBlockquote.length > 0
+          # place before the full-quote's container
+          parents = markedBlockquote.parentsUntil(body)
+          quoteContainer = if parents.length > 0 then parents.last() else markedBlockquote
+          prevElement = quoteContainer.prev()
+          if prevElement.length > 0
+            prevElement.before(newSig)
+          else
+            quoteContainer.before(newSig)
+          # add blank lines above signature if not already present
+          unless newSig[0].previousSibling?.nodeName is 'BR'
+            newSig.before('<br><br>')
+        else
+          App.SignatureHelper.appendToBottom(body, newSig)
+    else
+      # no signature for the new group – remove the existing one
+      App.SignatureHelper.removeTopLevel(body)
+
+    ui.$('[data-name=body]').replaceWith(body)
 
     # convert remote images into data urls
     App.Utils.htmlImage2DataUrlAsyncInline(ui.$('[contenteditable=true]'))
@@ -434,7 +497,7 @@ class EmailReply extends App.Controller
       return ''
 
     date = @date_format(article.created_at)
-    name = article.recipientName()
+    name = article.recipientName() or ''
 
     App.i18n.translateInline('On %s, %s wrote:', date, name) + '<br><br>'
 

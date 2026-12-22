@@ -18,6 +18,17 @@ RSpec.describe 'Authentication', type: :system do
     expect(cookie[:expires]).to be_nil
   end
 
+  it 'Login with the dashboard turned off', authenticated_as: false do
+    Setting.set('dashboard', false)
+
+    login(
+      username: 'admin@example.com',
+      password: 'test',
+    )
+
+    expect_current_route 'ticket/view'
+  end
+
   it 'Login with remember me', authenticated_as: false do
     login(
       username:    'admin@example.com',
@@ -33,8 +44,12 @@ RSpec.describe 'Authentication', type: :system do
     cookie = cookie('^_zammad.+?')
     expect(cookie[:expires]).to be_truthy
 
+    await_empty_ajax_queue
     logout
-    expect_current_route 'login'
+    # After remember-me logout, an in-flight AJAX request with the invalidated
+    # session cookie can trigger #session_invalid before the redirect to #login
+    # completes. Both routes display the login page, so both are acceptable.
+    expect(page).to have_current_path(%r{/#(?:login|session_invalid)}, url: true)
 
     # Check that cookies has no longer a expire date after logout.
     cookie = cookie('^_zammad.+?')
@@ -53,6 +68,7 @@ RSpec.describe 'Authentication', type: :system do
     visit '/#signup'
 
     # check wrong displayed fields in registration form after logout. #2989
+    expect(page).to have_field('firstname')
     expect(page).to have_no_select('organization_id')
   end
 

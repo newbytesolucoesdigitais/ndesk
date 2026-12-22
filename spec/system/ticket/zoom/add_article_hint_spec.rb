@@ -22,8 +22,15 @@ RSpec.describe 'Add Article Hint', authenticated_as: :authenticate, type: :syste
 
     it 'shows hint for the selected type' do
       within '.article-new' do
+        # Scope to the hint wrapper itself (rather than page/`.article-new`)
+        # so visibility (it's hidden via opacity/height, not display) is
+        # evaluated on that element directly. Checking from an ancestor that
+        # is itself visible can make some drivers report descendant text as
+        # present via plain innerText, even while opacity hides it from users.
+        hint = find('.article-visibility-text-wrapper', visible: :all)
+
         expect { click '.attachmentPlaceholder' }
-          .to change { page.has_text?('internal note', wait: 0) }
+          .to change { hint.has_text?('internal note', wait: 0) }
           .to true
       end
     end
@@ -51,6 +58,7 @@ RSpec.describe 'Add Article Hint', authenticated_as: :authenticate, type: :syste
     it 'hides hint when changing to type that has no hint' do
       within '.article-new' do
         click '.attachmentPlaceholder'
+        expect(page).to have_text 'internal note'
 
         click '.js-selectableTypes'
         click '.js-articleTypeItem[data-value=email]'
@@ -83,6 +91,8 @@ RSpec.describe 'Add Article Hint', authenticated_as: :authenticate, type: :syste
       it 'hides the hint when changing to visibility that has no hint' do
         within '.article-new' do
           click '.attachmentPlaceholder'
+          expect(page).to have_text 'public phone'
+
           click '.js-toggleVisibility'
 
           expect(page).to have_no_css '.article-visibility-text'
@@ -97,6 +107,7 @@ RSpec.describe 'Add Article Hint', authenticated_as: :authenticate, type: :syste
         within :active_content do
           click '.attachmentPlaceholder'
 
+          expect(page).to have_css('.article-new [name=to]', visible: :all)
           expect(page).to have_no_css '.article-visibility-text'
         end
       end

@@ -58,7 +58,7 @@ describe TicketPolicy do
       end
     end
 
-    context 'when user is admin with group access' do
+    context 'when user is admin without group access' do
       let(:user) { create(:user, roles: Role.where(name: %w[Admin])) }
 
       it { is_expected.to forbid_actions(%i[show full]) }
@@ -75,17 +75,6 @@ describe TicketPolicy do
       end
 
       it { is_expected.to forbid_actions(%i[show full]) }
-    end
-
-    context 'when owner has ticket.agent permission' do
-
-      let(:user) do
-        create(:agent, groups: [record.group]).tap do |user|
-          record.update!(owner: user)
-        end
-      end
-
-      it { is_expected.to permit_actions(%i[show full]) }
     end
 
     context 'when groups.follow_up_possible is set' do
@@ -237,7 +226,7 @@ describe TicketPolicy do
       let(:user)   { create(:customer, organization: create(:organization)) }
 
       it { is_expected.to forbid_action(:follow_up) }
-      it { expect { policy.follow_up? }.to change(policy, :custom_exception).to(Exceptions::UnprocessableEntity) }
+      it { expect { policy.follow_up? }.to change(policy, :custom_exception).to(Exceptions::UnprocessableContent) }
     end
 
     context 'when groups.follow_up_possible is new_ticket_after_certain_time' do
@@ -256,7 +245,7 @@ describe TicketPolicy do
         end
 
         it { is_expected.to forbid_action(:follow_up) }
-        it { expect { policy.follow_up? }.to change(policy, :custom_exception).to(Exceptions::UnprocessableEntity) }
+        it { expect { policy.follow_up? }.to change(policy, :custom_exception).to(Exceptions::UnprocessableContent) }
       end
     end
 
@@ -295,13 +284,14 @@ describe TicketPolicy do
     context 'when user is agent with full access' do
       let(:user) { create(:agent, groups: [record.group]) }
 
-      it { is_expected.to permit_actions(%i[agent_read_access agent_update_access agent_update_access]) }
+      it { is_expected.to permit_actions(%i[agent_read_access agent_update_access agent_create_access]) }
     end
 
     context 'when user is agent-customer with customer access to ticket' do
       let(:user)   { create(:agent_and_customer) }
       let(:record) { create(:ticket, customer: user) }
 
+      it { is_expected.to permit_actions(%i[update]) }
       it { is_expected.to forbid_actions(%i[agent_read_access agent_update_access agent_create_access]) }
     end
 
@@ -313,7 +303,7 @@ describe TicketPolicy do
       end
 
       it { is_expected.to permit_actions(%i[agent_read_access]) }
-      it { is_expected.to forbid_actions(%i[agent_update_access agent_create_access]) }
+      it { is_expected.to forbid_actions(%i[update agent_update_access agent_create_access]) }
     end
 
     context 'when user is agent-customer with agent change access to ticket' do
@@ -324,13 +314,13 @@ describe TicketPolicy do
       end
 
       it { is_expected.to forbid_actions(%i[agent_read_access agent_create_access]) }
-      it { is_expected.to permit_actions(%i[agent_update_access]) }
+      it { is_expected.to permit_actions(%i[update agent_update_access]) }
     end
 
     context 'when user is agent-customer with full agent access to ticket' do
       let(:user) { create(:agent_and_customer, groups: [record.group]) }
 
-      it { is_expected.to permit_actions(%i[agent_read_access agent_update_access agent_create_access]) }
+      it { is_expected.to permit_actions(%i[update agent_read_access agent_update_access agent_create_access]) }
     end
   end
 
@@ -349,7 +339,7 @@ describe TicketPolicy do
       let(:user) { create(:agent, groups: [record.group]) }
 
       it 'does not forbid time unit and checklist fields' do
-        expect(policy.show?).to permit_fields(%i[time_unit time_units_per_type checklist referencing_checklist_tickets])
+        expect(policy.show?).to permit_fields(%i[time_unit time_units_per_type accounted_time_type checklist referencing_checklist_tickets])
       end
     end
 
@@ -361,7 +351,7 @@ describe TicketPolicy do
       it 'forbids time unit and checklist fields' do
         expect(policy.show?)
           .to be_truthy
-          .and(forbid_fields(%i[time_unit time_units_per_type checklist referencing_checklist_tickets]))
+          .and(forbid_fields(%i[time_unit time_units_per_type accounted_time_type checklist referencing_checklist_tickets]))
       end
 
       it 'permits other fields' do
@@ -378,7 +368,7 @@ describe TicketPolicy do
       it 'forbids time unit and checklist fields' do
         expect(policy.show?)
           .to be_truthy
-          .and(forbid_fields(%i[time_unit time_units_per_type checklist referencing_checklist_tickets]))
+          .and(forbid_fields(%i[time_unit time_units_per_type accounted_time_type checklist referencing_checklist_tickets]))
       end
 
       it 'permits other fields' do

@@ -5,7 +5,7 @@ module Gql::Mutations
 
     description 'Update a taskbar item of the currently logged-in user'
 
-    argument :id, GraphQL::Types::ID, required: true, loads: Gql::Types::User::TaskbarItemType, as: :taskbar_item, description: 'The taskbar item ID'
+    argument :id, GraphQL::Types::ID, required: true, loads: Gql::Types::User::TaskbarItemType, as: :taskbar_item, loads_pundit_method: :update?, description: 'The taskbar item ID'
     argument :input, Gql::Types::Input::User::TaskbarItemInputType, required: true, description: 'The taskbar item parameters.'
 
     field :taskbar_item, Gql::Types::User::TaskbarItemType, description: 'The updated taskbar item.'
@@ -14,9 +14,7 @@ module Gql::Mutations
       preferences = taskbar_item.preferences || {}
       preferences[:dirty] = input[:dirty].presence || false
 
-      input.delete(:dirty)
-
-      hash = input.to_h.merge(
+      hash = input.to_h.except(:dirty).merge(
         preferences: preferences
       )
 

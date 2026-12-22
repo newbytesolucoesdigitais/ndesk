@@ -1,10 +1,16 @@
 # Third Party Icons (`desktop`)
 
+- `assets/archive-fill.svg`
+- `assets/arrow-left.svg`
+- `assets/arrow-right.svg`
 - `assets/arrow-bar-left.svg`
 - `assets/arrow-bar-right.svg`
+- `assets/arrow-clockwise.svg`
+- `assets/arrow-counterclockwise.svg`
 - `assets/arrow-repeat.svg`
 - `assets/arrows-collapse.svg`
 - `assets/arrows-expand.svg`
+- `assets/arrows-fullscreen.svg`
 - `assets/book.svg`
 - `assets/box-arrow-in-right.svg`
 - `assets/box-arrow-up-right.svg`
@@ -35,6 +41,7 @@
 - `assets/crown-right.svg`
 - `assets/crown-silver.svg`
 - `assets/dash-circle.svg`
+- `assets/dash-square.svg`
 - `assets/download.svg`
 - `assets/envelope.svg`
 - `assets/exclamation-triangle.svg`
@@ -50,20 +57,28 @@
 - `assets/filter.svg`
 - `assets/forward.svg`
 - `assets/globe.svg`
+- `assets/grid.svg`
 - `assets/grip-vertical.svg`
 - `assets/image.svg`
 - `assets/info-circle.svg`
 - `assets/key.svg`
 - `assets/keyboard.svg`
+- `assets/lightbulb.svg`
 - `assets/lock.svg`
+- `assets/lock-fill.svg`
+- `assets/mic.svg`
 - `assets/paperclip.svg`
 - `assets/patch-check.svg`
 - `assets/pencil-square.svg`
 - `assets/pencil.svg`
+- `assets/person-x.svg`
 - `assets/phone.svg`
 - `assets/pin-angle.svg`
 - `assets/pin.svg`
+- `assets/play-fill.svg`
+- `assets/plus.svg`
 - `assets/plus-circle.svg`
+- `assets/plus-square.svg`
 - `assets/printer.svg`
 - `assets/question-circle.svg`
 - `assets/quote.svg`
@@ -71,9 +86,11 @@
 - `assets/radio-yes.svg`
 - `assets/reply-all.svg`
 - `assets/reply.svg`
+- `assets/rss.svg`
 - `assets/search.svg`
 - `assets/shield-lock.svg`
 - `assets/sms.svg`
+- `assets/sort-alpha-down.svg`
 - `assets/speedometer2.svg`
 - `assets/spinner.svg`
 - `assets/square.svg`
@@ -85,6 +102,7 @@
 - `assets/telegram.svg`
 - `assets/telephone-inbound.svg`
 - `assets/telephone-outbound.svg`
+- `assets/telephone-x.svg`
 - `assets/telephone.svg`
 - `assets/three-dots-vertical.svg`
 - `assets/trash3.svg`
@@ -95,44 +113,38 @@
 - `assets/x-circle.svg`
 - `assets/x-lg.svg`
 - `assets/x.svg`
-
+- `assets/zoom-in.svg`
+- `assets/zoom-out.svg`
   - Author: The Bootstrap Authors
   - License: MIT
   - URL: <https://github.com/twbs/icons>
 
 - `assets/crown.svg`
-
   - Author: Felix Niklas
   - License: MIT
 
 - `assets/github.svg`
-
   - Author: GitHub
   - URL: <https://github.com/logos>
 
 - `assets/gitlab.svg`
-
   - Author: GitLab
   - URL: <https://about.gitlab.com/press/press-kit/>
   - URL: <https://github.com/logos>
 
 - `assets/google.svg`
-
   - Author: Google
   - URL: <https://about.google/brand-resource-center/>
 
 - `assets/facebook.svg`
-
   - Author: Facebook
   - URL: <https://www.facebook.com/brand/resources/facebookapp/logo>
 
 - `assets/linkedin.svg`
-
   - Author: LinkedIn
   - URL: <https://brand.linkedin.com/downloads>
 
 - `assets/microsoft.svg`
-
   - Author: Microsoft
   - URL: <https://www.microsoft.com/en-us/legal/intellectualproperty/trademarks>
 
@@ -141,17 +153,14 @@
   - URL: <https://openid.net>
 
 - `assets/saml.svg`
-
   - Author: OASIS
   - URL: <https://saml.xml.org/wiki/saml-logos>
 
 - `assets/sina-weibo.svg`
-
   - Author: Sina Weibo
   - URL: <https://weibo.com>
 
 - `assets/twitter.svg`
-
   - Author: Twitter
   - URL: <https://about.twitter.com/en/who-we-are/brand-toolkit>
 

@@ -6,6 +6,7 @@ import { expect } from 'vitest'
 
 import { getTestRouter } from '#tests/support/components/renderComponent.ts'
 import { visitView } from '#tests/support/components/visitView.ts'
+import { mockApplicationConfig } from '#tests/support/mock-applicationConfig.ts'
 import { mockPermissions } from '#tests/support/mock-permissions.ts'
 import { mockUserCurrent } from '#tests/support/mock-userCurrent.ts'
 
@@ -19,9 +20,8 @@ import { createDummyTicket } from '#shared/entities/ticket-article/__tests__/moc
 import { EnumTicketScreenBehavior } from '#shared/graphql/types.ts'
 import { convertToGraphQLId } from '#shared/graphql/utils.ts'
 
+import { mockLinkListQuery } from '#desktop/entities/link/graphql/queries/linkList.mocks.ts'
 import { getUserCurrentTaskbarItemUpdatesSubscriptionHandler } from '#desktop/entities/user/current/graphql/subscriptions/userCurrentTaskbarItemUpdates.mocks.ts'
-
-import { mockLinkListQuery } from '../../graphql/queries/linkList.mocks.ts'
 
 describe('Ticket detail view screen behavior', () => {
   beforeEach(() => {
@@ -29,6 +29,8 @@ describe('Ticket detail view screen behavior', () => {
   })
 
   it('closes ticket tab after ticket update', async () => {
+    mockApplicationConfig({ dashboard: true })
+
     const ticket = createDummyTicket()
 
     mockTicketQuery({ ticket })
@@ -376,7 +378,7 @@ describe('Ticket detail view screen behavior', () => {
     expect(router.currentRoute.value.path).toEqual('/tickets/1')
   })
 
-  it.skip('redirects to overview after ticket update', async () => {
+  it.todo('redirects to overview after ticket update', async () => {
     // :TODO add test as soon as we have overview implemented
   })
 })

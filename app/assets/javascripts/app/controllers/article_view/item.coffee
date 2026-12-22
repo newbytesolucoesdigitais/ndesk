@@ -1,4 +1,6 @@
 class App.ArticleViewItem extends App.ControllerObserver
+  @include App.TimeAccountingUnitMixin
+
   model: 'TicketArticle'
   observe:
     from: true
@@ -54,7 +56,70 @@ class App.ArticleViewItem extends App.ControllerObserver
         @highlighter.loadHighlights(@object_id)
     @delay(d, 200)
 
+  # Look up the time accounting entry of the given article
+  getArticleTimeAccounting: (article_id) =>
+    return undefined if !@time_accountings || !article_id
+
+    id = parseInt(article_id, 10)
+    _.find(@time_accountings, (item) -> item.ticket_article_id is id)
+
+  # Calculate time_unit for the given article
+  getArticleTimeUnit: (article_id) =>
+    return @getArticleTimeAccounting(article_id)?.time_unit || null
+
+  # Activity types are only recorded if the feature is enabled.
+  getArticleActivityType: (article_id) =>
+    return null if !@Config.get('time_accounting_types')
+
+    type_id = @getArticleTimeAccounting(article_id)?.type_id
+    return null if !type_id
+
+    return App.TicketTimeAccountingType.find(type_id)?.name || null
+
+  # The accounted time belongs to the ticket and not to the article, so a changed
+  # value does not reach the observer and has to be pushed in from the article view.
+  updateTimeAccountings: (time_accountings) =>
+    @time_accountings = time_accountings
+    return if @renderedTimeUnit is @getArticleTimeUnit(@object_id) and @renderedActivityType is @getArticleActivityType(@object_id)
+
+    article = App[@model].fullLocal(@object_id)
+    return if !article
+
+    # NDesk: rendering the whole article rebuilds the audio player, which loses position, speed and volume.
+    return @renderAccountedTime() if @$('.js-audio-player').length
+
+    @lastAttributes = undefined
+    @maybeRender(article)
+
+  renderAccountedTime: =>
+    @renderedTimeUnit     = @getArticleTimeUnit(@object_id)
+    @renderedActivityType = @getArticleActivityType(@object_id)
+    showAccountedTime     = !!@renderedTimeUnit && @ticket.currentView() is 'agent'
+
+    row = @$('.js-channelRow')
+    row.find('.js-accountedTime').remove()
+    row.toggleClass('article-meta-row--columns', showAccountedTime)
+
+    if showAccountedTime
+      row.append(App.view('ticket_zoom/article_view_accounted_time')(
+        time_unit:     @renderedTimeUnit
+        displayUnit:   @timeAccountingDisplayUnit()
+        activity_type: @renderedActivityType
+      ))
+
+    @resizeOpenMeta()
+
+  # Open details keep the height they were opened with, so it has to follow the changed content.
+  resizeOpenMeta: =>
+    return if !@el.hasClass('state--folde-out')
+
+    @$('.article-meta-clip.bottom')
+      .velocity('stop')
+      .css('height', @$('.article-content-meta.bottom').outerHeight())
+
   render: (article) =>
+    @renderedTimeUnit     = @getArticleTimeUnit(article.id)
+    @renderedActivityType = @getArticleActivityType(article.id)
 
     # set @el attributes
     @el.addClass("ticket-article-item #{article.sender.name.toLowerCase()}")
@@ -95,8 +160,26 @@ class App.ArticleViewItem extends App.ControllerObserver
           links.push link
 
     # prepare html body
-    if article.content_type is 'text/html'
+    if article.body_rendering_error
+      article['html'] = App.Utils.text2html(App.i18n.translatePlain(article.body))
+    else if article.content_type is 'text/html'
       body = article.body
+
+      domBody = $('<div>').html(body)
+      domBody.find('img')
+        .addBack('img')
+        .each((i, el) ->
+          el = $(el)
+
+          if el[0].style.height
+            el.css('max-height', el[0].style.height)
+            el.css('height', 'auto')
+
+          el.css('max-width', '100%')
+        )
+
+      body = domBody.html()
+
       if article.preferences && article.preferences.signature_detection
         signatureDetected = '<span class="js-signatureMarker"></span>'
         body = body.replace(signatureDetected, '')
@@ -163,10 +246,13 @@ class App.ArticleViewItem extends App.ControllerObserver
       article['delivery_status_message'] = msg
 
     @html App.view('ticket_zoom/article_view')(
-      ticket:      @ticket
-      article:     article
-      attachments: App.view('generic/attachments')(attachments: attachments, has_body: !!article.html)
-      links:       links
+      ticket:        @ticket
+      article:       article
+      attachments:   App.view('generic/attachments')(attachments: attachments, has_body: !!article.html)
+      links:         links
+      displayUnit:   @timeAccountingDisplayUnit()
+      time_unit:     @renderedTimeUnit
+      activity_type: @renderedActivityType
     )
 
     new App.WidgetAvatar(

@@ -36,13 +36,13 @@ const backgroundVariantClasses = computed(() => {
 <template>
   <main
     ref="scroll-container"
-    class="h-full w-full text-gray-100 dark:text-neutral-400"
+    class="size-full text-normal"
     :class="[
       backgroundVariantClasses,
       {
         'p-4': !noPadding,
-        'overflow-y-auto': !noScrollable,
-        'overflow-y-hidden': noScrollable,
+        'overflow-y-auto print:h-auto print:overflow-y-visible': !noScrollable,
+        'overflow-y-hidden print:h-auto print:overflow-y-visible': noScrollable,
       },
     ]"
   >

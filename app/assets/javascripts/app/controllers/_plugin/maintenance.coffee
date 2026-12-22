@@ -20,6 +20,19 @@ class Maintenance extends App.Controller
             @maintenanceRestartAuto(data)
           when 'restart_manual'
             @maintenanceRestartManual(data)
+          when 'force_refresh'
+            @maintenanceForceRefresh(data)
+    )
+
+    # Import mode is switched by the import controllers and background services, and maintenance
+    # mode may be switched outside the admin interface, so the websocket maintenance event cannot
+    # be relied on: react to the settings themselves.
+    @controllerBind('config_update_local', (data) =>
+      return if data.name not in ['maintenance_mode', 'import_mode']
+      return if @permissionCheck('admin.maintenance')
+      # A switched session is judged by the switching user, which only the backend knows.
+      return if @Config.get('switch_back_to_possible')
+      @maintenanceMode(on: data.value)
     )
 
   showMessage: (message = {}) =>
@@ -85,6 +98,12 @@ class Maintenance extends App.Controller
     )
     @disconnectClient()
     @checkAvailability()
+
+  maintenanceForceRefresh: (data) =>
+    return if @forceRefreshed
+    @forceRefreshed = true
+
+    window.location.reload()
 
   maintenanceConfigChanged: (data) =>
     return if @messageConfigChanged

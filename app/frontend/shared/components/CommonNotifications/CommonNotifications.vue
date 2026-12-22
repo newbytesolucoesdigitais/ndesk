@@ -4,60 +4,60 @@
 import type { Notification } from '#shared/components/CommonNotifications/types.ts'
 import { useNotifications } from '#shared/components/CommonNotifications/useNotifications.ts'
 import { getNotificationClasses } from '#shared/initializer/initializeNotificationClasses.ts'
-import { markup } from '#shared/utils/markup.ts'
 
+import CommonNotificationsItem from './CommonNotificationsItem.vue'
 const notificationTypeClassMap = getNotificationClasses()
 
 const { notifications, removeNotification } = useNotifications()
 
-const getClassName = (notification: Notification) => {
-  return notificationTypeClassMap[notification.type]
+const handleAction = (notification: Notification) => {
+  if (!notification.persistent) return
+
+  notification.actionCallback?.()
 }
 
-const clickHandler = (notification: Notification) => {
-  const { callback } = notification
+/**
+ * @param clickFromCloseButton
+ * When persistent is active we only close the notification on close button click
+ * We reuse the same callback
+ */
+const handleClose = (notification: Notification, clickFromCloseButton = false) => {
+  if (notification.persistent && !clickFromCloseButton) return
+
+  const { closeCallback } = notification
+
   removeNotification(notification.id)
-  if (callback) callback()
+  closeCallback?.()
 }
 </script>
 
 <template>
-  <div id="Notifications" class="flex w-full justify-center">
-    <div class="fixed top-0 z-50" :class="notificationTypeClassMap.baseContainer" role="alert">
-      <TransitionGroup
-        tag="div"
-        enter-class="opacity-0"
-        leave-active-class="transition-opacity duration-1000 opacity-0"
-      >
-        <div
-          v-for="notification in notifications"
-          :key="notification.id"
-          data-test-id="notification"
-          class="flex justify-center"
-        >
-          <div
-            class="m-3 flex w-max cursor-pointer items-center"
-            :class="[notificationTypeClassMap.base, getClassName(notification)]"
-            role="button"
-            tabindex="0"
-            @keydown.enter="clickHandler(notification)"
-            @click="clickHandler(notification)"
-          >
-            <CommonIcon
-              class="shrink-0 self-start"
-              :name="`common-notification-${notification.type}`"
-              size="small"
-              decorative
-            />
-            <!-- eslint-disable vue/no-v-html -->
-            <span
-              class="text-sm"
-              :class="notificationTypeClassMap.message"
-              v-html="markup($t(notification.message, ...(notification.messagePlaceholder || [])))"
-            />
-          </div>
-        </div>
-      </TransitionGroup>
-    </div>
+  <div
+    id="Notifications"
+    class="pointer-events-none fixed inset-x-0 top-0 z-50 px-3 print:hidden"
+    :class="notificationTypeClassMap.baseContainer"
+    role="alert"
+    aria-live="polite"
+    aria-atomic="true"
+  >
+    <TransitionGroup
+      tag="ol"
+      class="flex w-full flex-col items-center space-y-3 py-3"
+      enter-from-class="opacity-0"
+      leave-to-class="opacity-0"
+      leave-active-class="transition-opacity duration-250 absolute"
+      enter-active-class="transition-opacity duration-250"
+      move-class="transition-transform duration-250"
+    >
+      <li v-for="notification in notifications" :key="notification.id" class="pointer-events-auto">
+        <CommonNotificationsItem
+          class="w-fit"
+          :class="[notificationTypeClassMap.base, notificationTypeClassMap[notification.type]]"
+          :notification="notification"
+          @action="handleAction"
+          @close="handleClose"
+        />
+      </li>
+    </TransitionGroup>
   </div>
 </template>

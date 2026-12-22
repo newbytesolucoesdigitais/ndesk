@@ -12,7 +12,7 @@ RSpec.describe ExternalCredential::MicrosoftGraph do
   let(:id_token) { 'eyJ0eXAiOiJKV1QiLCJhbGciOiJSUzI1NiIsImtpZCI6ImtnMkxZczJUMENUaklmajRydDZKSXluZW4zOCJ9.eyJhdWQiOiIyMTk4NTFhYS0wMDAwLTRhNDctMTExMS0zMmQwNzAyZTAxMjM0IiwiaXNzIjoiaHR0cHM6Ly9sb2dpbi5taWNyb3NvZnRvbmxpbmUuY29tLzM2YTlhYjU1LWZpZmEtMjAyMC04YTc4LTkwcnM0NTRkYmNmZDJkL3YyLjAiLCJpYXQiOjEzMDE1NTE4MzUsIm5iZiI6MTMwMTU1MTgzNSwiZXhwIjoxNjAxNTU5NzQ0LCJuYW1lIjoiRXhhbXBsZSBVc2VyIiwib2lkIjoiMTExYWIyMTQtMTJzNy00M2NnLThiMTItM2ozM2UydDBjYXUyIiwicHJlZmVycmVkX3VzZXJuYW1lIjoidGVzdEBleGFtcGxlLmNvbSIsImVtYWlsIjoidGVzdEBleGFtcGxlLmNvbSIsInJoIjoiMC40MjM0LWZmZnNmZGdkaGRLZUpEU1hiejlMYXBSbUNHZGdmZ2RmZ0kwZHkwSEF1QlhaSEFNYy4iLCJzdWIiOiJYY0VlcmVyQkVnX0EzNWJlc2ZkczNMTElXNjU1NFQtUy0ycGRnZ2R1Z3c1NDNXT2xJIiwidGlkIjoiMzZhOWFiNTUtZmlmYS0yMDIwLThhNzgtOTByczQ1NGRiY2ZkMmQiLCJ1dGkiOiJEU0dGZ3Nhc2RkZmdqdGpyMzV3cWVlIiwidmVyIjoiMi4wIn0=.l0nglq4rIlkR29DFK3PQFQTjE-VeHdgLmcnXwGvT8Z-QBaQjeTAcoMrVpr0WdL6SRYiyn2YuqPnxey6N0IQdlmvTMBv0X_dng_y4CiQ8ABdZrQK0VSRWZViboJgW5iBvJYFcMmVoilHChueCzTBnS1Wp2KhirS2ymUkPHS6AB98K0tzOEYciR2eJsJ2JOdo-82oOW4w6tbbqMvzT3DzsxqPQRGe2hUbNqo6gcwJLqq4t0bNf5XiYThw1sv4IivERmqW_pfybXEseKyZGd4NnJ6WwwOgTz5tkoLwls_YeDZVcp_Fpw9XR7J0UlyPqLtoUEjVihdyrJjAbdtHFKdOjrw' }
   let(:access_token)  { '000.0000lvC3gAbjs8CYoKitfqM5LBS5N13374MCg6pNpZ28mxO2HuZvg0000_rsW00aACmFEto1BJeGDuu0000vmV6Esqv78iec-FbEe842ZevQtOOemQyQXjhMs62K1E6g3ehDLPRp6j4vtpSKSb6I-3MuDPfdzdqI23hM0' }
   let(:refresh_token) { '1//00000VO1ES0hFCgYIARAAGAkSNwF-L9IraWQNMj5ZTqhB00006DssAYcpEyFks5OuvZ1337wrqX0D7tE5o71FIPzcWEMM5000004' }
-  let(:request_token) { nil } # not used but required by ExternalCredential API
+  let(:request_token) { 'test_oauth_state' }
 
   let(:scope_payload) { 'offline_access openid user.readbasic.all mail.readwrite mail.readwrite.shared mail.send mail.send.shared' }
   let(:scope_stub) { scope_payload }
@@ -43,6 +43,7 @@ RSpec.describe ExternalCredential::MicrosoftGraph do
       {
         code:       authorization_code,
         scope:      scope_payload,
+        state:      request_token,
         authuser:   '4',
         hd:         'example.com',
         prompt:     'consent',
@@ -133,6 +134,56 @@ RSpec.describe ExternalCredential::MicrosoftGraph do
           expect(existing_channel.reload.options.dig(:outbound, :options, :user)).to eq('zammad@outlook.com')
         end
       end
+
+      context 'when reauthenticating a shared mailbox channel', :aggregate_failures do
+        let(:shared_mailbox)   { 'shared@example.com' }
+        let(:existing_channel) { create(:microsoft_graph_channel, microsoft_user: email_address, microsoft_shared_mailbox: shared_mailbox) }
+
+        it 'keeps the shared mailbox for both inbound and outbound' do
+          described_class.link_account(request_token, authorization_payload.merge(channel_id: existing_channel.id))
+
+          expect(existing_channel.reload.options.dig(:inbound, :options, :shared_mailbox)).to eq(shared_mailbox)
+          expect(existing_channel.reload.options.dig(:outbound, :options, :shared_mailbox)).to eq(shared_mailbox)
+        end
+      end
+    end
+
+    context 'when running as an online service with a multi_tenant_app credential (PKCE)' do
+      let(:code_verifier) { 'test_code_verifier' }
+
+      let(:request_payload) do
+        {
+          'client_secret' => client_secret,
+          'code'          => authorization_code,
+          'grant_type'    => 'authorization_code',
+          'client_id'     => client_id,
+          'redirect_uri'  => ExternalCredential.callback_url(provider),
+          'code_verifier' => code_verifier,
+        }
+      end
+
+      before do
+        Setting.set('system_online_service', true)
+
+        stub_request(:post, token_url)
+          .with(body: hash_including(request_payload))
+          .to_return(status: 200, body: token_response_payload.to_json, headers: {})
+
+        create(:external_credential, name: provider, credentials: { client_id: client_id, client_secret: client_secret, multi_tenant_app: true })
+      end
+
+      it 'forwards code_verifier to the token request' do
+        channel = described_class.link_account(request_token, authorization_payload.merge(code_verifier: code_verifier))
+        expect(channel).to be_a(Channel)
+      end
+    end
+
+    context 'when OAuth state is invalid' do
+      it 'raises an error' do
+        expect do
+          described_class.link_account('wrong_state', authorization_payload)
+        end.to raise_error(Exceptions::UnprocessableContent, 'Invalid OAuth state parameter.')
+      end
     end
 
     context 'when API errors' do
@@ -164,7 +215,7 @@ RSpec.describe ExternalCredential::MicrosoftGraph do
       end
 
       context 'when 500 Internal Server Error' do
-        let(:response_status) { 500 }
+        let(:response_status)   { 500 }
         let(:response_payload)  { nil }
         let(:exception_message) { 'Request failed! (code: 500)' }
 
@@ -178,6 +229,7 @@ RSpec.describe ExternalCredential::MicrosoftGraph do
       {
         code:       authorization_code,
         scope:      scope_payload,
+        state:      request_token,
         authuser:   '4',
         hd:         'example.com',
         prompt:     'consent',
@@ -295,11 +347,44 @@ RSpec.describe ExternalCredential::MicrosoftGraph do
   end
 
   describe '.request_account_to_link' do
-    it 'generates authorize_url from credentials' do
+    let(:state) { 'test_oauth_state' }
+
+    before { allow(SecureRandom).to receive(:urlsafe_base64).and_return(state) }
+
+    it 'generates authorize_url and state from credentials', :aggregate_failures do
       microsoft_graph = create(:external_credential, name: provider, credentials: { client_id: client_id, client_secret: client_secret })
       request = described_class.request_account_to_link(microsoft_graph.credentials)
 
-      expect(request[:authorize_url]).to eq(authorize_url)
+      expect(request[:authorize_url]).to eq("#{authorize_url}&state=#{state}")
+      expect(request[:request_token]).to eq(state)
+      expect(request).not_to have_key(:code_verifier)
+    end
+
+    context 'when running as an online service with a multi_tenant_app credential (PKCE)' do
+      let(:verifier)           { 'test_code_verifier' }
+      let(:expected_challenge) { Base64.urlsafe_encode64(Digest::SHA256.digest(verifier), padding: false) }
+      let(:authorize_url_pkce) { "https://login.microsoftonline.com/common/oauth2/v2.0/authorize?access_type=offline&client_id=#{client_id}&code_challenge=#{expected_challenge}&code_challenge_method=S256&prompt=login&redirect_uri=http%3A%2F%2Fzammad.example.com%2Fapi%2Fv1%2Fexternal_credentials%2Fmicrosoft_graph%2Fcallback&response_type=code&scope=offline_access+openid+profile+email+mail.readwrite+mail.readwrite.shared+mail.send+mail.send.shared" }
+
+      before do
+        Setting.set('system_online_service', true)
+        allow(described_class).to receive(:generate_code_verifier).and_return(verifier)
+      end
+
+      it 'returns code_verifier and adds code_challenge with S256 method to the URL', :aggregate_failures do
+        microsoft_graph = create(:external_credential, name: provider, credentials: { client_id: client_id, client_secret: client_secret, multi_tenant_app: true })
+        request         = described_class.request_account_to_link(microsoft_graph.credentials)
+
+        expect(request[:authorize_url]).to eq("#{authorize_url_pkce}&state=#{state}")
+        expect(request[:request_token]).to eq(state)
+        expect(request[:code_verifier]).to eq(verifier)
+      end
+
+      it 'does not enable PKCE when multi_tenant_app is false' do
+        microsoft_graph = create(:external_credential, name: provider, credentials: { client_id: client_id, client_secret: client_secret, multi_tenant_app: false })
+        request         = described_class.request_account_to_link(microsoft_graph.credentials)
+
+        expect(request).not_to have_key(:code_verifier)
+      end
     end
 
     context 'when errors' do
@@ -308,12 +393,12 @@ RSpec.describe ExternalCredential::MicrosoftGraph do
         it 'raises an exception' do
           expect do
             described_class.request_account_to_link(credentials, app_required)
-          end.to raise_error(Exceptions::UnprocessableEntity, exception_message)
+          end.to raise_error(Exceptions::UnprocessableContent, exception_message)
         end
       end
 
       context 'when missing credentials' do
-        let(:credentials) { nil }
+        let(:credentials)       { nil }
         let(:app_required)      { true }
         let(:exception_message) { 'No Microsoft Graph app configured!' }
 
@@ -347,18 +432,27 @@ RSpec.describe ExternalCredential::MicrosoftGraph do
   end
 
   describe '.generate_authorize_url' do
+    let(:state) { 'test_oauth_state' }
+
     it 'generates valid URL' do
-      url = described_class.generate_authorize_url(client_id: client_id)
-      expect(url).to eq(authorize_url)
+      url = described_class.generate_authorize_url({ client_id: client_id }, state: state)
+      expect(url).to eq("#{authorize_url}&state=#{state}")
     end
 
     it 'generates valid URL with tenant' do
-      url = described_class.generate_authorize_url(client_id: client_id, client_tenant: 'tenant')
-      expect(url).to eq(authorize_url_with_tenant)
+      url = described_class.generate_authorize_url({ client_id: client_id, client_tenant: 'tenant' }, state: state)
+      expect(url).to eq("#{authorize_url_with_tenant}&state=#{state}")
     end
   end
 
   describe '.user_info' do
+    it 'extracts user information from an unpadded base64url encoded id_token' do
+      payload = Base64.urlsafe_encode64(JSON.generate({ email: 'j.mueller@example.com', name: 'Jürgen Müller?' }), padding: false)
+
+      info = described_class.user_info("header.#{payload}.signature")
+      expect(info).to include(email: 'j.mueller@example.com', name: 'Jürgen Müller?')
+    end
+
     it 'extracts user information from id_token' do
       info = described_class.user_info(id_token)
       expect(info[:email]).to eq(email_address)

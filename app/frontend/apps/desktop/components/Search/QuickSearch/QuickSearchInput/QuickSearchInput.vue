@@ -51,6 +51,11 @@ watch(isSearchActive, (isActive) =>
 )
 
 useOnEmitter('focus-quick-search-field', () => inputSearchInstance.value?.focus())
+useOnEmitter('set-quick-search-field', (value) => {
+  searchValue.value = value
+  isSearchActive.value = true
+  inputSearchInstance.value?.focus()
+})
 useOnEmitter('reset-quick-search-field', () => resetInput())
 </script>
 
@@ -65,7 +70,7 @@ useOnEmitter('reset-quick-search-field', () => resetInput())
     />
     <CommonButton
       v-if="isSearchActive"
-      :aria-label="$t('Reset search')"
+      v-tooltip="$t('Reset search')"
       icon="x-lg"
       variant="neutral"
       @click="resetInput"

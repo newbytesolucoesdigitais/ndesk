@@ -5,7 +5,7 @@ class CsatStatsController < ApplicationController
 
   # GET /api/v1/csat/stats
   def index
-    render json: Service::Csat::Stats.new(stats_params).execute, status: :ok
+    render json: Service::Csat::Stats.execute(stats_params), status: :ok
   end
 
   private

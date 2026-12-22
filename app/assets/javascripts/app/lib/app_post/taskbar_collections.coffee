@@ -55,6 +55,13 @@ class App.TaskbarCollections
     return if !_instance
     _instance.reconcile(existingKeys)
 
+  # Recarrega o documento da sessão e descarta keys órfãs. Compara com os registros persistidos (App.Taskbar), e não
+  # com App.TaskManager.all(): taskbar:init dispara de dentro do construtor do TaskManager, quando ele ainda responde
+  # [] — reconciliar com a lista vazia apagava o documento inteiro a cada login.
+  @restore: ->
+    @init(force: true)
+    @reconcile(_.map(App.Taskbar.all(), (taskbar) -> taskbar.key))
+
   @flush: ->
     return if !_instance
     _instance.savePush()

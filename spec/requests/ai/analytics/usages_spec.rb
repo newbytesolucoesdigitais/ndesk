@@ -9,8 +9,7 @@ RSpec.describe 'AI::Analytics::UsageController', :aggregate_failures, authentica
     let(:ai_analytics_run) { create(:ai_analytics_run, related_object: nil) }
 
     before do
-      allow(Service::AI::Analytics::UpsertUsage).to receive(:new).and_call_original
-      allow_any_instance_of(Service::AI::Analytics::UpsertUsage).to receive(:execute).and_return(true)
+      allow(Service::AI::Analytics::UpsertUsage).to receive(:execute).and_return(true)
 
       put '/api/v1/ai/analytics/usages', params:, as: :json
     end
@@ -24,8 +23,8 @@ RSpec.describe 'AI::Analytics::UsageController', :aggregate_failures, authentica
 
       it 'passes correct arguments to service' do
         expect(Service::AI::Analytics::UpsertUsage)
-          .to have_received(:new)
-          .with(user, ai_analytics_run, rating: true)
+          .to have_received(:execute)
+          .with(ai_analytics_run, rating: true, current_user: user)
       end
     end
 
@@ -38,8 +37,23 @@ RSpec.describe 'AI::Analytics::UsageController', :aggregate_failures, authentica
 
       it 'passes correct arguments to service' do
         expect(Service::AI::Analytics::UpsertUsage)
-          .to have_received(:new)
-          .with(user, ai_analytics_run, comment: 'Comment here')
+          .to have_received(:execute)
+          .with(ai_analytics_run, comment: 'Comment here', current_user: user)
+      end
+    end
+
+    context 'when feedback was provided already' do
+      let(:params) { { ai_analytics_run_id: ai_analytics_run.id, rating: true } }
+
+      before do
+        allow(Service::AI::Analytics::UpsertUsage).to receive(:execute).and_raise(Service::AI::Analytics::UpsertUsage::FeedbackAlreadyProvidedError)
+
+        put '/api/v1/ai/analytics/usages', params:, as: :json
+      end
+
+      it 'responds with a flagged error' do
+        expect(response).to have_http_status(:unprocessable_content)
+        expect(json_response).to include('feedback_already_provided' => true, 'error_human' => 'You have already provided feedback, thank you.')
       end
     end
 
@@ -52,8 +66,8 @@ RSpec.describe 'AI::Analytics::UsageController', :aggregate_failures, authentica
 
       it 'passes correct arguments to service' do
         expect(Service::AI::Analytics::UpsertUsage)
-          .to have_received(:new)
-          .with(user, ai_analytics_run, rating: false, context: { approved: false })
+          .to have_received(:execute)
+          .with(ai_analytics_run, rating: false, context: { approved: false }, current_user: user)
       end
     end
   end

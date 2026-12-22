@@ -6,7 +6,7 @@ module Ticket::Distribution::Roster
   def self.add!(user_id:, level:)
     user = ::User.find_by(id: user_id)
     if !user || !Ticket::Distribution::Eligibility.can_own?(user, nil)
-      raise Exceptions::UnprocessableEntity, __('Only active agents can be added to the ticket distribution.')
+      raise Exceptions::UnprocessableContent, __('Only active agents can be added to the ticket distribution.')
     end
 
     Ticket::Distribution::Lock.synchronize { Ticket::DistributionMember.create!(user:, level:) }
@@ -15,7 +15,7 @@ module Ticket::Distribution::Roster
   def self.switch!(member_id, active:)
     Ticket::Distribution::Lock.synchronize do
       member = Ticket::DistributionMember.find(member_id)
-      raise Exceptions::UnprocessableEntity, __('N1 agents have no switch.') if member.level == 'n1'
+      raise Exceptions::UnprocessableContent, __('N1 agents have no switch.') if member.level == 'n1'
 
       member.update!(active:)
     end
@@ -26,7 +26,7 @@ module Ticket::Distribution::Roster
       member = Ticket::DistributionMember.find(member_id)
 
       if member.level == 'n1' && Ticket::DistributionMember.n1.where.not(id: member.id).none?
-        raise Exceptions::UnprocessableEntity, __('The last N1 agent cannot be removed.')
+        raise Exceptions::UnprocessableContent, __('The last N1 agent cannot be removed.')
       end
 
       member.destroy!

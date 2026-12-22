@@ -1,9 +1,11 @@
 # Copyright (C) 2012-2026 Zammad Foundation, https://zammad-foundation.org/
 
 require 'rails_helper'
+require 'models/concerns/has_audit_logs_examples'
 require 'models/core_workflow/base'
 
 RSpec.describe CoreWorkflow, type: :model do
+  it_behaves_like 'HasAuditLogs', update_attribute: 'name', update_value: 'Some updated name'
   include_context 'with core workflow base'
 
   describe '.perform - No assets' do
@@ -11,6 +13,117 @@ RSpec.describe CoreWorkflow, type: :model do
 
     it 'does not contain assets' do
       expect(result[:assets]).to be_blank
+    end
+  end
+
+  describe '.perform - authorization by object' do
+    let(:unauthorized) { %r{not allowed to use core workflow} }
+
+    def build_result(user, class_name)
+      CoreWorkflow::Result.new(
+        payload: { 'event' => 'core_workflow', 'request_id' => 'default', 'class_name' => class_name, 'screen' => 'edit', 'params' => {} },
+        user:    user
+      )
+    end
+
+    it 'raises for a class that is not a core workflow object' do
+      expect { build_result(create(:admin), 'Setting') }.to raise_error(ArgumentError, %r{invalid})
+    end
+
+    context 'when the user is a customer' do
+      let(:user) { create(:customer) }
+
+      it 'allows Ticket but not User, Organization or Sla', :aggregate_failures do
+        expect { build_result(user, 'Ticket') }.not_to raise_error
+        expect { build_result(user, 'User') }.to raise_error(ArgumentError, unauthorized)
+        expect { build_result(user, 'Organization') }.to raise_error(ArgumentError, unauthorized)
+        expect { build_result(user, 'Sla') }.to raise_error(ArgumentError, unauthorized)
+      end
+    end
+
+    context 'when the user is an agent' do
+      let(:user) { create(:agent) }
+
+      it 'allows Ticket, User and Organization but not Sla', :aggregate_failures do
+        expect { build_result(user, 'Ticket') }.not_to raise_error
+        expect { build_result(user, 'User') }.not_to raise_error
+        expect { build_result(user, 'Organization') }.not_to raise_error
+        expect { build_result(user, 'Sla') }.to raise_error(ArgumentError, unauthorized)
+      end
+    end
+
+    context 'when the user is an admin' do
+      it 'allows Sla' do
+        expect { build_result(create(:admin), 'Sla') }.not_to raise_error
+      end
+    end
+
+    context 'when the object permission is relaxed but the record policy denies' do
+      let(:sla) { create(:sla) }
+
+      before do
+        allow(Sla).to receive(:core_workflow_permission).and_return(%w[admin admin.sla ticket.agent])
+      end
+
+      it 'still denies an agent via the target object policy' do
+        payload = { 'event' => 'core_workflow', 'request_id' => 'default', 'class_name' => 'Sla', 'screen' => 'edit', 'params' => { 'id' => sla.id } }
+
+        expect { CoreWorkflow::Result.new(payload: payload, user: create(:agent)) }.to raise_error(ArgumentError, %r{referenced object})
+      end
+    end
+  end
+
+  describe 'custom module validation' do
+    let(:registered_module) { 'CoreWorkflow::Custom::Testa' }
+
+    before do
+      stub_const registered_module, Class.new(CoreWorkflow::Custom::Backend)
+    end
+
+    it 'accepts registered modules' do
+      workflow = build(:core_workflow,
+                       condition_saved:    { 'custom.module': { operator: 'match all modules', value: [registered_module] } },
+                       condition_selected: { 'custom.module': { operator: 'match one module', value: [registered_module] } },
+                       perform:            { 'custom.module': { execute: [registered_module] } })
+
+      expect(workflow).to be_valid
+    end
+
+    it 'rejects an unregistered module in perform', :aggregate_failures do
+      workflow = build(:core_workflow, perform: { 'custom.module': { execute: ['Ticket'] } })
+
+      expect(workflow).not_to be_valid
+      expect(workflow.errors.full_messages).to include("Custom module 'Ticket' is not available.")
+    end
+
+    it 'rejects an unregistered module in saved conditions' do
+      workflow = build(:core_workflow, condition_saved: { 'custom.module': { operator: 'match all modules', value: ['Ticket'] } })
+
+      expect(workflow).not_to be_valid
+    end
+
+    it 'rejects an unregistered module in selected conditions' do
+      workflow = build(:core_workflow, condition_selected: { 'custom.module': { operator: 'match no modules', value: [registered_module, 'Ticket'] } })
+
+      expect(workflow).not_to be_valid
+    end
+
+    it 'rejects an unregistered module in a module condition of another attribute' do
+      workflow = build(:core_workflow, condition_saved: { 'ticket.title': { operator: 'match all modules', value: ['Ticket'] } })
+
+      expect(workflow).not_to be_valid
+    end
+
+    it 'rejects an unregistered module given as condition value hash' do
+      workflow = build(:core_workflow, condition_selected: { 'custom.module': { operator: 'match one module', value: [{ value: 'Ticket' }] } })
+
+      expect(workflow).not_to be_valid
+    end
+
+    it 'rejects an unknown module' do
+      workflow = build(:core_workflow, perform: { 'custom.module': { execute: ['CoreWorkflow::Custom::Unknown'] } })
+
+      expect(workflow).not_to be_valid
     end
   end
 

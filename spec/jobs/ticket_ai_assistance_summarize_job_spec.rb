@@ -6,10 +6,11 @@ RSpec.describe TicketAIAssistanceSummarizeJob, type: :job do
   describe '#perform' do
     let(:ticket)          { create(:ticket) }
     let(:locale)          { 'en' }
+    let(:current_user)    { create(:agent) }
     let(:regeneration_of) { nil }
 
     def perform
-      described_class.perform_now(ticket, locale, regeneration_of: nil)
+      described_class.perform_now(ticket, locale, current_user:, regeneration_of: nil)
     end
 
     before do
@@ -18,24 +19,22 @@ RSpec.describe TicketAIAssistanceSummarizeJob, type: :job do
     end
 
     context 'when Summarize service returns' do
-      let(:service_result) { AI::Service::Result.new(content:, ai_analytics_run:) }
+      let(:service_result) { Service::AI::Feature::Result[content:, ai_analytics_run:] }
       let(:content)          { nil }
       let(:ai_analytics_run) { nil }
 
       before do
-        allow_any_instance_of(Service::Ticket::AIAssistance::Summarize)
+        allow(Service::Ticket::AIAssistance::Summarize)
           .to receive(:execute)
           .and_return(service_result)
       end
 
       it 'forwards given arguments to Summarize service' do
-        allow(Service::Ticket::AIAssistance::Summarize).to receive(:new).and_call_original
-
         perform
 
         expect(Service::Ticket::AIAssistance::Summarize)
-          .to have_received(:new)
-          .with(ticket:, locale:, regeneration_of:)
+          .to have_received(:execute)
+          .with(ticket:, locale:, current_user:, regeneration_of:)
       end
 
       context 'when return is nil' do
@@ -92,7 +91,7 @@ RSpec.describe TicketAIAssistanceSummarizeJob, type: :job do
 
     context 'when error is raised' do
       before do
-        allow_any_instance_of(Service::Ticket::AIAssistance::Summarize)
+        allow(Service::Ticket::AIAssistance::Summarize)
           .to receive(:execute)
           .and_raise(StandardError, 'Something went wrong')
       end

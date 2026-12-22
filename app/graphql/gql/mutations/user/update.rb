@@ -16,14 +16,16 @@ module Gql::Mutations
     private
 
     def update(user, input)
-      user_data = input.to_h
+      user_data = Gql::Types::Input::UserInputType.merge_object_attribute_values!(input.to_h)
 
       set_core_workflow_information(user_data, ::User, 'edit')
-      Service::User::FilterPermissionAssignments.new(current_user: context.current_user).execute(user_data: user_data)
+      Service::User::FilterPermissionAssignments.with_current_user(context.current_user).execute(user_data: user_data)
 
       user.with_lock do
         user.update!(user_data)
       end
+
+      Service::User::NotifyPasswordChange.with_current_user(context.current_user).execute(user: user)
 
       user
     end

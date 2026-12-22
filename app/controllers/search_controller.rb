@@ -54,19 +54,18 @@ class SearchController < ApplicationController
       query = params[:query].try(:permit!)&.to_h || params[:query]
 
       if query.blank?
-        return Service::Search::Result.new({}, [])
+        Service::Search::Result[{}, []]
+      else
+        Service::Search
+          .execute(current_user:, query:, objects: search_result_objects, options: search_result_options)
       end
-
-      Service::Search
-        .new(current_user:, query:, objects: search_result_objects, options: search_result_options)
-        .execute
     end
   end
 
   def search_result_options
     {
       limit:            params[:limit] || 10,
-      ids:              params[:ids],
+      ids:              params[:ids].presence, # blank client input means no restriction
       offset:           params[:offset],
       sort_by:          Array(params[:sort_by]).compact_blank.presence,
       order_by:         Array(params[:order_by]).compact_blank.presence,

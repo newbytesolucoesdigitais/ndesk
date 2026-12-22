@@ -20,6 +20,7 @@ import TicketSidebarContent from '../TicketSidebarContent.vue'
 
 import TicketAccountedTime from './TicketSidebarInformationContent/TicketAccountedTime.vue'
 import TicketLinks from './TicketSidebarInformationContent/TicketLinks.vue'
+import TicketRelatedKnowledge from './TicketSidebarInformationContent/TicketRelatedKnowledge.vue'
 import TicketSubscribers from './TicketSidebarInformationContent/TicketSubscribers.vue'
 import TicketTags from './TicketSidebarInformationContent/TicketTags.vue'
 
@@ -27,7 +28,7 @@ const props = defineProps<TicketSidebarContentProps>()
 
 const persistentStates = defineModel<ObjectLike>({ required: true })
 
-const { ticket } = useTicketInformation()
+const { ticket, relatedKnowledge } = useTicketInformation()
 
 const ticketLinksInstance = useTemplateRef('ticket-links')
 
@@ -60,17 +61,6 @@ const actions = computed<MenuItem[]>(() => [
     onClick: () => openTicketHistoryFlyout(ticket.value!.id),
   },
   {
-    key: ticketMergeFlyoutName,
-    label: __('Merge'),
-    icon: 'merge',
-    show: () => isTicketAgent.value && isTicketEditable.value,
-    onClick: () =>
-      openTicketMergeFlyout({
-        ticket,
-        currentTaskbarTabId: props.context.currentTaskbarTabId,
-      }),
-  },
-  {
     key: ticketChangeCustomerFlyoutName,
     label: __('Change customer'),
     icon: 'user',
@@ -80,7 +70,36 @@ const actions = computed<MenuItem[]>(() => [
         ticket,
       }),
   },
+  {
+    key: ticketMergeFlyoutName,
+    label: __('Merge'),
+    icon: 'merge',
+    separatorTop: true,
+    show: () => isTicketAgent.value && isTicketEditable.value,
+    onClick: () =>
+      openTicketMergeFlyout({
+        ticket,
+        currentTaskbarTabId: props.context.currentTaskbarTabId,
+      }),
+  },
 ])
+
+const {
+  isKbActive,
+  linkedAnswerIds,
+  linkedAnswers,
+  targetType,
+  isLinkListLoading: isKnowledgeBaseLinkListLoading,
+  showAiSuggestedAnswers,
+  showRelevanceScore,
+  aiSuggestedAnswers,
+  isAiSuggestedAnswersLoading,
+  isAiSuggestedAnswersPending,
+  hasAiSuggestedAnswersError,
+  aiSuggestedAnswersErrorDetail,
+  retryAiSuggestedAnswersSearch,
+  refreshAiSuggestedAnswers,
+} = relatedKnowledge
 </script>
 
 <template>
@@ -112,9 +131,32 @@ const actions = computed<MenuItem[]>(() => [
       v-show="isTicketEditable || ticketLinksInstance?.hasLinks"
       id="ticket-links"
       v-model="persistentStates.collapseLinks"
-      :title="__('Links')"
+      :title="__('Related tickets')"
     >
       <TicketLinks ref="ticket-links" :ticket="ticket" :is-ticket-editable="isTicketEditable" />
+    </CommonSectionCollapse>
+
+    <CommonSectionCollapse
+      v-if="isKbActive && (isTicketEditable || linkedAnswers.length || aiSuggestedAnswers.length)"
+      id="ticket-ai-knowledge-base-answers"
+      v-model="persistentStates.collapseKnowledgeBase"
+      :title="__('Related knowledge')"
+    >
+      <TicketRelatedKnowledge
+        :linked-answers="linkedAnswers"
+        :linked-answer-ids="linkedAnswerIds"
+        :target-type="targetType"
+        :is-link-list-loading="isKnowledgeBaseLinkListLoading"
+        :show-ai-suggested-answers="showAiSuggestedAnswers"
+        :ai-suggested-answers="aiSuggestedAnswers"
+        :show-relevance-score="showRelevanceScore"
+        :is-ai-suggested-answers-loading="isAiSuggestedAnswersLoading"
+        :is-ai-suggested-answers-pending="isAiSuggestedAnswersPending"
+        :has-ai-suggested-answers-error="hasAiSuggestedAnswersError"
+        :ai-suggested-answers-error-detail="aiSuggestedAnswersErrorDetail"
+        @retry-ai-suggested-answers-search="retryAiSuggestedAnswersSearch"
+        @refresh-ai-suggested-answers="refreshAiSuggestedAnswers"
+      />
     </CommonSectionCollapse>
 
     <CommonSectionCollapse

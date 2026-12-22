@@ -52,13 +52,14 @@ class App.Ticket extends App.Model
   getState: ->
     type = App.TicketState.findNative(@state_id)
     stateType = App.TicketStateType.findNative(type.state_type_id)
+
+    # if ticket is escalated, state is 'escalating' regardless of state type
+    if @escalation_at && new Date( Date.parse(@escalation_at) ) < new Date
+      return 'escalating'
+
     state = 'closed'
     if stateType.name is 'new' || stateType.name is 'open'
       state = 'open'
-
-      # if ticket is escalated, overwrite state
-      if @escalation_at && new Date( Date.parse(@escalation_at) ) < new Date
-        state = 'escalating'
     else if stateType.name is 'pending reminder'
       state = 'pending'
 
@@ -78,10 +79,12 @@ class App.Ticket extends App.Model
   iconTitle: ->
     type = App.TicketState.findNative(@state_id)
     stateType = App.TicketStateType.findNative(type.state_type_id)
-    if stateType.name is 'pending reminder' && @pending_time && new Date( Date.parse(@pending_time) ) < new Date
-      return "#{App.i18n.translateInline(type.displayName())} - #{App.i18n.translateInline('reached')}"
+
+    # escalation takes precedence, consistent with getState()
     if @escalation_at && new Date( Date.parse(@escalation_at) ) < new Date
       return "#{App.i18n.translateInline(type.displayName())} - #{App.i18n.translateInline('escalated')}"
+    if stateType.name is 'pending reminder' && @pending_time && new Date( Date.parse(@pending_time) ) < new Date
+      return "#{App.i18n.translateInline(type.displayName())} - #{App.i18n.translateInline('reached')}"
     App.i18n.translateInline(type.displayName())
 
   iconTextClass: ->
@@ -122,7 +125,7 @@ class App.Ticket extends App.Model
       when 'update.received_merge'
         App.i18n.translateContent('Another ticket was merged into ticket |%s|', item.title)
       else
-        "Unknow action for (#{@objectDisplayName()}/#{item.type}), extend activityMessage() of model."
+        "Unknown action for (#{@objectDisplayName()}/#{item.type}), extend activityMessage() of model."
 
   # apply macro
   @macro: (params) ->
@@ -195,8 +198,8 @@ class App.Ticket extends App.Model
         for articleKey, aricleValue of content
           params.article[articleKey] = aricleValue
 
-      # perform AI agent, notification or distribution changes later
-      else if attributes[0] is 'ai' or attributes[0] is 'notification' or attributes[0] is 'distribution'
+      # perform AI agent, notification, checklist or distribution changes later
+      else if ['ai', 'notification', 'checklist', 'distribution'].includes(attributes[0])
         params.ticket['macro.perform_changes'] ||= []
         params.ticket['macro.perform_changes'].push "#{attributes[0]}.#{attributes[1]}"
 

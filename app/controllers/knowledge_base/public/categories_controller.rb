@@ -3,13 +3,12 @@
 class KnowledgeBase::Public::CategoriesController < KnowledgeBase::Public::BaseController
   skip_before_action :load_kb, only: :forward_root
 
+  # An empty listing is not a missing page: #load_kb already required a knowledge base translated to
+  #   the browsed locale, so its root exists there even while nothing is translated to it yet. The
+  #   view renders that as its empty state.
   def index
-    @categories     = categories_filter(@knowledge_base.categories.root)
+    @categories     = categories_filter(@knowledge_base.categories.root, @knowledge_base)
     @object_locales = find_locales(@knowledge_base)
-
-    authorize(@categories, policy_class: Controllers::KnowledgeBase::Public::CategoriesControllerPolicy)
-  rescue Pundit::NotAuthorizedError
-    raise ActiveRecord::RecordNotFound
   end
 
   def show
@@ -17,9 +16,9 @@ class KnowledgeBase::Public::CategoriesController < KnowledgeBase::Public::BaseC
 
     render_alternatives && return if @object.nil? || !policy(@object).show_public?
 
-    @categories     = categories_filter(@object.children)
+    @categories     = categories_filter(@object.children, @object)
     @object_locales = find_locales(@object)
-    @answers        = answers_filter(@object.answers)
+    @answers        = answers_filter(@object.answers, @object)
 
     render :index
   end

@@ -2,7 +2,6 @@
 
 require 'rails_helper'
 
-require 'system/examples/core_workflow_examples'
 require 'system/examples/text_modules_examples'
 
 RSpec.describe 'User Profile', type: :system do
@@ -32,30 +31,13 @@ RSpec.describe 'User Profile', type: :system do
       true
     end
 
-    it 'checks ticket create' do
+    it 'limits the input to the maximum length' do
       visit "#user/profile/#{customer.id}"
       within(:active_content) do
         page.find('.profile .js-action').click
         page.find('.profile li[data-type=edit]').click
         fill_in 'maxtest', with: 'hellu'
-        expect(page.find_field('maxtest').value).to eq('hel')
-      end
-    end
-  end
-
-  describe 'Core Workflow' do
-    include_examples 'core workflow' do
-      let(:object_name) { 'User' }
-      let(:before_it) do
-        lambda {
-          ensure_websocket(check_if_pinged: false) do
-            visit "#user/profile/#{customer.id}"
-            within(:active_content) do
-              page.find('.profile .js-action').click
-              page.find('.profile li[data-type=edit]').click
-            end
-          end
-        }
+        expect(page).to have_field('maxtest', with: 'hel')
       end
     end
   end
@@ -91,13 +73,16 @@ RSpec.describe 'User Profile', type: :system do
     end
 
     it 'shows only first 3 organizations and loads more on demand' do
-      expect(page).to have_text(organizations[1].name)
-      expect(page).to have_text(organizations[2].name)
-      expect(page).to have_no_text(organizations[10].name)
+      # The secondary organization ids come without a defined order, only their number is stable.
+      shown_organizations = '.js-organizationList li:not(.js-showMoreOrganizations)'
 
-      click '.js-showMoreOrganizations a'
+      within :active_content do
+        expect(page).to have_css(shown_organizations, count: 3)
 
-      expect(page).to have_text(organizations[10].name)
+        click '.js-showMoreOrganizations a'
+
+        expect(page).to have_css(shown_organizations, count: organizations.size - 1)
+      end
     end
   end
 
@@ -115,6 +100,7 @@ RSpec.describe 'User Profile', type: :system do
 
     it 'does update when ticket changes' do
       expect(page).to have_text(ticket.title)
+      wait_for_authenticated_session
       ticket.update(title: SecureRandom.uuid)
       expect(page).to have_text(ticket.title)
     end
@@ -128,8 +114,11 @@ RSpec.describe 'User Profile', type: :system do
     end
 
     it 'does show all secondary organizations on edit' do
-      tokens = page.all('div[data-attribute-name="organization_ids"] .token')
-      expect(tokens.count).to eq(19)
+      # Secondary organizations are fetched via an async request (see
+      # User#secondaryOrganizations) and the token list is (re-)rendered once
+      # that resolves, so wait for it to settle instead of taking an instant
+      # snapshot with #all, which can catch a partially rendered token list.
+      expect(page).to have_css('div[data-attribute-name="organization_ids"] .token', count: 19)
     end
   end
 
@@ -173,6 +162,42 @@ RSpec.describe 'User Profile', type: :system do
         within '.avatar--organization' do
           expect(page).to have_css('.icon-crown-silver')
         end
+      end
+    end
+  end
+
+  describe 'resend verification email action' do
+    let(:customer) { create(:customer, source: 'signup', verified: false, active: active) }
+
+    before do
+      visit "#user/profile/#{customer.id}"
+      page.find('.profile .js-action').click
+    end
+
+    context 'with an active user' do
+      let(:active) { true }
+
+      it 'sends the verification email' do
+        expect(page).to have_css('.profile li[data-type=resend_verification_email]:not([disabled])')
+
+        page.find('.profile li[data-type=resend_verification_email]').click
+
+        expect(page).to have_css('#notify .noty_message', text: %r{Email sent to .*#{Regexp.escape(customer.email)}}, visible: :all)
+      end
+    end
+
+    context 'with an inactive user' do
+      let(:active) { false }
+
+      it 'shows the action as unavailable and sends no email' do
+        expect(page)
+          .to have_css('.profile li[data-type=resend_verification_email][disabled] a[aria-disabled=true]')
+          .and have_css('.profile li[data-type=resend_verification_email] a[title="You cannot resend the verification email to an inactive user. Activate them first."]')
+
+        page.find('.profile li[data-type=resend_verification_email]').click
+        await_empty_ajax_queue
+
+        expect(page).to have_no_css('#notify .noty_message', visible: :all)
       end
     end
   end

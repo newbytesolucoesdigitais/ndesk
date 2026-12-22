@@ -16,7 +16,6 @@ import { useTicketCreate } from '#shared/entities/ticket/composables/useTicketCr
 import { useTicketCreateArticleType } from '#shared/entities/ticket/composables/useTicketCreateArticleType.ts'
 import { useTicketCreateView } from '#shared/entities/ticket/composables/useTicketCreateView.ts'
 import { useTicketFormOrganizationHandler } from '#shared/entities/ticket/composables/useTicketFormOrganizationHandler.ts'
-import { useTicketSignature } from '#shared/entities/ticket/composables/useTicketSignature.ts'
 import type { TicketFormData } from '#shared/entities/ticket/types.ts'
 import { useUserQuery } from '#shared/entities/user/graphql/queries/user.api.ts'
 import { defineFormSchema } from '#shared/form/defineFormSchema.ts'
@@ -41,7 +40,7 @@ const router = useRouter()
 
 // TODO: Add meta header with selected ticket create article type.
 
-const { canSubmit, form, node, isDirty, formSubmit } = useForm()
+const { canSubmit, form, node, isDirty, formSubmit, values } = useForm()
 
 const {
   multiStepPlugin,
@@ -73,6 +72,22 @@ const redirectAfterCreate = (internalId?: number) => {
 }
 
 const { createTicket, isTicketCustomer } = useTicketCreate(form, redirectAfterCreate)
+
+const submitTicket = async (formData: FormSubmitData<TicketFormData>) => {
+  const result = await createTicket(formData)
+
+  // After a failed mutation with field errors, navigate to the first step that
+  // contains an error so the user sees it without having to go back manually.
+  await nextTick()
+  const stepWithErrors = stepNames.value.find(
+    (stepName) => (allSteps.value[stepName]?.errorCount ?? 0) > 0,
+  )
+  if (stepWithErrors && stepWithErrors !== activeStep.value) {
+    setMultiStep(stepWithErrors)
+  }
+
+  return result
+}
 
 const getFormSchemaGroupSection = (
   stepName: string,
@@ -122,7 +137,7 @@ const ticketTitleSection = getFormSchemaGroupSection(
     {
       name: 'title',
       required: true,
-      object: EnumObjectManagerObjects.Ticket,
+      entity: EnumObjectManagerObjects.Ticket,
       screen: 'create_top',
       outerClass: '$reset formkit-outer w-full grow justify-center flex items-center flex-col',
       wrapperClass: '$reset formkit-disabled:opacity-30 flex w-full',
@@ -153,11 +168,22 @@ const ticketArticleTypeSection = getFormSchemaGroupSection(
     {
       if: '$existingAdditionalCreateNotes() && $getAdditionalCreateNote($values.articleSenderType) !== undefined',
       isLayout: true,
-      element: 'p',
-      attrs: {
-        class: 'my-10 text-base text-center text-yellow',
+      component: 'CommonAlert',
+      props: {
+        variant: 'warning',
       },
-      children: '$getAdditionalCreateNote($values.articleSenderType)',
+      children: [
+        {
+          isLayout: true,
+          element: 'div',
+          attrs: {
+            // We convert light weight markup
+            // The input is not sanitized and relies on the administrator to provide safe content
+            innerHTML: '$markup($t($getAdditionalCreateNote($values.articleSenderType)))',
+          },
+          children: '',
+        },
+      ],
     },
   ],
   true,
@@ -216,7 +242,7 @@ const ticketMetaInformationSection = getFormSchemaGroupSection(
         },
         {
           screen: 'create_top',
-          object: EnumObjectManagerObjects.Ticket,
+          entity: EnumObjectManagerObjects.Ticket,
           name: 'customer_id',
           value: customUserId ? Number(customUserId) : undefined,
           props: {
@@ -225,7 +251,7 @@ const ticketMetaInformationSection = getFormSchemaGroupSection(
         },
         {
           screen: 'create_top',
-          object: EnumObjectManagerObjects.Ticket,
+          entity: EnumObjectManagerObjects.Ticket,
         },
         // Because of the current field screen settings in the backend
         // seed we need to add this manually.
@@ -246,7 +272,7 @@ const ticketMetaInformationSection = getFormSchemaGroupSection(
       children: [
         {
           screen: 'create_middle',
-          object: EnumObjectManagerObjects.Ticket,
+          entity: EnumObjectManagerObjects.Ticket,
         },
       ],
     },
@@ -256,7 +282,7 @@ const ticketMetaInformationSection = getFormSchemaGroupSection(
       children: [
         {
           screen: 'create_bottom',
-          object: EnumObjectManagerObjects.Ticket,
+          entity: EnumObjectManagerObjects.Ticket,
         },
       ],
     },
@@ -280,7 +306,7 @@ const ticketArticleMessageSection = getFormSchemaGroupSection(
         {
           name: 'body',
           screen: 'create_top',
-          object: EnumObjectManagerObjects.TicketArticle,
+          entity: EnumObjectManagerObjects.TicketArticle,
           props: {
             meta: {
               mentionText: {
@@ -300,6 +326,7 @@ const ticketArticleMessageSection = getFormSchemaGroupSection(
                 organizationNodeName: 'organization_id',
               },
             },
+            signatureEnabled: computed(() => values.value.articleSenderType === 'email-out'),
           },
           triggerFormUpdater: false,
         },
@@ -352,10 +379,10 @@ const schemaData = reactive({
   allSteps,
   securityIntegration,
   existingAdditionalCreateNotes: () => {
-    return Object.keys(additionalCreateNotes).length > 0
+    return Object.keys(additionalCreateNotes.value).length > 0
   },
   getAdditionalCreateNote: (value: string) => {
-    return i18n.t(additionalCreateNotes.value[value])
+    return additionalCreateNotes.value[value]
   },
 })
 
@@ -415,8 +442,6 @@ onBeforeRouteLeave(async () => {
 
   return confirmed
 })
-
-const { signatureHandling } = useTicketSignature()
 
 const ticketDuplicateDetectionDialog = useDialog({
   name: 'duplicate-ticket-detection',
@@ -493,7 +518,6 @@ export default {
       :schema="formSchema"
       :handlers="[
         useTicketFormOrganizationHandler(),
-        signatureHandling('body'),
         useTicketDuplicateDetectionHandler(showTicketDuplicateDetectionDialog),
       ]"
       :flatten-form-groups="Object.keys(allSteps)"
@@ -501,8 +525,8 @@ export default {
       :change-fields="changedFields"
       :form-updater-id="EnumFormUpdaterId.FormUpdaterUpdaterTicketCreate"
       should-autofocus
-      use-object-attributes
-      @submit="createTicket($event as FormSubmitData<TicketFormData>)"
+      use-entity-attributes
+      @submit="submitTicket($event as FormSubmitData<TicketFormData>)"
     />
   </div>
   <footer

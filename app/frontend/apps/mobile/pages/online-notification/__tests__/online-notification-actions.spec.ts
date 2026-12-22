@@ -8,6 +8,7 @@ import { waitUntil } from '#tests/support/utils.ts'
 
 import { mockOnlineNotificationQuery } from '#shared/entities/online-notification/__tests__/mocks/online-notification-mocks.ts'
 import { OnlineNotificationDeleteDocument } from '#shared/entities/online-notification/graphql/mutations/delete.api.ts'
+import { OnlineNotificationDeleteAllDocument } from '#shared/entities/online-notification/graphql/mutations/deleteAll.api.ts'
 import { OnlineNotificationMarkAllAsSeenDocument } from '#shared/entities/online-notification/graphql/mutations/markAllAsSeen.api.ts'
 import { OnlineNotificationsDocument } from '#shared/entities/online-notification/graphql/queries/onlineNotifications.api.ts'
 import { OnlineNotificationsCountDocument } from '#shared/entities/online-notification/graphql/subscriptions/onlineNotificationsCount.api.ts'
@@ -20,6 +21,7 @@ const triggerNextOnlineNotificationCount = async (newCount = 0) => {
       onlineNotificationsCount: {
         __typename: 'OnlineNotificationsCountPayload',
         unseenCount: newCount,
+        unseenPushTags: [],
       },
     },
   })
@@ -90,15 +92,53 @@ describe('selecting a online notification', () => {
   })
 
   it('can mark all notification as read', async () => {
+    // The mutation returns no entries; the list refetches on the next count
+    //   update and reflects the server state.
+    let markedAll = false
+
+    const mockApi = mockGraphQLApi(OnlineNotificationsDocument).willBehave(() => ({
+      data: mockOnlineNotificationQuery(
+        markedAll
+          ? [{ seen: true }, { seen: true }, { seen: true }]
+          : [{ seen: false }, { seen: false }, { seen: true }],
+      ),
+    }))
+
+    const view = await visitView('/notifications')
+
+    await triggerNextOnlineNotificationCount(2)
+
+    await waitUntil(() => mockApi.calls.behave)
+
+    expect(view.getAllByLabelText('Notification read')).toHaveLength(1)
+
+    mockGraphQLApi(OnlineNotificationMarkAllAsSeenDocument).willResolve({
+      onlineNotificationMarkAllAsSeen: {
+        errors: null,
+        success: true,
+      },
+    })
+
+    await view.events.click(view.getByText('Mark all as read'))
+
+    markedAll = true
+
+    await triggerNextOnlineNotificationCount(0)
+
+    await waitUntil(() => view.getAllByLabelText('Notification read').length === 3)
+
+    expect(view.container).not.toHaveTextContent('Mark all as read')
+  })
+
+  it('can clear all notifications', async () => {
     const mockApi = mockGraphQLApi(OnlineNotificationsDocument).willResolve(
       mockOnlineNotificationQuery([
         {
-          seen: false,
+          id: '111',
+          seen: true,
         },
         {
-          seen: false,
-        },
-        {
+          id: '222',
           seen: true,
         },
       ]),
@@ -106,37 +146,55 @@ describe('selecting a online notification', () => {
 
     const view = await visitView('/notifications')
 
-    await triggerNextOnlineNotificationCount(2)
-
     await waitUntil(() => mockApi.calls.resolve)
 
-    expect(view.getAllByLabelText('Notification read')).toHaveLength(1)
+    expect(view.getAllByText('Ticket Title', { exact: false })).toHaveLength(2)
 
-    mockGraphQLApi(OnlineNotificationMarkAllAsSeenDocument).willResolve({
-      onlineNotificationMarkAllAsSeen: {
+    const deleteAllApi = mockGraphQLApi(OnlineNotificationDeleteAllDocument).willResolve({
+      onlineNotificationDeleteAll: {
         errors: null,
-        onlineNotifications: [
-          {
-            id: '1',
-            seen: true,
-            __typename: 'OnlineNotification',
-          },
-          {
-            id: '2',
-            seen: true,
-            __typename: 'OnlineNotification',
-          },
-        ],
+        success: true,
       },
     })
 
-    await view.events.click(view.getByText('Mark all as read'))
+    await view.events.click(view.getByText('Clear all'))
 
-    expect(view.getAllByLabelText('Notification read')).toHaveLength(3)
+    expect(view.getByText('Clear all notifications')).toBeInTheDocument()
 
-    await triggerNextOnlineNotificationCount(0)
+    await view.events.click(view.getByRole('button', { name: 'Delete all' }))
 
-    expect(view.container).not.toHaveTextContent('Mark all as read')
+    await waitUntil(() => deleteAllApi.calls.resolve)
+
+    expect(deleteAllApi.calls.resolve).toBe(1)
+  })
+
+  it('does not clear all notifications when the confirmation is cancelled', async () => {
+    const mockApi = mockGraphQLApi(OnlineNotificationsDocument).willResolve(
+      mockOnlineNotificationQuery([
+        {
+          id: '111',
+          seen: true,
+        },
+      ]),
+    )
+
+    const view = await visitView('/notifications')
+
+    await waitUntil(() => mockApi.calls.resolve)
+
+    const deleteAllApi = mockGraphQLApi(OnlineNotificationDeleteAllDocument).willResolve({
+      onlineNotificationDeleteAll: {
+        errors: null,
+        success: true,
+      },
+    })
+
+    await view.events.click(view.getByText('Clear all'))
+
+    await view.events.click(view.getByRole('button', { name: 'Cancel' }))
+
+    expect(deleteAllApi.calls.resolve).toBe(0)
+    expect(view.getAllByText('Ticket Title', { exact: false })).toHaveLength(1)
   })
 
   it('can not mark notification without relation behind (no longer permission) as read', async () => {
@@ -165,13 +223,7 @@ describe('selecting a online notification', () => {
     mockGraphQLApi(OnlineNotificationMarkAllAsSeenDocument).willResolve({
       onlineNotificationMarkAllAsSeen: {
         errors: null,
-        onlineNotifications: [
-          {
-            id: '2',
-            seen: true,
-            __typename: 'OnlineNotification',
-          },
-        ],
+        success: true,
       },
     })
 

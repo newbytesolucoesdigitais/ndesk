@@ -1,8 +1,12 @@
 # Copyright (C) 2012-2026 Zammad Foundation, https://zammad-foundation.org/
 
 require 'rails_helper'
+require 'models/concerns/has_audit_logs_examples'
 
 RSpec.describe ObjectManager::Attribute, type: :model do
+  it_behaves_like 'HasAuditLogs', update_attribute: 'display', update_value: 'Some updated display' do
+    subject { create(:object_manager_attribute_text) }
+  end
 
   describe 'callbacks' do
     context 'for setting default values on local data options' do
@@ -90,11 +94,19 @@ RSpec.describe ObjectManager::Attribute, type: :model do
       end
     end
 
-    %w[priority state note].each do |existing_attribute|
+    %w[note].each do |existing_attribute|
+      it "rejects '#{existing_attribute}' which is used and reserved" do
+        expect do
+          described_class.add attributes_for :object_manager_attribute_text, name: existing_attribute
+        end.to raise_error(ActiveRecord::RecordInvalid, "Validation failed: Name #{existing_attribute} is a reserved word, Name #{existing_attribute} already exists")
+      end
+    end
+
+    %w[priority state ai_action].each do |existing_attribute|
       it "rejects '#{existing_attribute}' which is used" do
         expect do
           described_class.add attributes_for :object_manager_attribute_text, name: existing_attribute
-        end.to raise_error(ActiveRecord::RecordInvalid, "Validation failed: Name #{existing_attribute} already exists")
+        end.to raise_error(ActiveRecord::RecordInvalid, "Validation failed: Name #{existing_attribute} is a reserved word")
       end
     end
 
@@ -497,6 +509,34 @@ RSpec.describe ObjectManager::Attribute, type: :model do
       end
     end
 
+    context 'when adding custom sorted hash options' do
+      let(:attribute) do
+        {
+          object:        'Ticket',
+          name:          'test_sorted',
+          display:       'Test sorted',
+          data_type:     'select',
+          data_option:   {
+            default:    '',
+            null:       true,
+            customsort: 'on',
+            options:    { 'zz' => 'Last', 'a' => 'First' },
+          },
+          active:        true,
+          screens:       {},
+          position:      20,
+          created_by_id: 1,
+          updated_by_id: 1,
+        }
+      end
+
+      it 'stores them as array in the given order' do
+        described_class.add(attribute)
+
+        expect(described_class.get(object: 'Ticket', name: 'test_sorted').data_option[:options]).to eq([{ 'name' => 'Last', 'value' => 'zz' }, { 'name' => 'First', 'value' => 'a' }])
+      end
+    end
+
     context 'when adding a json field' do
       let(:expected_attributes) do
         {
@@ -557,6 +597,113 @@ RSpec.describe ObjectManager::Attribute, type: :model do
 
       it 'raises an error' do
         expect { described_class.remove(object: 'Ticket', name: 'test5') }.to raise_error(RuntimeError, 'Ticket.test5 is referenced by Overview: Test Overview and thus cannot be deleted!')
+      end
+    end
+  end
+
+  describe '#public_data_option' do
+    let(:attribute) do
+      build(:object_manager_attribute_autocompletion_ajax_external_data_source).tap do |attribute|
+        attribute.data_option.merge!(
+          'http_basic_auth_username'         => 'user',
+          'http_basic_auth_password'         => 'secret',
+          'http_basic_auth_password_confirm' => 'secret',
+          'bearer_token_auth'                => 'token',
+          'verify_ssl'                       => false,
+        )
+      end
+    end
+
+    it 'strips the external data source credentials', :aggregate_failures do
+      expect(attribute.public_data_option.keys)
+        .not_to include('search_url', 'search_result_list_key', 'search_result_value_key', 'search_result_label_key', 'http_basic_auth_username', 'http_basic_auth_password', 'http_basic_auth_password_confirm', 'bearer_token_auth', 'verify_ssl')
+
+      expect(attribute.public_data_option).to include('null' => true)
+    end
+
+    it 'keeps the stored data option untouched' do
+      expect { attribute.public_data_option }.not_to change(attribute, :data_option)
+    end
+  end
+
+  describe 'changing an existing multiselect attribute', db_strategy: :reset do
+    let(:attribute) { create(:object_manager_attribute_multiselect) }
+
+    before do
+      attribute
+      described_class.migration_execute
+    end
+
+    # Changing the maxlength of an attribute whose column is already in place
+    #   flags it for migration, so this goes through change_column rather than
+    #   add_column - the path an admin takes editing an existing attribute.
+    it 'migrates the already added column' do
+      changed = attribute.attributes.deep_symbolize_keys.except(:data_option_new)
+      changed[:data_option] = attribute.data_option.merge('maxlength' => 100)
+
+      described_class.add(changed)
+
+      expect { described_class.migration_execute }.not_to raise_error
+    end
+  end
+
+  describe 'ticket attribute columns', :aggregate_failures do
+    context 'with a text attribute', db_strategy: :reset do
+      before { attribute }
+
+      let(:attribute) do
+        attribute = create(:object_manager_attribute_text)
+        described_class.migration_execute
+
+        attribute
+      end
+      let(:ticket) { create(:ticket) }
+
+      it 'stores a value in the added column' do
+        ticket.update(attribute.name => 'Bazinga!')
+        expect(ticket.reload).to have_attributes(attribute.name => 'Bazinga!')
+      end
+
+      it 'drops the column of a removed attribute' do
+        ticket.update!(attribute.name => 'Bazinga!')
+
+        attribute_name = attribute.name
+        described_class.remove(
+          object: 'Ticket',
+          name:   attribute_name
+        )
+        described_class.migration_execute
+        expect(ticket.reload.attributes).not_to include(attribute_name)
+      end
+    end
+
+    describe 'set unexpected defaults', db_strategy: :reset do
+      before { attribute }
+
+      let(:attribute) do
+        attribute = create(:object_manager_attribute_text, data_option: { type: 'text', maxlength: 100, default: false })
+        described_class.migration_execute
+
+        attribute
+      end
+      let(:ticket) { create(:ticket) }
+
+      it 'is successful' do
+        expect(ticket.attributes[attribute.name]).to eq('f')
+      end
+    end
+
+    # https://github.com/zammad/zammad/issues/5666
+    describe 'external data attribute is initialized correctly', db_strategy: :reset do
+      let(:attribute) { create(:object_manager_attribute_autocompletion_ajax_external_data_source) }
+
+      it 'initializes with the correct value' do
+        attribute
+        described_class.migration_execute
+
+        ticket = build(:ticket)
+
+        expect(ticket.attributes[attribute.name]).to eq({})
       end
     end
   end

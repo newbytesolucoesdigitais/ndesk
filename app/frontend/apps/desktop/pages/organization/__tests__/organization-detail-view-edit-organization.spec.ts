@@ -7,7 +7,7 @@ import { visitView } from '#tests/support/components/visitView.ts'
 import { mockPermissions } from '#tests/support/mock-permissions.ts'
 
 import { mockFormUpdaterQuery } from '#shared/components/Form/graphql/queries/formUpdater.mocks.ts'
-import { mockObjectManagerFrontendAttributesQuery } from '#shared/entities/object-attributes/graphql/queries/objectManagerFrontendAttributes.mocks.ts'
+import { mockObjectManagerFrontendAttributesQuery } from '#shared/entities/core/attributes/graphql/queries/objectManagerFrontendAttributes.mocks.ts'
 import { waitForOrganizationUpdateMutationCalls } from '#shared/entities/organization/graphql/mutations/update.mocks.ts'
 import { mockOrganizationQuery } from '#shared/entities/organization/graphql/queries/organization.mocks.ts'
 import type { Organization } from '#shared/graphql/types.ts'
@@ -58,7 +58,7 @@ const visitOrganizationView = async () => {
   const view = await visitView(`/organizations/${organization.internalId}`)
 
   const main = view.getByRole('main')
-  const header = within(main).getByTestId('organization-detail-top-bar')
+  const header = within(main).getByTestId('organization-detail-top-bar-full-details')
 
   return { view, main, header }
 }
@@ -96,11 +96,11 @@ describe('Organization Detail View - Edit Organization', () => {
       formUpdater: FormUpdaterOrganization(),
     })
 
-    const { view } = await visitOrganizationView()
+    const { view, header } = await visitOrganizationView()
 
-    await view.events.click(view.getByRole('button', { name: 'Action menu button' }))
+    await view.events.click(within(header).getByRole('button', { name: 'Additional actions' }))
 
-    const popover = await view.findByRole('region', { name: 'Action menu button' })
+    const popover = await view.findByRole('region', { name: 'Additional actions' })
 
     await view.events.click(within(popover).getByRole('button', { name: 'Edit' }))
 

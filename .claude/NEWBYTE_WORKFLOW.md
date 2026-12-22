@@ -62,11 +62,15 @@ Estes arquivos existem no workspace mas nao devem ser commitados:
 - **NUNCA** commitar ou fazer push direto na `newbyte-stable` — trabalho sempre na branch da feature
 - Preferir commits novos a amend
 
-## Frontend — SOMENTE o app legacy
+## Frontend — o trabalho é no app legacy
 
 - **Todo trabalho de UI é no app legacy** (`app/assets/javascripts` e `app/assets/stylesheets`) — CoffeeScript/Spine.js, servido na raiz `/`.
-- **NUNCA trabalhar nos apps Vue** (`app/frontend/apps/desktop` e `app/frontend/apps/mobile`). Eles são código oficial do upstream Zammad (a migração do desktop pra Vue, servida em `/desktop` e `/mobile`) e o NDesk **não** os usa nem customiza.
-- Ignorar as mencoes aos apps Vue no `AGENTS.md` / CLAUDE.md — sao boilerplate herdado do upstream.
+- Os apps Vue (`app/frontend/apps/desktop` e `app/frontend/apps/mobile`) são código oficial do upstream. **Não criar features neles.**
+- **Exceções mantidas de propósito**, porque o celular é redirecionado para `/mobile` e qualquer um abre `/desktop` pela URL:
+  - **resposta só por telefone:** e-mail e nota ocultos nos plugins (`apps: []`) e botão de telefone em `useArticleReply.ts`,
+    `ArticleReply.vue` e `FloatingToolbar.vue`;
+  - **logos** da New Byte;
+  - **recusa do lote da distribuição**, no GraphQL que o `/desktop` usa (`Service::Ticket::Bulk::DispatchUpdate`).
 
 ## Compatibilidade de Browser
 
@@ -320,3 +324,33 @@ Arquivos modificados:
   `spec/jobs/trigger_webhook_job/record_payload/ticket_spec.rb`,
   `spec/lib/validations/verify_perform_rules_validator_spec.rb`, `spec/models/system_report_spec.rb`,
   `spec/models/user_spec.rb`
+
+### 2026-12-18 - branch chore/zammad-7.3.1 (NDESK-75)
+
+**Branch**: `chore/zammad-7.3.1`
+
+Alteracoes:
+
+- **Zammad 7.0.0 → 7.3.1**, pela ADR 0002 (`docs/adr/`). Spec e plano em `docs/plans/2026-12-18-atualizar-zammad-7.3.1*`.
+- **Audio**: o download do 7.3.1 e em streaming e ignora `Range`; o suporte voltou em `has_download.rb`. De quebra, a
+  resposta parcial passa a ter CSP e `nosniff`, e `bytes=-N` devolve o fim do arquivo (antes devolvia o comeco).
+- **CSP**: allowlist do NChat e `media-src blob:` mantidas sobre a politica nova.
+- **Throttle**: leitura de corpo JSON dentro de `RackAttackSetup`.
+- **Apps Vue**: o botao de resposta do 7.3.1 abre nota, que escondemos; agora abre telefone. O cliente volta a ter botao.
+- **Distribuicao**: o lote do GraphQL grava ticket por ticket, entao a recusa passou para antes do disparo.
+- **Lote no `/desktop`**: a mutation do 7.3.1 nao pede `errors`, entao a recusa da distribuicao aparecia como sucesso. Vale
+  para o painel e para arrastar ate a macro. A mensagem diz quais tickets faltam, entre os que o agente pode ler.
+- **Rascunho de nota ou e-mail nos apps Vue**: o campo de canal novo aceita qualquer valor. A troca para telefone e feita no
+  servidor (`FormUpdater::ApplyValue::ArticleType`), sem mexer na visibilidade: nota interna continua interna.
+- **Resposta comecada na tela classica**: o 7.3.1 guarda sempre a visibilidade na Aba, vazia para o cliente, e o `/desktop`
+  nao conseguia enviar. O servidor converte em sim ou nao (`FormUpdater::ApplyValue::ArticleVisibility`).
+- **Erros**: `Exceptions::UnprocessableEntity` virou `UnprocessableContent`, e a chave JSON `unprocessable_entity` virou
+  `unprocessable_content`. As telas classicas da distribuicao liam a chave antiga e perderiam o aviso fixo.
+- **Colecoes da Taskbar (defeito que ja existia em producao)**: o login pela tela apagava as Colecoes, porque
+  `taskbar:init` dispara antes de o TaskManager terminar de montar a lista de Abas. Agora compara com as Abas persistidas.
+- **Player de audio**: o 7.3.1 redesenha o artigo inteiro quando o tempo contabilizado muda. Com audio no artigo, so as
+  celulas do tempo sao trocadas, e o player mantem posicao, velocidade e volume.
+- **CI**: Node 24, Vitest so no projeto `unit` e sem o job Minitest (o 7.3.1 apagou `test/unit`).
+  O PostgreSQL do CI deixou de ser Alpine, que nao tem regra de idioma e joga titulos com acento para depois do Z. Em
+  producao (se for Alpine), isso aparece na base de conhecimento, so em conteudo novo: o existente mantem a ordem manual.
+- **CD**: smoke test em `/api/v1/signshow`, porque `/getting_started` passou a exigir `admin.wizard`.

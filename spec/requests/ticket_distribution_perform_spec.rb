@@ -23,7 +23,7 @@ RSpec.describe 'Ticket distribution action in the perform', :aggregate_failures,
 
       expect { post '/api/v1/jobs', params:, as: :json }.not_to change(Job, :count)
 
-      expect(response).to have_http_status(:unprocessable_entity)
+      expect(response).to have_http_status(:unprocessable_content)
       expect(json_response['error_human']).to eq('The ticket distribution action can only be used in macros and triggers.')
     end
   end
@@ -38,7 +38,7 @@ RSpec.describe 'Ticket distribution action in the perform', :aggregate_failures,
     it 'refuses to save a trigger with the action out of the format until the action is removed or fixed' do
       put "/api/v1/triggers/#{trigger.id}", params: { active: false }, as: :json
 
-      expect(response).to have_http_status(:unprocessable_entity)
+      expect(response).to have_http_status(:unprocessable_content)
       expect(json_response['error_human']).to eq("The required 'perform' value for distribution.ticket_distribution, value is missing!")
       expect(trigger.reload.active).to be(true)
 

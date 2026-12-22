@@ -1,6 +1,7 @@
 # Copyright (C) 2012-2026 Zammad Foundation, https://zammad-foundation.org/
 
 require 'rails_helper'
+require 'models/concerns/has_audit_logs_examples'
 require 'models/application_model_examples'
 require 'models/concerns/has_xss_sanitized_note_examples'
 require 'models/concerns/has_timeplan_examples'
@@ -8,6 +9,19 @@ require 'models/concerns/touches_perform_references_examples'
 
 RSpec.describe Job, type: :model do
   subject(:job) { create(:job) }
+
+  it_behaves_like 'HasAuditLogs', update_attribute: 'name', update_value: 'Some updated name'
+
+  describe 'audit log ignored attributes' do
+    before { Setting.set('system_init_done', true) }
+
+    it 'creates no audit log entry for scheduler bookkeeping updates' do
+      job
+
+      expect { job.update!(running: true, last_run_at: Time.zone.now, pid: '1234') }
+        .not_to change(AuditLog.where(auditable_type: 'Job'), :count)
+    end
+  end
 
   it_behaves_like 'ApplicationModel', can_assets: { selectors: %i[condition perform] }
   it_behaves_like 'HasXssSanitizedNote', model_factory: :job
@@ -207,6 +221,57 @@ RSpec.describe Job, type: :model do
               expect { nonmatching_ticket.reload }.not_to raise_error
             end
           end
+
+          describe 'use case: adding a checklist template', current_user_id: 1 do
+            let(:template) { create(:checklist_template, items: ['Template item 1', 'Template item 2']) }
+            let(:perform)  { { 'checklist.add_from_template' => { 'checklist_template_id' => template.id.to_s } } }
+
+            it 'adds the checklist to matching tickets only' do
+              job.run
+
+              expect(matching_ticket.reload.checklist).to have_attributes(name: template.name, created_by_id: 1)
+              expect(matching_ticket.checklist.sorted_items.map(&:text)).to eq(['Template item 1', 'Template item 2'])
+              expect(nonmatching_ticket.reload.checklist).to be_nil
+            end
+
+            context 'when the checklist write fails validation on one of the tickets' do
+              let!(:rejecting_ticket) { create(:ticket, state: Ticket::State.lookup(name: 'new'), created_at: 3.days.ago) }
+
+              before do
+                allow(Checklist).to receive(:add_from_template!).and_wrap_original do |original, ticket, template, **options|
+                  if ticket == rejecting_ticket
+                    ticket.errors.add(:base, 'rejected the checklist')
+                    raise ActiveRecord::RecordInvalid, ticket
+                  end
+
+                  original.call(ticket, template, **options)
+                end
+              end
+
+              it 'skips that ticket, serves the others and finishes the run' do
+                job.run
+
+                expect(rejecting_ticket.reload.checklist).to be_nil
+                expect(matching_ticket.reload.checklist).to be_present
+                expect(job.reload).to have_attributes(running: false, last_run_at: be_present)
+              end
+            end
+          end
+
+          describe 'use case: selecting tickets by checklist presence', current_user_id: 1 do
+            let(:condition) { { 'ticket.checklist_existing' => { 'operator' => 'is', 'value' => 'true' } } }
+
+            before do
+              create(:checklist, ticket: matching_ticket)
+              create(:checklist, :empty, ticket: nonmatching_ticket)
+            end
+
+            it 'performs changes on tickets with a non-empty checklist only' do
+              expect { job.run }
+                .to change { matching_ticket.reload.state }
+                .and not_change { nonmatching_ticket.reload.state }
+            end
+          end
         end
 
         context 'and not due yet' do
@@ -253,7 +318,7 @@ RSpec.describe Job, type: :model do
       end
 
       context 'when job has pre_condition:current_user.id in selector' do
-        let!(:matching_ticket) { create(:ticket, owner_id: 1) }
+        let!(:matching_ticket)    { create(:ticket, owner_id: 1) }
         let!(:nonmatching_ticket) { create(:ticket, owner_id: create(:agent).id) }
 
         let(:condition) do
@@ -279,6 +344,48 @@ RSpec.describe Job, type: :model do
             .and not_change { nonmatching_ticket.reload.state }
         end
 
+      end
+
+      # Regression: a Job with a pending-state perform but no ticket.pending_time
+      # (e.g. created before the validator was introduced) must still execute.
+      # The internal saves that update running/last_run_at must not re-validate
+      # job configuration and abort the run.
+      context 'when perform sets a pending state without ticket.pending_time (legacy record)' do
+        subject(:job) do
+          build(:job, :always_on, perform: pending_perform).tap { |j| j.save!(validate: false) }
+        end
+
+        let(:pending_perform) do
+          { 'ticket.state_id' => { 'value' => Ticket::State.by_category(:pending).first.id.to_s } }
+        end
+
+        it 'does not raise an error' do
+          expect { job.run(true) }.not_to raise_error
+        end
+
+        it 'updates last_run_at after execution' do
+          expect { job.run(true) }.to change { job.reload.last_run_at }
+        end
+      end
+    end
+
+    describe '#runnable_on_demand?' do
+      subject(:job) { create(:job, active: false) }
+
+      it 'is true for an inactive job without time slots' do
+        expect(job).to be_runnable_on_demand
+      end
+
+      it 'is false while the job is running' do
+        job.update_columns(running: true, last_run_at: 1.minute.ago)
+
+        expect(job).not_to be_runnable_on_demand
+      end
+
+      it 'is true again when the running flag is stuck for over a day' do
+        job.update_columns(running: true, last_run_at: 2.days.ago)
+
+        expect(job).to be_runnable_on_demand
       end
     end
 

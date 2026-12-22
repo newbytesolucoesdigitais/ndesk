@@ -10,6 +10,7 @@ class Sequencer::Unit::Import::Freshdesk::ObjectAttribute::Config < Sequencer::U
 
   def process
     if !data_type
+      logger.info { "Skipping. Unsupported field type '#{resource['type']}' for field '#{resource['name']}'." }
       state.provide(:action, :skipped)
       return
     end
@@ -55,13 +56,6 @@ class Sequencer::Unit::Import::Freshdesk::ObjectAttribute::Config < Sequencer::U
 
   def data_type
     @data_type ||= DATA_TYPE_MAP[resource['type']]
-
-    if !@data_type
-      Rails.logger.debug { "The custom field type '#{resource['type']}' cannot be mapped to an internal field, skipping." }
-      return
-    end
-
-    @data_type
   end
 
   def data_option
@@ -122,33 +116,34 @@ class Sequencer::Unit::Import::Freshdesk::ObjectAttribute::Config < Sequencer::U
   end
 
   def screens
+    return ticket_screens if model_class.to_s == 'Ticket'
+
     {
-      view: {
-        '-all-' => {
-          shown: true,
-          null:  true,
-        },
-        Customer: {
-          shown: false,
-          null:  true,
-        },
-      },
-      edit: {
-        '-all-' => {
-          shown: true,
-          null:  true,
-        },
-        Customer: {
-          shown: false,
-          null:  true,
-        },
-      }
+      create: { '-all-' => { shown: true } },
+      edit:   { '-all-' => { shown: true } },
+      view:   { '-all-' => { shown: true } },
+    }
+  end
+
+  def ticket_screens
+    customer = {
+      shown: resource['customers_can_edit'] ? true : false,
+      null:  resource['required_for_customers'] ? false : true,
+    }
+    agent = {
+      shown: true,
+      null:  resource['required_for_agents'] ? false : true,
+    }
+
+    {
+      create_middle: { 'ticket.agent' => agent, 'ticket.customer' => customer },
+      edit:          { 'ticket.agent' => agent, 'ticket.customer' => customer },
     }
   end
 
   def options
-    resource['choices'].each_with_object({}) do |choice, result|
-      result[choice] = choice
+    resource['choices'].to_h do |choice|
+      [choice, choice]
     end
   end
 end

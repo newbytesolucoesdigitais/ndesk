@@ -10,6 +10,7 @@ import { getIdFromGraphQLId } from '#shared/graphql/utils.ts'
 import type { ObjectWithId } from '#shared/types/utils.ts'
 import { edgesToArray } from '#shared/utils/helpers.ts'
 
+import CommonLoader from '#desktop/components/CommonLoader/CommonLoader.vue'
 import CommonAdvancedTable from '#desktop/components/CommonTable/CommonAdvancedTable.vue'
 import CommonTableSkeleton from '#desktop/components/CommonTable/Skeleton/CommonTableSkeleton.vue'
 
@@ -31,68 +32,71 @@ const { goToItem, goToItemLinkColumn, loadMore, resort, storageKeyId } = useList
 </script>
 
 <template>
-  <div v-if="loading && !loadingNewPage">
-    <slot name="loading">
-      <CommonTableSkeleton data-test-id="table-skeleton" :rows="skeletonLoadingCount" />
-    </slot>
-  </div>
+  <CommonLoader :loading="loading">
+    <template #skeleton>
+      <CommonTableSkeleton
+        :columns="headers.length"
+        :load-more="loadingNewPage"
+        :rows="skeletonLoadingCount"
+      />
+    </template>
 
-  <template v-else-if="!loading && !items.length">
-    <slot name="empty-list" />
-  </template>
+    <slot v-if="!loading && !items.length" name="empty-list" />
 
-  <div v-else-if="items.length">
-    <CommonAdvancedTable
-      :caption="caption"
-      :object="EnumObjectManagerObjects.User"
-      :headers="headers"
-      :order-by="orderBy"
-      :order-direction="orderDirection"
-      :group-by="groupBy"
-      :reached-scroll-top="reachedScrollTop"
-      :scroll-container="scrollContainer"
-      :attribute-extensions="{
-        login: {
-          columnPreferences: {
-            link: goToItemLinkColumn,
-          },
-        },
-        organization_ids: {
-          headerPreferences: {
-            noSorting: true,
-          },
-        },
-      }"
-      :items="items"
-      :total-items="totalCount"
-      :storage-key-id="storageKeyId"
-      :max-items="maxItems"
-      :is-sorting="resorting"
-      @load-more="loadMore"
-      @click-row="goToItem"
-      @sort="resort"
-    >
-      <template #column-cell-organization_ids="{ item, isRowSelected }">
-        <CommonLabel
-          v-tooltip.truncate="
-            edgesToArray(item.secondaryOrganizations as OrganizationConnection)
-              .map((organization) => organization.name)
-              .join(', ') || '-'
-          "
-          class="block! truncate text-gray-100! group-hover:text-black! group-focus-visible:text-white! group-active:text-white! dark:text-neutral-400! group-hover:dark:text-white!"
-          :class="[
-            {
-              'text-black! dark:text-white!': isRowSelected,
+    <div v-else-if="items.length">
+      <CommonAdvancedTable
+        :caption="caption"
+        :entity="EnumObjectManagerObjects.User"
+        :headers="headers"
+        :disable-relation-sorting="disableRelationSorting"
+        :order-by="orderBy"
+        :order-direction="orderDirection"
+        :group-by="groupBy"
+        :reached-scroll-top="reachedScrollTop"
+        :scroll-container="scrollContainer"
+        :attribute-extensions="{
+          login: {
+            columnPreferences: {
+              link: goToItemLinkColumn,
             },
-          ]"
-        >
-          {{
-            edgesToArray(item.secondaryOrganizations as OrganizationConnection)
-              .map((organization) => organization.name)
-              .join(', ') || '-'
-          }}
-        </CommonLabel>
-      </template>
-    </CommonAdvancedTable>
-  </div>
+          },
+          organization_ids: {
+            headerPreferences: {
+              noSorting: true,
+            },
+          },
+        }"
+        :items="items"
+        :total-items-count="totalCount"
+        :storage-key-id="storageKeyId"
+        :max-items="maxItems"
+        :is-sorting="resorting"
+        @load-more="loadMore"
+        @click-row="goToItem"
+        @sort="resort"
+      >
+        <template #column-cell-organization_ids="{ item, isRowSelected }">
+          <CommonLabel
+            v-tooltip.truncate="
+              edgesToArray(item.secondaryOrganizations as OrganizationConnection)
+                .map((organization) => organization.name)
+                .join(', ') || '-'
+            "
+            class="block! truncate text-normal! group-hover:text-contrast! group-focus-visible:text-white! group-active:text-white!"
+            :class="[
+              {
+                'text-contrast!': isRowSelected,
+              },
+            ]"
+          >
+            {{
+              edgesToArray(item.secondaryOrganizations as OrganizationConnection)
+                .map((organization) => organization.name)
+                .join(', ') || '-'
+            }}
+          </CommonLabel>
+        </template>
+      </CommonAdvancedTable>
+    </div>
+  </CommonLoader>
 </template>

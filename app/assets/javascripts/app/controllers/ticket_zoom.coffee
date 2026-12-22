@@ -141,11 +141,9 @@ class App.TicketZoom extends App.Controller
           )
     )
 
-  load: (data, local = false, newTicketRaw = undefined) =>
+  load: (data, local = false) =>
     @previousTicketRaw = @currentTicketRaw
     @currentTicketRaw  = data.assets.Ticket[@ticket_id]
-
-    return if newTicketRaw
 
     view       = @ticket?.currentView()
     readable   = @ticket?.userGroupAccess('read')
@@ -166,6 +164,7 @@ class App.TicketZoom extends App.Controller
 
     attributes_to_ignore_for_notify = [
       'ai_agent_running',
+      'ai_summary_enabled',
       'updated_by_id',
       'updated_at',
     ]
@@ -276,6 +275,14 @@ class App.TicketZoom extends App.Controller
   url: =>
     "#ticket/zoom/#{@ticket_id}"
 
+  # Opened from a deep link, e. g. a badge of the overview popover. A rendered sidebar
+  #   switches right away, one that is still to come picks the tab up from its state.
+  activateSidebarTab: (name) =>
+    return if !name
+
+    @sidebarState.active = name
+    @sidebarWidget?.toggleTab(name)
+
   show: (params) =>
 
     # if controller is not active, then delay the fetch
@@ -367,6 +374,10 @@ class App.TicketZoom extends App.Controller
     @shown                   = true
     @last_ticket_article_ids = @ticket_article_ids
     @last_article_id         = article_id
+
+  # The flagged articles of unprocessable emails are shown as warning boxes only.
+  articleViewIds: =>
+    _.difference(@ticket_article_ids, App.TicketZoomEmailUnprocessable.flaggedArticleIds(@ticket_article_ids))
 
   setPosition: (position) =>
     @$('.main').scrollTop(position)
@@ -633,12 +644,18 @@ class App.TicketZoom extends App.Controller
         ticket_id: @ticket_id
       )
 
+      @emailUnprocessable = new App.TicketZoomEmailUnprocessable(
+        el:                 elLocal.find('.js-emailUnprocessable')
+        ticket_article_ids: @ticket_article_ids
+      )
+
       @articleView = new App.TicketZoomArticleView(
         ticket:             @ticket
         el:                 elLocal.find('.ticket-article')
         ui:                 @
         highlighter:        @highlighter
-        ticket_article_ids: @ticket_article_ids
+        ticket_article_ids: @articleViewIds()
+        time_accountings:   @time_accountings
         form_id:            @form_id
       )
 
@@ -675,8 +692,12 @@ class App.TicketZoom extends App.Controller
 
     # show article
     else
-      @articleView.execute(
+      @emailUnprocessable.execute(
         ticket_article_ids: @ticket_article_ids
+      )
+      @articleView.execute(
+        ticket_article_ids: @articleViewIds()
+        time_accountings:   @time_accountings
       )
 
     if @sidebarWidget
@@ -871,6 +892,8 @@ class App.TicketZoom extends App.Controller
     if _.isEmpty(contentKeys)
       delete articleDiff.type
       delete articleDiff.internal
+    else
+      articleDiff.internal = currentParams.article.internal
 
     {
       ticket:  @forRemoveMeta(App.Utils.formDiff(currentParams.ticket, currentStore.ticket))
@@ -1192,7 +1215,7 @@ class App.TicketZoom extends App.Controller
         # reset form after save
         @reset()
 
-        @load(data, false, true)
+        @load(data, false)
 
         if @sidebarWidget
           @sidebarWidget.commit()
@@ -1227,7 +1250,7 @@ class App.TicketZoom extends App.Controller
           msg:  details.error_human || details.error || error || __('Saving failed.')
 
         # the distribution refusal stays until it is closed, other errors fade out
-        if settings?.responseJSON?.unprocessable_entity in ['ticket_distribution.complexity_missing', 'ticket_distribution.invalid_mode']
+        if settings?.responseJSON?.unprocessable_content in ['ticket_distribution.complexity_missing', 'ticket_distribution.invalid_mode']
           notice.sticky = true
         else
           notice.timeout = 2000
@@ -1462,7 +1485,26 @@ class TicketZoomRouter extends App.ControllerPermanent
       show:       true
     )
 
+    return if !params.sidebar_tab
+
+    # An already running task keeps its params, so the tab is handed to the controller
+    #   itself - directly if it exists, otherwise as soon as its worker has started.
+    App.TaskManager.ensureWorker("Ticket-#{@ticket_id}", (worker) ->
+      worker.activateSidebarTab(params.sidebar_tab)
+    )
+
+    # The task has taken the tab over, so the link is dropped from the address bar instead
+    #   of ending up in the browser history - like the desktop view drops its query
+    #   parameter. 'Spine.Route' hears of a hash change through its event only, so its
+    #   path has to be corrected along with it.
+    return if !window.history
+
+    url = "#ticket/zoom/#{@ticket_id}"
+    window.history.replaceState(null, null, url)
+    Spine.Route.path = url.replace(/^#/, '')
+
 App.Config.set('ticket/zoom/number/:ticket_number', TicketZoomRouter, 'Routes')
 App.Config.set('ticket/zoom/:ticket_id', TicketZoomRouter, 'Routes')
 App.Config.set('ticket/zoom/:ticket_id/nav/:nav', TicketZoomRouter, 'Routes')
+App.Config.set('ticket/zoom/:ticket_id/sidebar/:sidebar_tab', TicketZoomRouter, 'Routes')
 App.Config.set('ticket/zoom/:ticket_id/:article_id', TicketZoomRouter, 'Routes')

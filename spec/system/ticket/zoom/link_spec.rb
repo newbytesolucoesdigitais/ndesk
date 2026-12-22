@@ -15,7 +15,7 @@ RSpec.describe 'Ticket zoom > Add Link action', type: :system do
 
       shared_examples 'adding link to target ticket' do
         it 'adds link to target ticket' do
-          click('.js-add', text: 'Add Link')
+          click('.js-add-related-ticket', text: '+ Link')
 
           in_modal do
             fill_in 'ticket_number', with: ticket_number
@@ -45,6 +45,28 @@ RSpec.describe 'Ticket zoom > Add Link action', type: :system do
         let(:search_term) { Setting.get('ticket_hook') + target_ticket.number }
 
         it_behaves_like 'adding link to target ticket'
+      end
+    end
+
+    context 'when source ticket is linked to itself' do
+      let(:source_ticket) { create(:ticket, group: Group.find_by(name: 'Users')) }
+
+      before do
+        visit "#ticket/zoom/#{source_ticket.id}"
+      end
+
+      it 'does not add the link' do
+        click('.js-add-related-ticket', text: '+ Link')
+
+        in_modal do
+          fill_in 'ticket_number', with: source_ticket.number
+
+          click '.js-submit'
+
+          expect(page).to have_css('.alert--danger', text: 'An object cannot be linked to itself.')
+        end
+
+        expect(Link.list(link_object: 'Ticket', link_object_value: source_ticket.id)).to be_blank
       end
     end
   end

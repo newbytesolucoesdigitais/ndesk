@@ -53,7 +53,7 @@ class CreateBase < ActiveRecord::Migration[4.2]
       t.integer :created_by_id,                   null: false
       t.timestamps limit: 3, null: false
     end
-    add_index :users, [:login], unique: true
+    add_index :users, 'LOWER(login)', unique: true, name: 'index_users_on_login'
     add_index :users, [:email]
     # add_index :users, [:email], unique: => true
     add_index :users, [:organization_id]
@@ -93,7 +93,7 @@ class CreateBase < ActiveRecord::Migration[4.2]
       t.integer :created_by_id,                    null: false
       t.timestamps limit: 3, null: false
     end
-    add_index :signatures, [:name], unique: true
+    add_index :signatures, 'LOWER(name)', unique: true, name: 'index_signatures_on_name'
     add_foreign_key :signatures, :users, column: :created_by_id
     add_foreign_key :signatures, :users, column: :updated_by_id
 
@@ -132,7 +132,10 @@ class CreateBase < ActiveRecord::Migration[4.2]
       t.integer :created_by_id,                     null: false
       t.timestamps limit: 3, null: false
     end
-    add_index :groups, [:name], unique: true
+    add_index :groups, 'LOWER(name)', unique: true, name: 'index_groups_on_name'
+    add_index :groups, :parent_id
+    add_index :groups, [:email_address_id]
+    add_index :groups, [:signature_id]
     add_foreign_key :groups, :signatures
     add_foreign_key :groups, :email_addresses
     add_foreign_key :groups, :users, column: :created_by_id
@@ -149,7 +152,7 @@ class CreateBase < ActiveRecord::Migration[4.2]
       t.integer :created_by_id,                     null: false
       t.timestamps limit: 3, null: false
     end
-    add_index :roles, [:name], unique: true
+    add_index :roles, 'LOWER(name)', unique: true, name: 'index_roles_on_name'
     add_foreign_key :roles, :users, column: :created_by_id
     add_foreign_key :roles, :users, column: :updated_by_id
 
@@ -181,7 +184,7 @@ class CreateBase < ActiveRecord::Migration[4.2]
       t.integer :created_by_id,                     null: false
       t.timestamps limit: 3,   null: false
     end
-    add_index :organizations, [:name], unique: true
+    add_index :organizations, 'LOWER(name)', unique: true, name: 'index_organizations_on_name'
     add_index :organizations, [:domain]
     add_foreign_key :users, :organizations
     add_foreign_key :organizations, :users, column: :created_by_id
@@ -248,6 +251,7 @@ class CreateBase < ActiveRecord::Migration[4.2]
       t.string  :name,                limit: 255, null: false
       t.string  :dir,                 limit: 9,   null: false, default: 'ltr'
       t.boolean :active,                          null: false, default: true
+      t.string  :translation_files_checksum, limit: 64, null: true
       t.timestamps limit: 3, null: false
     end
     add_index :locales, [:locale], unique: true
@@ -348,6 +352,7 @@ class CreateBase < ActiveRecord::Migration[4.2]
       t.timestamps limit: 3, null: false
     end
     add_index :tag_items, [:name_downcase]
+    add_index :tag_items, [:name], unique: true, name: 'index_tag_items_on_name'
 
     create_table :tags do |t|
       t.references :tag_item,                       null: false
@@ -358,6 +363,7 @@ class CreateBase < ActiveRecord::Migration[4.2]
     end
     add_index :tags, [:o_id]
     add_index :tags, [:tag_object_id]
+    add_index :tags, %i[tag_item_id tag_object_id o_id], unique: true
     add_foreign_key :tags, :tag_items
     add_foreign_key :tags, :tag_objects
     add_foreign_key :tags, :users, column: :created_by_id
@@ -370,8 +376,9 @@ class CreateBase < ActiveRecord::Migration[4.2]
     end
     add_index :recent_views, [:o_id]
     add_index :recent_views, [:created_by_id]
-    add_index :recent_views, [:created_at]
     add_index :recent_views, [:recent_view_object_id]
+    add_index :recent_views, [:updated_at], order: { updated_at: :desc }
+    add_index :recent_views, %i[o_id recent_view_object_id created_by_id], name: 'index_recent_views_on_object_and_user', unique: true
     add_foreign_key :recent_views, :object_lookups, column: :recent_view_object_id
     add_foreign_key :recent_views, :users, column: :created_by_id
 
@@ -534,6 +541,7 @@ class CreateBase < ActiveRecord::Migration[4.2]
       t.integer :type_lookup_id,                null: false
       t.integer :user_id,                       null: false
       t.boolean :seen,                          null: false, default: false
+      t.jsonb   :meta,                          null: false, default: {}
       t.integer :updated_by_id,                 null: false
       t.integer :created_by_id,                 null: false
       t.timestamps limit: 3, null: false
@@ -542,9 +550,16 @@ class CreateBase < ActiveRecord::Migration[4.2]
     add_index :online_notifications, [:seen]
     add_index :online_notifications, [:created_at]
     add_index :online_notifications, [:updated_at]
+    add_index :online_notifications, %i[user_id created_at]
     add_foreign_key :online_notifications, :users
     add_foreign_key :online_notifications, :users, column: :created_by_id
     add_foreign_key :online_notifications, :users, column: :updated_by_id
+
+    create_table :online_notification_standalones do |t|
+      t.jsonb 'data', null: false, default: {}
+      t.string 'kind', null: false
+      t.timestamps limit: 3, null: false
+    end
 
     create_table :schedulers do |t|
       t.string :name,                     limit: 250,   null: false
@@ -563,7 +578,7 @@ class CreateBase < ActiveRecord::Migration[4.2]
       t.integer :created_by_id,                         null: false
       t.timestamps limit: 3, null: false
     end
-    add_index :schedulers, [:name], unique: true
+    add_index :schedulers, 'LOWER(name)', unique: true, name: 'index_schedulers_on_name'
     add_foreign_key :schedulers, :users, column: :created_by_id
     add_foreign_key :schedulers, :users, column: :updated_by_id
 
@@ -580,7 +595,7 @@ class CreateBase < ActiveRecord::Migration[4.2]
       t.integer :created_by_id,                       null: false
       t.timestamps limit: 3, null: false
     end
-    add_index :calendars, [:name], unique: true
+    add_index :calendars, 'LOWER(name)', unique: true, name: 'index_calendars_on_name'
     add_foreign_key :calendars, :users, column: :created_by_id
     add_foreign_key :calendars, :users, column: :updated_by_id
 
@@ -604,6 +619,17 @@ class CreateBase < ActiveRecord::Migration[4.2]
     add_index :user_devices, [:created_at]
     add_foreign_key :user_devices, :users
 
+    create_table :push_subscriptions do |t|
+      t.references :user,             null: false
+      t.string  :endpoint,             limit: 2000, null: false
+      t.string  :p256dh,               limit: 200, null: false
+      t.string  :auth,                 limit: 100, null: false
+      t.timestamps limit: 3, null: false
+    end
+    add_index :push_subscriptions, [:user_id]
+    add_index :push_subscriptions, [:endpoint], unique: true
+    add_foreign_key :push_subscriptions, :users
+
     create_table :external_credentials do |t|
       t.string :name
       t.string :credentials, limit: 2500, null: false
@@ -615,12 +641,12 @@ class CreateBase < ActiveRecord::Migration[4.2]
       t.string :name,                         limit: 200,   null: false
       t.string :display,                      limit: 200,   null: false
       t.string :data_type,                    limit: 100,   null: false
-      t.text :data_option,                    limit: 800.kilobytes + 1,  null: true
-      t.text :data_option_new,                limit: 800.kilobytes + 1,  null: true
+      t.jsonb :data_option,                   null: false, default: {}
+      t.jsonb :data_option_new,               null: false, default: {}
       t.boolean :editable,                                  null: false, default: true
       t.boolean :internal,                                  null: false, default: false
       t.boolean :active,                                    null: false, default: true
-      t.string :screens,                      limit: 2000,  null: true
+      t.jsonb :screens,                       null: false, default: {}
       t.boolean :to_create,                                 null: false, default: false
       t.boolean :to_migrate,                                null: false, default: false
       t.boolean :to_delete,                                 null: false, default: false
@@ -646,10 +672,12 @@ class CreateBase < ActiveRecord::Migration[4.2]
       t.datetime :failed_at, limit: 3          # Set when all retries have failed (actually, by default, the record is deleted instead)
       t.string   :locked_by                    # Who is working on this object (if locked)
       t.string   :queue                        # The name of the queue this job is in
+      t.string   :active_job_id                # The ActiveJob job_id extracted from handler, used for lookups instead of `handler LIKE`
       t.timestamps limit: 3, null: false
     end
 
     add_index :delayed_jobs, %i[priority run_at], name: 'delayed_jobs_priority'
+    add_index :delayed_jobs, :active_job_id
 
     create_table :external_syncs do |t|
       t.string  :source,                 limit: 100,  null: false
@@ -698,7 +726,9 @@ class CreateBase < ActiveRecord::Migration[4.2]
     end
     add_index :cti_logs, [:call_id], unique: true
     add_index :cti_logs, [:direction]
-    add_index :cti_logs, [:from]
+    add_index :cti_logs, "regexp_replace(\"from\", '\\D', '', 'g')", name: 'index_cti_logs_on_from_digits'
+    add_index :cti_logs, [:created_at]
+    add_index :cti_logs, [:queue]
 
     create_table :cti_caller_ids do |t|
       t.string     :caller_id,              limit: 100, null: false
@@ -715,6 +745,7 @@ class CreateBase < ActiveRecord::Migration[4.2]
     add_index :cti_caller_ids, %i[caller_id user_id]
     add_index :cti_caller_ids, %i[object o_id]
     add_index :cti_caller_ids, %i[object o_id level user_id caller_id], name: 'index_cti_caller_ids_on_object_o_id_level_user_id_caller_id'
+    add_index :cti_caller_ids, [:user_id]
     add_foreign_key :cti_caller_ids, :users
 
     create_table :stats_stores do |t|
@@ -738,11 +769,14 @@ class CreateBase < ActiveRecord::Migration[4.2]
       t.column :ip,                   :string, limit: 50,    null: true
       t.column :request,              :text,                 null: false
       t.column :response,             :text,                 null: false
+      t.column :related_object_type,  :string, limit: 100,   null: true
+      t.column :related_object_id,    :integer,              null: true
       t.column :updated_by_id,        :integer,              null: true
       t.column :created_by_id,        :integer,              null: true
       t.timestamps limit: 3, null: false
     end
     add_index :http_logs, [:facility]
+    add_index :http_logs, %i[related_object_type related_object_id]
     add_index :http_logs, [:created_by_id]
     add_index :http_logs, [:created_at]
     add_foreign_key :http_logs, :users, column: :created_by_id
@@ -789,6 +823,7 @@ class CreateBase < ActiveRecord::Migration[4.2]
       t.timestamps limit: 3, null: false
     end
     add_index :mentions, %i[mentionable_id mentionable_type user_id], unique: true, name: 'index_mentions_mentionable_user'
+    add_index :mentions, [:user_id]
     add_foreign_key :mentions, :users, column: :created_by_id
     add_foreign_key :mentions, :users, column: :updated_by_id
     add_foreign_key :mentions, :users, column: :user_id
@@ -814,17 +849,17 @@ class CreateBase < ActiveRecord::Migration[4.2]
       t.column :created_by_id,        :integer,                null: false
       t.timestamps limit: 3, null: false
     end
-    add_index :jobs, [:name], unique: true
+    add_index :jobs, 'LOWER(name)', unique: true, name: 'index_jobs_on_name'
     add_foreign_key :jobs, :users, column: :created_by_id
     add_foreign_key :jobs, :users, column: :updated_by_id
 
     create_table :core_workflows do |t|
       t.string :name,                     limit: 100, null: false
       t.string :object,                   limit: 100, null: true
-      t.text   :preferences,              limit: 500.kilobytes + 1, null: true
-      t.text   :condition_saved,          limit: 500.kilobytes + 1, null: true
-      t.text   :condition_selected,       limit: 500.kilobytes + 1, null: true
-      t.text   :perform,                  limit: 500.kilobytes + 1, null: true
+      t.jsonb  :preferences,              null: false, default: {}
+      t.jsonb  :condition_saved,          null: false, default: {}
+      t.jsonb  :condition_selected,       null: false, default: {}
+      t.jsonb  :perform,                  null: false, default: {}
       t.boolean :active,                  null: false, default: true
       t.boolean :stop_after_match,        null: false, default: false
       t.boolean :changeable,              null: false, default: true
@@ -833,7 +868,7 @@ class CreateBase < ActiveRecord::Migration[4.2]
       t.integer :created_by_id,           null: false
       t.timestamps limit: 3, null: false
     end
-    add_index :core_workflows, [:name], unique: true
+    add_index :core_workflows, 'LOWER(name)', unique: true, name: 'index_core_workflows_on_name'
     add_foreign_key :core_workflows, :users, column: :created_by_id
     add_foreign_key :core_workflows, :users, column: :updated_by_id
 
@@ -846,7 +881,7 @@ class CreateBase < ActiveRecord::Migration[4.2]
       t.integer :created_by_id,           null: false
       t.timestamps limit: 3, null: false
     end
-    add_index :ldap_sources, [:name], unique: true
+    add_index :ldap_sources, 'LOWER(name)', unique: true, name: 'index_ldap_sources_on_name'
     add_foreign_key :ldap_sources, :users, column: :created_by_id
     add_foreign_key :ldap_sources, :users, column: :updated_by_id
 
@@ -876,6 +911,7 @@ class CreateBase < ActiveRecord::Migration[4.2]
       t.timestamps limit: 3, null: false
     end
     add_index       :user_two_factor_preferences, %i[method user_id], unique: true
+    add_index       :user_two_factor_preferences, [:user_id]
     add_foreign_key :user_two_factor_preferences, :users, column: :user_id
     add_foreign_key :user_two_factor_preferences, :users, column: :created_by_id
     add_foreign_key :user_two_factor_preferences, :users, column: :updated_by_id
@@ -943,6 +979,9 @@ class CreateBase < ActiveRecord::Migration[4.2]
 
       t.timestamps limit: 3
     end
+    add_index :ai_analytics_runs, %i[triggered_by_type triggered_by_id], name: 'index_ai_analytics_runs_on_triggered_by'
+    add_index :ai_analytics_runs, [:locale_id]
+    add_index :ai_analytics_runs, [:regeneration_of_id]
 
     create_table :ai_stored_results do |t|
       t.string :identifier, null: false
@@ -962,6 +1001,8 @@ class CreateBase < ActiveRecord::Migration[4.2]
       t.index %i[identifier locale_id related_object_id related_object_type],
               unique: true,
               name:   'index_ai_stored_results_on_identifier_and_other'
+      t.index [:ai_analytics_run_id]
+      t.index [:locale_id]
     end
 
     create_table :ai_agents do |t|
@@ -981,7 +1022,7 @@ class CreateBase < ActiveRecord::Migration[4.2]
 
       t.timestamps limit: 3, null: false
 
-      t.index :name, unique: true
+      t.index 'LOWER(name)', unique: true, name: 'index_ai_agents_on_name'
       t.index :active
     end
 
@@ -999,7 +1040,9 @@ class CreateBase < ActiveRecord::Migration[4.2]
 
       t.timestamps limit: 3, null: false
 
-      t.index :name, unique: true
+      t.timestamp :analytics_stats_reset_at, limit: 3, null: true
+
+      t.index 'LOWER(name)', unique: true, name: 'index_ai_text_tools_on_name'
       t.index :active
     end
 
@@ -1023,6 +1066,48 @@ class CreateBase < ActiveRecord::Migration[4.2]
       t.timestamps limit: 3
 
       t.index %i[ai_analytics_run_id user_id], unique: true
+      t.index %i[ai_analytics_run_id created_at], name: 'index_ai_analytics_usages_on_run_id_and_created_at'
+      t.index [:user_id]
+    end
+
+    create_table :ai_provider_connections do |t|
+      t.string  :name,              limit: 250, null: false
+      t.string  :provider,          limit: 250, null: false
+      t.jsonb   :config,                        null: false, default: {}
+      t.boolean :default_chat,                  null: false, default: false
+      t.boolean :default_embedding,             null: false, default: false
+      t.boolean :default_ocr,                   null: false, default: false
+      t.jsonb   :status,                        null: false, default: {}
+
+      t.timestamps limit: 3
+
+      t.index 'LOWER(name)', unique: true, name: 'index_ai_provider_connections_on_name'
+      t.index :default_chat
+      t.index :default_embedding
+      t.index :default_ocr
+    end
+
+    create_table :ai_feature_providers do |t|
+      t.string :identifier, null: false
+
+      t.references :provider_connection, null: false, foreign_key: { to_table: :ai_provider_connections }
+
+      t.jsonb :options, null: false, default: {}
+
+      t.timestamps limit: 3
+
+      t.index :identifier, unique: true
+    end
+
+    create_table :ai_mcp_confirmations do |t|
+      t.string :request_id, limit: 36, null: false
+      t.string :action_digest, limit: 64, null: false
+      t.datetime :expires_at, limit: 3, null: false
+      t.datetime :consumed_at, limit: 3
+      t.timestamps limit: 3, null: false
+
+      t.index :request_id, unique: true
+      t.index :expires_at
     end
 
     create_table :recent_closes do |t|
@@ -1036,6 +1121,24 @@ class CreateBase < ActiveRecord::Migration[4.2]
               unique: true
 
       t.index :updated_at, order: { updated_at: :desc }
+      t.index [:user_id]
+    end
+
+    create_table :audit_logs do |t|
+      t.references :user, null: true, type: :integer
+      t.string :user_fullname, limit: 255, null: true
+      t.string :action_type, limit: 100, null: false
+      t.references :auditable, polymorphic: true, null: false, type: :integer
+      t.string :auditable_name, limit: 255, null: true
+      t.jsonb :value_from, null: false, default: {}
+      t.jsonb :value_to, null: false, default: {}
+      t.string :source_ip, limit: 50, null: true
+      t.jsonb :preferences, null: false, default: {}
+
+      t.timestamps limit: 3, null: false
+
+      t.index :action_type
+      t.index :created_at
     end
   end
 end

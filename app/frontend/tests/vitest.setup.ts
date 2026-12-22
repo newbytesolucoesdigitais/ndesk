@@ -1,16 +1,17 @@
 // Copyright (C) 2012-2026 Zammad Foundation, https://zammad-foundation.org/
 
 import { loadErrorMessages, loadDevMessages } from '@apollo/client/dev'
+import { cacheSizes } from '@apollo/client/utilities'
+import { setup as setupA11y, toBeAccessible } from '@sa11y/vitest'
 import * as domMatchers from '@testing-library/jest-dom/matchers'
 import { toBeDisabled } from '@testing-library/jest-dom/matchers'
 import { configure } from '@testing-library/vue'
-import { expect, vi } from 'vitest'
-import * as matchers from 'vitest-axe/matchers'
-import 'vitest-axe/extend-expect'
+import { expect, vi, type MatchersObject } from 'vitest'
 
 import { ServiceWorkerHelper } from '#shared/utils/testSw.ts'
 
 import * as assertions from './support/assertions/index.ts'
+import { ClipboardItemMock } from './support/mocks/clipboardItem.ts'
 
 import type { TestingLibraryMatchers } from '@testing-library/jest-dom/matchers'
 
@@ -19,9 +20,25 @@ import type { TestingLibraryMatchers } from '@testing-library/jest-dom/matchers'
 loadDevMessages()
 loadErrorMessages()
 
+// Specs assert on object identity across cache updates; with the default limits
+//  Apollo drops memoized results of large lists and hands out new objects.
+cacheSizes['inMemoryCache.executeSelectionSet'] = 1_000_000
+cacheSizes['inMemoryCache.executeSubSelectedArray'] = 1_000_000
+
 vi.hoisted(() => {
   globalThis.__ = (source) => {
     return source
+  }
+
+  // jsdom 30 generates the `CSS` namespace as a branded interface, so its
+  // `escape()` throws "'escape' called on an object that is not a valid
+  // instance of CSS" when called detached. The `css.escape` package (used by
+  // @testing-library/jest-dom's `toHaveFormValues`) captures `CSS.escape`
+  // unbound at import time, so bind it before any import can grab it – hence
+  // the hoisted block.
+  const { CSS } = globalThis
+  if (typeof CSS?.escape === 'function') {
+    CSS.escape = CSS.escape.bind(CSS)
   }
 })
 
@@ -29,7 +46,9 @@ window.sw = new ServiceWorkerHelper()
 
 configure({
   testIdAttribute: 'data-test-id',
-  asyncUtilTimeout: process.env.CI ? 30_000 : 1_000,
+  // Must stay below the outer `testTimeout` (vitest.config.mjs) with real margin — see
+  // tests/support/vitest-wrapper.ts for why equal values cause misleading failures.
+  asyncUtilTimeout: process.env.CI ? 20_000 : 1_000,
 })
 
 Object.defineProperty(window, 'fetch', {
@@ -70,6 +89,7 @@ Object.defineProperty(Node.prototype, 'getClientRects', {
 Object.defineProperty(Element.prototype, 'scroll', { value: vi.fn() })
 Object.defineProperty(Element.prototype, 'scrollBy', { value: vi.fn() })
 Object.defineProperty(Element.prototype, 'scrollIntoView', { value: vi.fn() })
+Object.defineProperty(Element.prototype, 'scrollTo', { value: vi.fn() })
 
 const descriptor = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'src')!
 
@@ -113,21 +133,13 @@ const IntersectionObserverMock = vi.fn(function () {
 globalThis.IntersectionObserver = IntersectionObserverMock as any
 
 // Mock ClipboardItem class by injecting it into the global namespace.
-globalThis.ClipboardItem = class {
-  constructor(
-    private data: Record<string, Blob | string | Promise<Blob | string>>,
-    private options: { presentationStyle: 'unspecified' | 'inline' | 'attachment' } = {
-      presentationStyle: 'unspecified',
-    },
-  ) {}
-} as any
+globalThis.ClipboardItem = ClipboardItemMock as any
 
 require.extensions['.css'] = () => ({})
 
-globalThis.requestAnimationFrame = (cb) => {
-  setTimeout(cb, 0)
-  return 0
-}
+globalThis.requestAnimationFrame = (cb) => setTimeout(cb, 0)
+
+globalThis.cancelAnimationFrame = (id) => clearTimeout(id)
 
 globalThis.scrollTo = vi.fn()
 globalThis.matchMedia = (media: string) => ({
@@ -262,10 +274,14 @@ afterEach((context) => {
   }
 })
 
-// Import the matchers for accessibility testing with aXe.
-expect.extend(matchers)
-expect.extend(assertions)
-expect.extend(domMatchers)
+setupA11y()
+// @sa11y/vitest still depends on older Vitest APIs, so keep explicit registration
+// until it officially supports Vitest 5.
+// https://github.com/salesforce/sa11y/blob/master/packages/vitest/package.json
+expect.extend({ toBeAccessible })
+
+expect.extend(assertions as unknown as MatchersObject)
+expect.extend(domMatchers as unknown as MatchersObject)
 
 expect.extend({
   // allow aria-disabled in toBeDisabled
@@ -285,18 +301,18 @@ expect.extend({
   },
 })
 
-process.on('uncaughtException', (e) => console.log('Uncaught Exception', e))
-process.on('unhandledRejection', (e) => console.log('Unhandled Rejection', e))
-
 declare module 'vitest' {
   interface TestContext {
     skipConsole: boolean
   }
 
-  interface Assertion<T = any>
-    extends matchers.AxeMatchers, TestingLibraryMatchers<typeof expect.stringContaining, T> {}
-  interface AsymmetricMatchersContaining
-    extends matchers.AxeMatchers, TestingLibraryMatchers<any, any> {}
+  interface Matchers<R, T> extends TestingLibraryMatchers<R, T> {
+    /**
+     * @param options - Allow passing custom rulesets
+     * @sa11y/preset-rule base, extend, full
+     */
+    toBeAccessible(options?: Parameters<typeof toBeAccessible>[1]): R
+  }
 }
 
 declare global {

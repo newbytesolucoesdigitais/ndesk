@@ -4,7 +4,10 @@ class ObjectManager::Attribute < ApplicationModel
   include HasDefaultModelUserRelations
 
   include ChecksClientNotification
+  include HasAuditLogs
   include CanSeed
+
+  self.audit_log_attributes_ignored = %i[to_create to_migrate to_delete to_config data_option_new position]
 
   DATA_TYPES = %w[
     input
@@ -27,6 +30,18 @@ class ObjectManager::Attribute < ApplicationModel
     user_permission
     group_permissions
     active
+  ].freeze
+
+  SENSITIVE_DATA_OPTIONS = %w[
+    search_url
+    search_result_list_key
+    search_result_value_key
+    search_result_label_key
+    http_basic_auth_username
+    http_basic_auth_password
+    http_basic_auth_password_confirm
+    bearer_token_auth
+    verify_ssl
   ].freeze
 
   RESERVED_NAMES = %w[
@@ -83,9 +98,9 @@ class ObjectManager::Attribute < ApplicationModel
 
   validates_with ObjectManager::Attribute::DataOptionValidator
 
-  store :screens
-  store :data_option
-  store :data_option_new
+  attribute :screens, :indifferent_json
+  attribute :data_option, :indifferent_json
+  attribute :data_option_new, :indifferent_json
 
   before_validation :set_base_options
 
@@ -685,16 +700,12 @@ to send no browser reload event, pass false
             null:  true
           )
         when %r{^(multiselect|multi_tree_select)$}
-          options = {
-            null:  true,
-            array: true,
-          }
-
           ActiveRecord::Migration.change_column(
             model.table_name,
             attribute.name,
             data_type,
-            options,
+            null:  true,
+            array: true
           )
         when 'autocompletion_ajax_external_data_source'
           ActiveRecord::Migration.change_column(
@@ -737,16 +748,12 @@ to send no browser reload event, pass false
           null:  true
         )
       when %r{^(multiselect|multi_tree_select)$}
-        options = {
-          null:  true,
-          array: true,
-        }
-
         ActiveRecord::Migration.add_column(
           model.table_name,
           attribute.name,
           data_type,
-          **options,
+          null:  true,
+          array: true
         )
       when 'autocompletion_ajax_external_data_source'
         ActiveRecord::Migration.add_column(
@@ -945,7 +952,7 @@ is certain attribute used by triggers, overviews or schedulers
     model.columns
   end
 
-  def check_name
+  def check_name(raise_error: true)
     return if !name
 
     if name.match?(%r{.+?_(id|ids)$}i)
@@ -971,21 +978,21 @@ is certain attribute used by triggers, overviews or schedulers
       errors.add(:name, __('%{name} is a reserved word'), name: name)
     end
 
-    # fixes issue #2236 - Naming an attribute "attribute" causes ActiveRecord failure
-    begin
-      ObjectLookup.by_id(object_lookup_id).constantize.instance_method_already_implemented? name
-    rescue ActiveRecord::DangerousAttributeError
-      errors.add(:name, __('%{name} is a reserved word'), name: name)
+    record = object_lookup.to_class.new
+
+    # https://github.com/zammad/zammad/issues/2236
+    # https://github.com/zammad/zammad/issues/6072
+    if new_record?
+      if record.respond_to?(name, true)
+        errors.add(:name, __('%{name} is a reserved word'), name: name)
+      end
+      if record.attributes.key?(name)
+        errors.add(:name, __('%{name} already exists'), name: name)
+      end
     end
 
-    record = model.constantize.new
-    if new_record? && (record.respond_to?(name.to_sym) || record.attributes.key?(name))
-      errors.add(:name, __('%{name} already exists'), name: name)
-    end
-
-    if errors.present?
-      raise ActiveRecord::RecordInvalid, self
-    end
+    raise ActiveRecord::RecordInvalid, self if raise_error && errors.present?
+    return false if errors.present?
 
     true
   end
@@ -1009,6 +1016,10 @@ is certain attribute used by triggers, overviews or schedulers
     %w[select tree_select multiselect multi_tree_select].include?(data_type)
   end
 
+  def public_data_option
+    data_option.except(*SENSITIVE_DATA_OPTIONS)
+  end
+
   private
 
   # when setting default values for boolean fields,
@@ -1023,6 +1034,16 @@ is certain attribute used by triggers, overviews or schedulers
     when 'autocompletion_ajax_external_data_source'
       local_data_option[:nulloption] = true if local_data_option[:nulloption].nil?
     end
+
+    customsort_options_to_array
+  end
+
+  # custom sorted hash options would lose their order in the jsonb column, the admin UI stores them as array
+  def customsort_options_to_array
+    return if local_data_option[:customsort] != 'on'
+    return if !local_data_option[:options].is_a?(Hash)
+
+    local_data_option[:options] = local_data_option[:options].map { |value, name| { 'name' => name, 'value' => value.to_s } }
   end
 
   def inactive_must_be_unused_by_references

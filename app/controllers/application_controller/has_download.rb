@@ -6,14 +6,80 @@ module ApplicationController::HasDownload
   def send_data(...)
     super
     set_null_csp
+    set_no_sniff
   end
 
   def send_file(...)
     super
     set_null_csp
+    set_no_sniff
   end
 
   private
+
+  def send_download_file(view_type)
+    store_file = download_file.store_file
+    bytesize   = store_file_bytesize!(store_file)
+    options    = { filename: download_file.filename, type: download_file.content_type, disposition: download_file.disposition }
+
+    resized_content = download_file.resized_content(view_type)
+    return send_data(resized_content, **options) if resized_content
+
+    # NDesk: the audio player seeks by byte range and Safari does not play without it.
+    response.headers['Accept-Ranges'] = 'bytes'
+    range = requested_byte_range(bytesize)
+    return send_byte_range(store_file, range, bytesize:, **options) if range
+
+    send_store_file(store_file, bytesize:, **options)
+  end
+
+  # Returns nil for a missing or malformed header, which is answered with the whole file.
+  def requested_byte_range(bytesize)
+    match = request.headers['Range'].to_s.match(%r{\Abytes=(\d*)-(\d*)\z})
+    return if !match || (match[1].empty? && match[2].empty?)
+    return ([bytesize - match[2].to_i, 0].max..(bytesize - 1)) if match[1].empty?
+
+    last = match[2].empty? ? bytesize - 1 : [match[2].to_i, bytesize - 1].min
+    (match[1].to_i..last)
+  end
+
+  def send_byte_range(store_file, range, bytesize:, **)
+    if range.none?
+      response.headers['Content-Range'] = "bytes */#{bytesize}"
+      return head :range_not_satisfiable
+    end
+
+    response.headers['Content-Range'] = "bytes #{range.first}-#{range.last}/#{bytesize}"
+    send_data(store_file.content.byteslice(range), status: :partial_content, **)
+  end
+
+  def send_store_file(store_file, filename:, type:, disposition:, bytesize: store_file_bytesize!(store_file))
+    send_streamed_body(::ApplicationController::HasDownload::StoreFileBody.new(store_file), bytesize:, filename:, type:, disposition:)
+  end
+
+  def store_file_bytesize!(store_file)
+    bytesize = store_file.stream_bytesize
+    return bytesize if bytesize
+
+    Rails.logger.error "Content of Store::File #{store_file.id} (#{store_file.provider}) is missing."
+    raise ActiveRecord::RecordNotFound
+  end
+
+  # Expects a file whose path is already deleted, so its data vanishes once the body closes it.
+  def send_tempfile(file, filename:, type:, disposition: 'attachment')
+    send_streamed_body(::ApplicationController::HasDownload::TempfileBody.new(file), bytesize: file.size, filename:, type:, disposition:)
+  end
+
+  # Emits the same instrumentation event as #send_data, so the download stays visible in the log.
+  def send_streamed_body(body, bytesize:, filename:, type:, disposition:)
+    ActiveSupport::Notifications.instrument('send_data.action_controller', filename:, type:, disposition:) do
+      send_file_headers!(filename:, type:, disposition:)
+      headers['Content-Length'] = bytesize.to_s
+      self.response_body = body
+      set_null_csp
+      set_no_sniff
+    end
+  end
 
   def file_id
     @file_id ||= params[:id]
@@ -38,5 +104,10 @@ module ApplicationController::HasDownload
       # diretiva preserva a postura SAMEORIGIN dos anexos servidos inline.
       p.frame_ancestors :self
     end
+  end
+
+  # Ask the browser to honor the sent content type instead of MIME-sniffing it.
+  def set_no_sniff
+    response.set_header('X-Content-Type-Options', 'nosniff')
   end
 end

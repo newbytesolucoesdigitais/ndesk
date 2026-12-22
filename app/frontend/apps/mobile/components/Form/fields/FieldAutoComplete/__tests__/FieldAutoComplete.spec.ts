@@ -74,7 +74,6 @@ const mockQueryResult = (input: { query: string; limit: number }): AutocompleteS
 
 const wrapperParameters = {
   form: true,
-  formField: true,
   router: true,
   dialog: true,
   store: true,
@@ -234,6 +233,45 @@ describe('Form - Field - AutoComplete - Query', () => {
     expect(selectOptions[0]).toHaveTextContent(testOptions[2].label)
   })
 
+  it('shows cached options immediately when repeating a search and refreshes them', async () => {
+    const wrapper = renderComponent(FormKit, {
+      ...wrapperParameters,
+      props: {
+        ...testProps,
+        debounceInterval: 0,
+      },
+    })
+
+    await wrapper.events.click(wrapper.getByLabelText('Select…'))
+    const filterElement = wrapper.getByRole('searchbox')
+
+    await wrapper.events.type(filterElement, 'a')
+    await waitFor(() => expect(wrapper.getByRole('option')).toHaveTextContent('Item A'))
+
+    await wrapper.events.clear(filterElement)
+    await wrapper.events.type(filterElement, 'b')
+    await waitFor(() => expect(wrapper.getByRole('option')).toHaveTextContent('Item B'))
+
+    const refreshedResult = mockQueryResult({ query: 'a', limit: 25 })
+    refreshedResult.autocompleteSearchUser[0].label = 'Item A refreshed'
+    let release = () => {}
+    const response = new Promise<{ data: AutocompleteSearchUserQuery }>((resolve) => {
+      release = () => resolve({ data: refreshedResult })
+    })
+    mockApi.willBehave(() => response)
+
+    try {
+      await wrapper.events.clear(filterElement)
+      await wrapper.events.type(filterElement, 'a')
+      await waitFor(() => expect(wrapper.getByRole('option')).toHaveTextContent('Item A'))
+      expect(wrapper.queryByText('Item A refreshed')).not.toBeInTheDocument()
+    } finally {
+      release()
+    }
+
+    await waitFor(() => expect(wrapper.getByRole('option')).toHaveTextContent('Item A refreshed'))
+  })
+
   it('replaces local options with selection', async () => {
     const wrapper = renderComponent(FormKit, {
       ...wrapperParameters,
@@ -364,6 +402,7 @@ describe('Form - Field - AutoComplete - Query', () => {
       ...wrapperParameters,
       props: {
         ...testProps,
+        options: testOptions,
         name: 'autocomplete',
         id: 'autocomplete',
         multiple: true,
@@ -374,13 +413,6 @@ describe('Form - Field - AutoComplete - Query', () => {
 
     await wrapper.events.click(wrapper.getByLabelText('Select…'))
 
-    const filterElement = wrapper.getByRole('searchbox')
-
-    expect(filterElement).toBeInTheDocument()
-
-    expect(wrapper.queryByText('Start typing to search…')).toBeInTheDocument()
-
-    await wrapper.events.type(filterElement, 'item')
     const selectOptions = wrapper.getAllByRole('option')
 
     expect(selectOptions).toHaveLength(3)
@@ -825,14 +857,14 @@ describe('Form - Field - AutoComplete - Features', () => {
     expect(selectOptions[0]).toHaveTextContent('Item D')
   })
 
-  it('supports validation of filter input', async () => {
+  it('offers the unknown filter value only when it passes the validator', async () => {
     const wrapper = renderComponent(FormKit, {
       ...wrapperParameters,
       props: {
         ...testProps,
         allowUnknownValues: true,
         debounceInterval: 0,
-        filterInputValidation: 'starts_with:#',
+        filterValueValidator: (filter: string) => filter.startsWith('#'),
       },
     })
 
@@ -842,15 +874,12 @@ describe('Form - Field - AutoComplete - Features', () => {
 
     await wrapper.events.type(filterElement, 'foo')
 
-    expect(wrapper.queryByText(`This field doesn't start with "#".`)).toBeInTheDocument()
-
+    // Invalid value is not offered as an unknown option.
     expect(wrapper.queryByText('No results found')).toBeInTheDocument()
 
     await wrapper.events.clear(filterElement)
 
     await wrapper.events.type(filterElement, '#foo')
-
-    expect(wrapper.queryByText(`This field doesn't start with "#".`)).not.toBeInTheDocument()
 
     const selectOptions = await wrapper.findAllByRole('option')
 

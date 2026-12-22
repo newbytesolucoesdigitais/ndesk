@@ -1,26 +1,25 @@
 import * as Types from '#shared/graphql/types.ts';
 
 import gql from 'graphql-tag';
-import * as VueApolloComposable from '@vue/apollo-composable';
+import { ErrorsFragmentDoc } from '../../../../../../shared/graphql/fragments/errors.api';
+import * as VueApolloComposable from '@vue/apollo-composable/compat';
 import * as VueCompositionApi from 'vue';
 export type ReactiveFunction<TParam> = () => TParam;
 
 export const TicketUpdateBulkDocument = gql`
-    mutation ticketUpdateBulk($ticketIds: [ID!]!, $input: TicketUpdateInput!, $macroId: ID) {
-  ticketUpdateBulk(ticketIds: $ticketIds, input: $input, macroId: $macroId) {
-    success
+    mutation ticketUpdateBulk($selector: TicketBulkSelectorInput!, $perform: TicketBulkPerformInput!) {
+  ticketUpdateBulk(selector: $selector, perform: $perform) {
+    async
+    total
+    failedCount
+    inaccessibleTicketIds
+    invalidTicketIds
     errors {
-      failedTicket {
-        id
-        title
-        number
-      }
-      errorType
-      message
+      ...errors
     }
   }
 }
-    `;
+    ${ErrorsFragmentDoc}`;
 export function useTicketUpdateBulkMutation(options: VueApolloComposable.UseMutationOptions<Types.TicketUpdateBulkMutation, Types.TicketUpdateBulkMutationVariables> | ReactiveFunction<VueApolloComposable.UseMutationOptions<Types.TicketUpdateBulkMutation, Types.TicketUpdateBulkMutationVariables>> = {}) {
   return VueApolloComposable.useMutation<Types.TicketUpdateBulkMutation, Types.TicketUpdateBulkMutationVariables>(TicketUpdateBulkDocument, options);
 }

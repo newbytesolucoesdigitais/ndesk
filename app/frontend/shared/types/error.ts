@@ -2,7 +2,7 @@
 
 import type { UserError } from '#shared/graphql/types.ts'
 
-import type { ApolloError } from '@apollo/client/core'
+import type { ErrorLike } from '@apollo/client'
 import type { Except } from 'type-fest'
 
 export enum GraphQLErrorTypes {
@@ -15,9 +15,9 @@ export enum GraphQLErrorTypes {
   NotAuthorized = 'Exceptions::NotAuthorized',
 
   InvalidCsrfToken = 'Exceptions::InvalidCSRFToken',
-}
 
-export type GraphQLErrorTypeKeys = keyof GraphQLErrorTypes
+  AiFeedbackAlreadyProvided = 'Service::AI::Analytics::UpsertUsage::FeedbackAlreadyProvidedError',
+}
 
 export interface GraphQLErrorExtensionsHandler {
   type: GraphQLErrorTypes
@@ -29,12 +29,12 @@ export interface GraphQLHandlerError {
   message?: string
 }
 
-export type MutationSendError = ApolloError | UserError
+export type MutationSendError = ErrorLike | UserError
 
 export enum ErrorStatusCodes {
-  'Forbidden' = 403,
-  'NotFound' = 404,
-  'InternalError' = 500,
+  Forbidden = 403,
+  NotFound = 404,
+  InternalError = 500,
 }
 
 export type UserErrors = Except<UserError, '__typename'>[]

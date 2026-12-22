@@ -6,6 +6,9 @@ import { computed } from 'vue'
 import type { Sizes } from '#shared/components/CommonIcon/types.ts'
 import { markup } from '#shared/utils/markup.ts'
 
+import CommonSkeleton from '#desktop/components/CommonSkeleton/CommonSkeleton.vue'
+import { useTransitionConfig } from '#desktop/composables/useTransitionConfig.ts'
+
 interface Props {
   loading?: boolean
   error?: string | null
@@ -15,6 +18,7 @@ interface Props {
 
 const props = withDefaults(defineProps<Props>(), {
   size: 'medium',
+  noTransition: true, // TODO: disable it for now by default, until we have a clear picture for that.
 })
 
 const minHeightClass = computed(() => {
@@ -36,6 +40,8 @@ const minHeightClass = computed(() => {
       return 'min-h-12'
   }
 })
+
+const { transitions } = useTransitionConfig()
 </script>
 
 <script lang="ts">
@@ -45,21 +51,27 @@ export default {
 </script>
 
 <template>
-  <Transition :name="noTransition ? 'none' : 'fade'" mode="out-in">
+  <Transition :name="noTransition ? undefined : transitions.fade" mode="out-in">
+    <!-- The skeleton stands there for exactly as long as the load runs. It used to be held back
+         by a 300ms debounce so a fast load would not flash one - but the only thing that could be
+         rendered meanwhile was an empty spacer, which flashed for the very same window and worse:
+         an unlabelled box of a fixed height, so the content collapsed to it and grew back again.
+         A skeleton is the same window with the shape of what it stands in for. -->
     <div
       v-if="loading"
       v-bind="$attrs"
-      class="flex items-center justify-center"
+      class="flex flex-col gap-4"
       :class="minHeightClass"
       role="status"
     >
-      <CommonIcon
-        class="fill-yellow-300"
-        name="spinner"
-        :size="size"
-        animation="spin"
-        :label="__('Loading…')"
-      />
+      <slot name="skeleton">
+        <CommonSkeleton
+          v-for="i in 3"
+          :key="i"
+          :style="{ 'animation-delay': `${i * 0.1}s` }"
+          class="h-4 w-full"
+        />
+      </slot>
     </div>
     <CommonAlert v-else-if="error" v-bind="$attrs" variant="danger">
       <!-- eslint-disable vue/no-v-html -->

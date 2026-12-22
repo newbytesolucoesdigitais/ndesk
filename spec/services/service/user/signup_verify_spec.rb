@@ -3,19 +3,19 @@
 require 'rails_helper'
 
 RSpec.describe Service::User::SignupVerify do
-  subject(:service) { described_class.new(token: token) }
+  subject(:service_result) { described_class.execute(token: token) }
 
   let(:user) { create(:user, verified: false) }
 
   shared_examples 'raising an error' do |klass, message|
     it 'raises an error' do
-      expect { service.execute }.to raise_error(klass, message)
+      expect { service_result }.to raise_error(klass, message)
     end
   end
 
   shared_examples 'returning the verified user' do
     it 'returns the verified user' do
-      expect(service.execute).to eq(user).and have_attributes(verified: true)
+      expect(service_result).to eq(user).and have_attributes(verified: true)
     end
   end
 
@@ -48,19 +48,31 @@ RSpec.describe Service::User::SignupVerify do
       it_behaves_like 'raising an error', Service::User::SignupVerify::InvalidTokenError, 'The provided token is invalid.'
     end
 
+    context 'with an inactive user' do
+      let(:user)  { create(:user, verified: false, active: false) }
+      let(:token) { User.signup_new_token(user)[:token].token } # NB: Don't ask!
+
+      it_behaves_like 'raising an error', Service::User::SignupVerify::InvalidTokenError, 'The provided token is invalid.'
+
+      it 'does not verify the user', :aggregate_failures do
+        expect { service_result }.to raise_error(Service::User::SignupVerify::InvalidTokenError)
+        expect(user.reload).not_to be_verified
+      end
+    end
+
     context 'with current user' do
       context 'when same as the user being verified' do
-        subject(:service) { described_class.new(token: token, current_user: user) }
-        let(:token)       { User.signup_new_token(user)[:token].token } # NB: Don't ask!
+        subject(:service_result) { described_class.with_current_user(user).execute(token:) }
+        let(:token) { User.signup_new_token(user)[:token].token } # NB: Don't ask!
 
         it_behaves_like 'returning the verified user'
       end
 
       context 'when different than the user being verified' do
-        subject(:service) { described_class.new(token: token, current_user: agent) }
+        subject(:service_result) { described_class.with_current_user(agent).execute(token:) }
 
-        let(:token)       { User.signup_new_token(user)[:token].token } # NB: Don't ask!
-        let(:agent)       { create(:agent) }
+        let(:token) { User.signup_new_token(user)[:token].token } # NB: Don't ask!
+        let(:agent) { create(:agent) }
 
         it_behaves_like 'raising an error', Service::User::SignupVerify::InvalidTokenError, 'The provided token is invalid.'
       end

@@ -20,7 +20,7 @@ RSpec.describe 'Telegram Webhook Integration', type: :request do
 
         expect do
           TelegramHelper.check_token('invalid_token')
-        end.to raise_error(Exceptions::UnprocessableEntity)
+        end.to raise_error(Exceptions::UnprocessableContent)
       end
 
       it 'valid token' do
@@ -44,7 +44,7 @@ RSpec.describe 'Telegram Webhook Integration', type: :request do
 
         expect do
           TelegramHelper.create_or_update_channel(token, { group_id: group_id, welcome: 'hi!', goodbye: 'goodbye' })
-        end.to raise_error(Exceptions::UnprocessableEntity)
+        end.to raise_error(Exceptions::UnprocessableContent)
       end
 
       it 'via https and invalid port' do
@@ -61,7 +61,7 @@ RSpec.describe 'Telegram Webhook Integration', type: :request do
 
         expect do
           TelegramHelper.create_or_update_channel(token, { group_id: group_id, welcome: 'hi!', goodbye: 'goodbye' })
-        end.to raise_error(Exceptions::UnprocessableEntity)
+        end.to raise_error(Exceptions::UnprocessableContent)
       end
 
       it 'via https and invalid host' do
@@ -78,7 +78,7 @@ RSpec.describe 'Telegram Webhook Integration', type: :request do
 
         expect do
           TelegramHelper.create_or_update_channel(token, { group_id: group_id, welcome: 'hi!', goodbye: 'goodbye' })
-        end.to raise_error(Exceptions::UnprocessableEntity)
+        end.to raise_error(Exceptions::UnprocessableContent)
       end
 
       it 'with https, valid token, host and port' do
@@ -138,19 +138,25 @@ RSpec.describe 'Telegram Webhook Integration', type: :request do
 
         it 'bot id is missing' do
           post '/api/v1/channels_telegram_webhook/not_existing', params: read_message('private', 'start'), as: :json
-          expect(response).to have_http_status(:unprocessable_entity)
+          expect(response).to have_http_status(:unprocessable_content)
           expect(json_response['error']).to eq('bot id is missing')
         end
 
         it 'invalid callback token' do
           callback_url = "/api/v1/channels_telegram_webhook/not_existing?bid=#{channel.options[:bot][:id]}"
           post callback_url, params: read_message('private', 'start'), as: :json
-          expect(response).to have_http_status(:unprocessable_entity)
+          expect(response).to have_http_status(:unprocessable_content)
           expect(json_response['error']).to eq('invalid callback token')
         end
 
         it 'start message' do
           post callback_url, params: read_message('private', 'start'), as: :json
+          expect(response).to have_http_status(:ok)
+        end
+
+        it 'ignores update without message (e.g. bot blocked by user)' do
+          expect { post callback_url, params: read_message('private', 'my_chat_member'), as: :json }
+            .not_to change(Ticket::Article, :count)
           expect(response).to have_http_status(:ok)
         end
 
@@ -189,6 +195,14 @@ RSpec.describe 'Telegram Webhook Integration', type: :request do
           expect(Store.last.filename).to eq('document.pdf')
         end
 
+        it 'document message without mime type and file name' do
+          post callback_url, params: read_message('private', 'document_without_mime_type'), as: :json
+          expect(response).to have_http_status(:ok)
+          ticket = Ticket.last
+          expect(ticket.articles.last.attachments.count).to eq(1)
+          expect(Store.last.filename).to eq('document-documentfileid')
+        end
+
         it 'photo message' do
           post callback_url, params: read_message('private', 'photo'), as: :json
           expect(response).to have_http_status(:ok)
@@ -204,6 +218,14 @@ RSpec.describe 'Telegram Webhook Integration', type: :request do
           expect(ticket.articles.count).to eq(1)
           expect(ticket.articles.last.body).to match(%r{<img style="}i)
           expect(ticket.articles.last.content_type).to eq('text/html')
+          expect(ticket.articles.last.attachments.count).to eq(1)
+          expect(Store.last.filename).to eq('video-videofileid.mp4')
+        end
+
+        it 'video message without mime type' do
+          post callback_url, params: read_message('private', 'video_without_mime_type'), as: :json
+          expect(response).to have_http_status(:ok)
+          ticket = Ticket.last
           expect(ticket.articles.last.attachments.count).to eq(1)
           expect(Store.last.filename).to eq('video-videofileid.mp4')
         end

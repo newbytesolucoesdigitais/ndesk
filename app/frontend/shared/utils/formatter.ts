@@ -63,8 +63,12 @@ export const getInitials = (
   email?: Maybe<string>,
   phone?: Maybe<string>,
   mobile?: Maybe<string>,
+  format?: string,
 ) => {
   if (firstname && lastname) {
+    if (format && format !== 'first_last') {
+      return lastname[0] + firstname[0]
+    }
     return firstname[0] + lastname[0]
   }
 
@@ -77,6 +81,28 @@ export const getInitials = (
   }
 
   return '??'
+}
+
+/**
+ * Composes the user's full name the same way `User#fullname` does on the backend.
+ * @param firstname - user's first name
+ * @param lastname - user's last name
+ * @param format - value of the `user_name_format` setting
+ */
+export const getFullname = (
+  firstname?: Maybe<string>,
+  lastname?: Maybe<string>,
+  format?: Maybe<string>,
+) => {
+  const lastFirst = format === 'last_first' || format === 'last_first_comma'
+  const parts = lastFirst ? [lastname, firstname] : [firstname, lastname]
+  const separator = format === 'last_first_comma' ? ', ' : ' '
+
+  return parts
+    .map((part) => (part ?? '').trim())
+    .filter(Boolean)
+    .join(separator)
+    .trim()
 }
 
 /**

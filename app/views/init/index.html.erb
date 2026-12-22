@@ -32,7 +32,7 @@
 <div id="app"></div>
 <div class="splash">
   <img class="icon icon-logo" src="/assets/images/logo.svg" alt="Logo" width="42" height="36">
-  <div class="splash-title">Loading…</div>
+  <div class="splash-title"><%= Translation.translate(local_assigns[:locale], 'Loading…') %></div>
   <noscript>
     <style>
       .splash { flex-direction: column; }

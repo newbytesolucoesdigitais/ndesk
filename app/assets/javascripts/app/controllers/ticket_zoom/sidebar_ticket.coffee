@@ -10,9 +10,11 @@ class Edit extends App.Controller
 
       @ticket   = App.Ticket.find(@ticket.id)
       if data.form_meta
-        @formMeta = data.form_meta
+        @formMeta          = data.form_meta
+        @formMetaUpdatedAt = @ticket.updated_at
       @render(data.draft)
     )
+    @formMetaUpdatedAt = @ticket.updated_at
     @render()
 
   render: (draft = {}) =>
@@ -26,6 +28,11 @@ class Edit extends App.Controller
       defaults = _.extend(defaults, taskState)
       # remove core workflow data because it should trigger a request to get data
       # for the new ticket + eventually changed task state
+      @formMeta.core_workflow = undefined
+
+    # the cached core workflow data belongs to the ticket version it was fetched with,
+    # a ticket changed in the meantime (e.g. by a trigger) needs a fresh request (#3880)
+    if defaults.updated_at isnt @formMetaUpdatedAt
       @formMeta.core_workflow = undefined
 
     # reset updated_at for the sidbar because we render a new state
@@ -93,11 +100,12 @@ class SidebarTicket extends App.Controller
     @controllerBind('config_update_local', (data) => @configUpdated(data))
 
   configUpdated: (data) ->
-    if data.name != 'kb_active'
-      return
+    return if data.name not in ['kb_active', 'vectordb_enabled']
 
-    if data.value
-      return
+    # Turning the knowledge base off hides the whole widget; turning it on can wait for the next
+    #   natural rebuild. Vector DB availability instead changes what the already-mounted widget may
+    #   show and search, in either direction, so it always rebuilds it.
+    return if data.name is 'kb_active' and data.value
 
     @editTicket(@el)
 
@@ -187,7 +195,12 @@ class SidebarTicket extends App.Controller
         editable:    @ticket.editable()
       )
 
-      if @permissionCheck('knowledge_base.*') and App.Config.get('kb_active')
+      # Release the previous instance so its push-event binding does not leak across re-renders /
+      # ticket switches (otherwise stale widgets re-fire the suggestions request on every ping).
+      @linkKbAnswerWidget?.releaseController()
+      @linkKbAnswerWidget = null
+
+      if App.Config.get('kb_active')
         @linkKbAnswerWidget = new App.WidgetLinkKbAnswer(
           el:          localEl.filter('.js-linkKbAnswers')
           object_type: 'Ticket'

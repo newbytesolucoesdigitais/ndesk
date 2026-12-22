@@ -2,68 +2,94 @@
 
 import { getByIconName } from '#tests/support/components/iconQueries.ts'
 import { renderComponent } from '#tests/support/components/index.ts'
+import { waitForNextTick } from '#tests/support/utils.ts'
 
 import CommonLoader from '../CommonLoader.vue'
 
 describe('CommonLoader.vue', () => {
-  it('does not render with default prop values', async () => {
-    const view = renderComponent(CommonLoader)
-
-    expect(view.queryByRole('status')).not.toBeInTheDocument()
+  beforeEach(() => {
+    vi.useFakeTimers()
   })
 
-  it('renders loading animation with loading prop set', async () => {
-    const view = renderComponent(CommonLoader, {
-      props: {
-        loading: true,
-      },
-    })
+  afterAll(() => {
+    vi.useRealTimers()
+  })
 
-    const loader = view.getByRole('status')
+  it('does not render with default prop values', async () => {
+    const wrapper = renderComponent(CommonLoader)
 
-    expect(getByIconName(loader, 'spinner')).toBeInTheDocument()
+    expect(wrapper.queryByRole('status')).not.toBeInTheDocument()
   })
 
   it('hides loading animation when loading prop is unset', async () => {
-    const view = renderComponent(CommonLoader, {
+    const wrapper = renderComponent(CommonLoader, {
       props: {
         loading: true,
       },
     })
 
-    const loader = view.getByRole('status')
+    vi.advanceTimersByTime(300)
 
-    expect(loader).toBeInTheDocument()
+    const loader = await wrapper.findAllByRole('progressbar')
 
-    await view.rerender({
+    expect(loader).toHaveLength(3)
+
+    await wrapper.rerender({
       loading: false,
     })
 
-    expect(loader).not.toBeInTheDocument()
+    await waitForNextTick()
+
+    expect(wrapper.queryByRole('progressbar')).not.toBeInTheDocument()
+  })
+
+  it('shows the skeleton from the first frame of a load, never an empty box in its place', async () => {
+    const wrapper = renderComponent(CommonLoader, {
+      props: {
+        loading: true,
+      },
+      slots: {
+        default: 'content',
+        skeleton: '<div data-test-id="skeleton">skeleton</div>',
+      },
+    })
+
+    // Without advancing a single timer: the skeleton used to be held back for 300ms, and what
+    //   stood in for it meanwhile was an empty box of a fixed height - the interim frame that
+    //   collapsed the knowledge base header on every navigation.
+    expect(wrapper.getByTestId('skeleton')).toBeInTheDocument()
+    expect(wrapper.baseElement).not.toHaveTextContent('content')
+
+    await wrapper.rerender({ loading: false })
+    await waitForNextTick()
+
+    // And it goes again with the load, rather than outstaying it by a minimum display duration.
+    expect(wrapper.queryByTestId('skeleton')).not.toBeInTheDocument()
+    expect(wrapper.baseElement).toHaveTextContent('content')
   })
 
   it('renders alert if error prop is supplied', async () => {
-    const view = renderComponent(CommonLoader, {
+    const wrapper = renderComponent(CommonLoader, {
       props: {
         error: 'foobar',
       },
     })
 
-    const alert = view.getByRole('alert')
+    const alert = wrapper.getByRole('alert')
 
     expect(alert).toHaveTextContent('foobar')
     expect(getByIconName(alert, 'x-circle')).toBeInTheDocument()
   })
 
   it('provides default slot', async () => {
-    const view = renderComponent(CommonLoader, {
+    const wrapper = renderComponent(CommonLoader, {
       slots: {
         default: 'foobar',
       },
     })
 
-    expect(view.baseElement).toHaveTextContent('foobar')
-    expect(view.queryByRole('status')).not.toBeInTheDocument()
-    expect(view.queryByRole('alert')).not.toBeInTheDocument()
+    expect(wrapper.baseElement).toHaveTextContent('foobar')
+    expect(wrapper.queryByRole('status')).not.toBeInTheDocument()
+    expect(wrapper.queryByRole('alert')).not.toBeInTheDocument()
   })
 })

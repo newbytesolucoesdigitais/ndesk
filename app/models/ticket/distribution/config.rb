@@ -79,7 +79,7 @@ class Ticket::Distribution::Config
   def self.validate_complexity_attribute!(name)
     return if complexity_attribute_options.any? { |option| option[:name] == name }
 
-    raise Exceptions::UnprocessableEntity, __('The complexity attribute must be an active select attribute of tickets.')
+    raise Exceptions::UnprocessableContent, __('The complexity attribute must be an active select attribute of tickets.')
   end
   private_class_method :validate_complexity_attribute!
 
@@ -93,12 +93,12 @@ class Ticket::Distribution::Config
 
   def self.coerce_weights!(weights)
     if !weights.respond_to?(:to_h) || weights.is_a?(Array)
-      raise Exceptions::UnprocessableEntity, __('Each weight must be an integer greater than or equal to 0.')
+      raise Exceptions::UnprocessableContent, __('Each weight must be an integer greater than or equal to 0.')
     end
 
     weights.to_h.to_h do |key, weight|
       value = coerce_integer(weight)
-      raise Exceptions::UnprocessableEntity, __('Each weight must be an integer greater than or equal to 0.') if value.nil?
+      raise Exceptions::UnprocessableContent, __('Each weight must be an integer greater than or equal to 0.') if value.nil?
 
       [key.to_s, value]
     end
@@ -109,14 +109,14 @@ class Ticket::Distribution::Config
     return if value.blank?
 
     id = coerce_integer(value)
-    raise Exceptions::UnprocessableEntity, __('The selected record does not exist.') if id.nil? || !model.exists?(id)
+    raise Exceptions::UnprocessableContent, __('The selected record does not exist.') if id.nil? || !model.exists?(id)
 
     id
   end
   private_class_method :coerce_id!
 
   def self.coerce_ids!(model, values)
-    raise Exceptions::UnprocessableEntity, __('The selected record does not exist.') if !values.is_a?(Array)
+    raise Exceptions::UnprocessableContent, __('The selected record does not exist.') if !values.is_a?(Array)
 
     values.compact_blank.map { |value| coerce_id!(model, value) }.uniq
   end

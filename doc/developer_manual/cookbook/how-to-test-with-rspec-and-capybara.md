@@ -7,7 +7,7 @@ Switching between running tests and doing development work (by running `dev` fro
 should be effortless without any issues.
 
 RSpec is the recommended way of writing back end tests for Zammad,
-and in combination with Capybara also Selenium based end-to-end tests.
+and in combination with Capybara also Playwright-based end-to-end tests.
 
 This page explains some Zammad specific extensions that make testing easier.
 
@@ -32,11 +32,11 @@ Note that it's also possible to run a specific test case by including the line n
 bundle exec rspec spec/system/ticket/zoom_spec.rb:1072
 ```
 
-If you would like to specify the used browser for Capybara end-to-end tests, simply set the `SELENIUM_BROWSER` environment
+Capybara end-to-end tests run in Chromium by default. To use Firefox instead, set the `TEST_BROWSER` environment
 variable:
 
 ```sh
-SELENIUM_BROWSER=firefox bundle exec rspec spec/system/ticket/zoom_spec.rb
+TEST_BROWSER=firefox bundle exec rspec spec/system/ticket/zoom_spec.rb
 ```
 
 Also running failed tests only is possible with the option `--only-failures`.
@@ -44,6 +44,41 @@ Also running failed tests only is possible with the option `--only-failures`.
 ```sh
 bundle exec rspec --only-failures spec/system/ticket/zoom_spec.rb
 ```
+
+The browsers are driven by Playwright, which needs a one-time browser download and records a trace of every example to
+debug a failing browser test. See [How to debug system tests with Playwright](how-to-debug-with-playwright.md).
+
+To check whether a flaky system test is stable, loop it in CI, see
+[How to run filtered CI pipelines](how-to-run-filtered-ci-pipelines.md#loop-a-system-test).
+
+## Ports Used by a Test Run
+
+A run claims two ports, both taken from the environment. Their defaults sit
+next to - never on - the ports of the development stack, so a suite and the app
+of the same checkout can run at the same time:
+
+| Server | Variable | Default | Dev stack |
+| --- | --- | --- | --- |
+| Capybara / Puma | `CAPYBARA_PORT` | `3001` | `3000` |
+| WebSocket server | `WS_PORT` | `6043` | `6042` |
+
+Set both to run two suites side by side:
+
+```sh
+CAPYBARA_PORT=3101 WS_PORT=6143 bundle exec rspec spec/system/ticket/zoom_spec.rb
+```
+
+Without that, the second run fails on the port the first one holds:
+
+```text
+Couldn't start WebSocket server on port 6043. Maybe another websocket server
+process is already running? Set WS_PORT to a free port to run this suite
+alongside it.
+```
+
+Note that the two runs still share the `test` database, the Redis keys and the
+Elasticsearch indices, so give the second one its own `DATABASE_URL`,
+`REDIS_URL` and `ES_INDEX` as well.
 
 ## Default RSpec Environment
 
@@ -83,15 +118,47 @@ Browser in CI is not affected.
 
 Example usage: `Rspec.describe :example, time_zone: 'Vilnius/Lithuania'`
 
-### `db_strategy: :reset / :reset_all`
+### `db_strategy: :reset`
 
-RSpec resets database using transaction after each example. But DBs can't handle some changes (e.g. altering schema)
-this way. MySQL is especially bad at this.
+RSpec resets database using transaction after each example. But PostgreSQL can't handle some changes (e.g. altering schema)
+this way. Use `db_strategy: :reset` to reset database schema after each example.
 
-- `db_strategy: :reset` will reset database after each example
-- `db_strategy: :reset_all` will reset database only once after whole context! This is a great way to increase
-  performance. But easy to shoot yourself in the foot too! Use custom `before :all` and `after :all` to setup and tear down
-  environment
+Example usage: `Rspec.describe :example, db_strategy: :reset`
+
+### `type: :db_migration`
+
+By using `type: :db_migration`, you can test database migrations.
+
+Be aware: names of migration class and `Rspec.describe` block must be the same.
+
+Explanation:
+Usually `describe` needs a to be valid class name or any string.
+But `type: :db_migration` is a bit more sensitive.
+Since `migrate` method relies on `described_class` to properly load migration class, use and run it in tests directly.
+
+For example, if your migration class looks like this:
+
+```ruby
+# db/migrate/20240101000000_this_name_needs_to_match.rb
+class ThisNameNeedsToMatch < ActiveRecord::Migration[8.0]
+```
+
+Then in your test you need to have the same name in `Rspec.describe` block, so it can properly load the migration class.
+
+```ruby
+# spec/db/migrate/this_name_needs_to_match_spec.rb
+RSpec.describe ThisNameNeedsToMatch, type: :db_migration do
+```
+
+Run `migrate` to execute the migration
+
+```ruby
+it "test migration changes" do
+  expect { migrate }
+    .to change { object.something }
+    .to(false)
+end
+```
 
 ### `performs_jobs`
 
@@ -145,7 +212,7 @@ end
 
 ### `authenticated_as`
 
-As the default the login in selenium will be simulated and not the real form in the frontend.
+By default, the login in the browser is simulated instead of using the real form in the frontend.
 
 With the `authentication_type` it's possible to switch to the real form with he value `form`.
 
@@ -246,8 +313,8 @@ find_radio('articleSenderType').select_choice('Outbound Call')
 
 find_datepicker('Date Picker').select_date(Date.tomorrow)
 find_datepicker('Pending till').select_datetime('2023-01-01T09:00:00.000Z')
-find_datepicker('Date').type_date(Date.today)
-find_datepicker('Date Time').type_datetime(DateTime.now)
+find_datepicker('Date').type_date(Date.today) # desktop view only
+find_datepicker('Date Time').type_datetime(DateTime.now) # desktop view only
 
 find_select('Owner').select_option('Test Admin Agent')
 find_select('Multi Select').select_options(['Option 1', 'Option 2'])
@@ -319,3 +386,15 @@ expect(find_datepicker('Date')).to have_date(Date.today)
 expect(find_datepicker('Date Time')).to have_datetime(DateTime.now)
 expect(find_toggle('Boolean')).to be_toggled_on
 ```
+
+## Email tests
+
+Email importing issues are covered by the test that compares the raw email content with the expected parsed content. The
+test is located in `spec/models/channel/email_parser_spec.rb`. Search for `when checking a bunch of stored emails` RSpec
+context. It loops over sample emails in `test/data/mail` folder.
+
+To add a new email test case, use `rake zammad:email_parser:debug:generate_yml[/path/to/file.eml]`. It will copy the
+file to the appropriate location and generate an accompanying YAML file with the expected content. Please adjust the
+total count of the test emails in the same spec file few lines below the test case.
+
+To regenerate all YAML content files for existing emails, use `rake zammad:email_parser:debug:regenerate_all_ymls`.

@@ -1,6 +1,6 @@
 // Copyright (C) 2012-2026 Zammad Foundation, https://zammad-foundation.org/
 
-import { domFrom, waitForImagesToLoad } from '../dom.ts'
+import { domFrom, setAutoDirectionOnChildElements, waitForImagesToLoad } from '../dom.ts'
 
 describe('domFrom', () => {
   const input = '<div>test</div>'
@@ -24,7 +24,32 @@ describe('domFrom', () => {
   })
 })
 
+describe('setAutoDirectionOnChildElements', () => {
+  it('sets dir="auto" on descendant elements only', () => {
+    const container = domFrom(
+      '<p>Intro</p>text<div><span>Nested</span></div><img src="inline.png">',
+    )
+
+    setAutoDirectionOnChildElements(container)
+
+    expect(container).not.toHaveAttribute('dir')
+
+    Array.from(container.children).forEach((child) => {
+      expect(child).toHaveAttribute('dir', 'auto')
+    })
+
+    expect(container.querySelector('span')).toHaveAttribute('dir', 'auto')
+  })
+})
+
 describe('waitForImagesToLoad', () => {
+  const pendingImage = (source = 'pending.png') => {
+    const image = document.createElement('img')
+    image.setAttribute('src', source)
+    Object.defineProperty(image, 'complete', { value: false })
+    return image
+  }
+
   it('resolves immediately if no images are present', async () => {
     const container = document.createElement('div')
 
@@ -35,8 +60,8 @@ describe('waitForImagesToLoad', () => {
 
   it('resolves when all images load successfully', async () => {
     const container = document.createElement('div')
-    const img1 = document.createElement('img')
-    const img2 = document.createElement('img')
+    const img1 = pendingImage()
+    const img2 = pendingImage()
     container.appendChild(img1)
     container.appendChild(img2)
 
@@ -55,10 +80,37 @@ describe('waitForImagesToLoad', () => {
     })
   })
 
+  it('does not wait for an image that has already finished loading', async () => {
+    const container = document.createElement('div')
+    const img = document.createElement('img')
+    img.setAttribute('src', 'cached.png')
+    // A cached image is complete before any handler is attached and fires no further event.
+    Object.defineProperty(img, 'complete', { value: true })
+    Object.defineProperty(img, 'naturalWidth', { value: 16 })
+    container.appendChild(img)
+
+    const promises = await waitForImagesToLoad(container)
+
+    expect(promises).toHaveLength(1)
+    expect(promises[0].status).toBe('fulfilled')
+  })
+
+  it.each(['missing', 'empty'])('does not wait for an image with a %s source', async (variant) => {
+    const container = document.createElement('div')
+    const img = document.createElement('img')
+    if (variant === 'empty') img.setAttribute('src', '')
+    container.appendChild(img)
+
+    const promises = await waitForImagesToLoad(container)
+
+    expect(promises).toHaveLength(1)
+    expect(promises[0].status).toBe('rejected')
+  })
+
   it('rejects if any image fails to load', async () => {
     const container = document.createElement('div')
-    const img1 = document.createElement('img')
-    const img2 = document.createElement('img')
+    const img1 = pendingImage()
+    const img2 = pendingImage()
     container.appendChild(img1)
     container.appendChild(img2)
 

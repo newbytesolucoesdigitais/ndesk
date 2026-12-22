@@ -3,8 +3,8 @@
 require 'rails_helper'
 
 RSpec.describe 'Desktop > Ticket > Merge', app: :desktop_view, authenticated_as: :agent, type: :system do
-  let(:agent)   { create(:agent, groups: [group]) }
-  let(:group)   { create(:group) }
+  let(:agent) { create(:agent, groups: [group]) }
+  let(:group) { create(:group) }
 
   let!(:ticket) do
     create(:ticket, group:).tap do |ticket|
@@ -46,6 +46,9 @@ RSpec.describe 'Desktop > Ticket > Merge', app: :desktop_view, authenticated_as:
 
       click_on('Merge')
 
+      # The target ticket field is autofocused, so its dropdown opens by itself.
+      expect(page).to have_css('[role="combobox"][aria-expanded="true"]')
+
       within_form do
         find_autocomplete('Target ticket').search_for_option(ticket.number)
       end
@@ -61,10 +64,14 @@ RSpec.describe 'Desktop > Ticket > Merge', app: :desktop_view, authenticated_as:
         click_on(duplicate_ticket.title)
       end
 
-      expect(find('div.inner-article-body')).to have_text('merged')
+      expect(find('.inner-article-body')).to have_text('merged')
 
-      click_on('Additional ticket edit actions')
-      click_on(macro.name)
+      wait_for_form_to_settle("form-ticket-edit-#{duplicate_ticket.id}")
+
+      click_on('Drafts & macros')
+      within '[role="menu"]' do
+        click_on(macro.name)
+      end
 
       within '#ticketSidebar' do
         expect(page).to have_text('duplicate')

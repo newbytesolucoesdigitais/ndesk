@@ -2,8 +2,20 @@
 
 set -eu
 
-# Workaround: postgresql fails on rhel-9 when it gets installed together with Zammad.
-dnf install -y postgresql-server
+# systemd is not reachable yet right after container start, and reports "degraded" inside
+# containers once boot has finished.
+booted=false
+for _ in $(seq 60); do
+  case "$(systemctl is-system-running 2>/dev/null || true)" in
+    running|degraded) booted=true; break ;;
+  esac
+  sleep 1
+done
+
+if [ "$booted" != true ]; then
+  echo "systemd did not finish booting within 60 seconds." >&2
+  exit 1
+fi
 
 dnf install -y zammad
 

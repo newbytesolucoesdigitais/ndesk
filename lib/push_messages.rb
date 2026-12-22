@@ -37,20 +37,35 @@ module PushMessages
   end
 
   def self.finish
-    return false if !enabled?
+    deliver(flush)
+  end
 
-    Thread.current[:push_messages].each do |message|
-      if message[:type] == 'send_to'
-        Sessions.send_to(message[:user_id], message[:data])
-      else
-        Sessions.broadcast(
-          message[:data][:message],
-          message[:data][:type],
-          message[:data][:current_user_id],
-        )
-      end
-    end
+  # Captures and clears the buffered messages, without sending them yet.
+  #   Used to detach delivery from the buffer's lifecycle, e.g. to defer sending
+  #   until after a transaction commits while still always clearing the buffer,
+  #   regardless of whether that transaction ends up committing or rolling back.
+  def self.flush
+    return [] if !enabled?
+
+    messages = Thread.current[:push_messages]
     Thread.current[:push_messages] = nil
+    messages
+  end
+
+  def self.deliver(messages)
+    Sessions.deliver_many(
+      messages.map do |message|
+        if message[:type] == 'send_to'
+          { data: message[:data], user_id: message[:user_id] }
+        else
+          {
+            data:           message[:data][:message],
+            recipient:      message[:data][:type],
+            sender_user_id: message[:data][:current_user_id],
+          }
+        end
+      end
+    )
     true
   end
 

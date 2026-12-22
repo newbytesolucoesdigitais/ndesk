@@ -21,12 +21,10 @@ gem 'puma', group: :puma
 gem 'pg', '~> 1.5', '>= 1.5.4', group: :postgres
 
 # core - asynchrous task execution
+gem 'benchmark' # undeclared delayed_job dependency
 gem 'daemons'
 gem 'delayed_job', git: 'https://github.com/zammad-deps/delayed_job', branch: 'threadsafe'
 gem 'delayed_job_active_record', git: 'https://github.com/zammad-deps/delayed_job_active_record', branch: 'update-limit-143'
-
-# benchmark leaves the Ruby default gems in 4.0; required by delayed_job and lib/background_services
-gem 'benchmark'
 
 # core - command line interface
 gem 'thor'
@@ -35,7 +33,12 @@ gem 'thor'
 gem 'em-websocket'
 gem 'eventmachine'
 gem 'hiredis-client'
-gem 'redis'
+# Action Cable's Redis pubsub adapter declares `gem 'redis', '>= 4', '< 6'`, so
+#   activating redis 6 breaks every subscription broadcast at runtime.
+#   Rails main already reimplemented the adapter on top of redis-client, but that
+#   is not part of any 8.0.x release yet, so keep redis below 6 until we upgrade.
+#   See https://github.com/rails/rails/blob/v8.0.5.1/actioncable/lib/action_cable/subscription_adapter/redis.rb#L5
+gem 'redis', '< 6'
 
 # core - password security
 gem 'argon2'
@@ -82,11 +85,11 @@ group :assets do
   # We cannot use sassc-rails, as it can lead to crashes on modern platforms like CentOS 9.
   # See https://jcmaciel.com/apple-silicon-ruby-on-rails-crash-segfault-sassc/
   #     https://github.com/sass/sassc-ruby/issues/197
-  # Pin to v5 which does not use sassc internally.
-  gem 'sass-rails', '~> 5', require: false
+  # Use dartsass-rails which uses Dart Sass (no sassc dependency).
+  gem 'dartsass-rails', require: false
 
   # asset handling - pipeline
-  gem 'sprockets', '~> 3.7.2', require: false
+  gem 'sprockets', '~> 4', require: false
   gem 'terser', require: false
 
   gem 'autoprefixer-rails', require: false
@@ -117,6 +120,9 @@ gem 'omniauth-weibo-oauth2'
 
 # Rate limiting
 gem 'rack-attack'
+
+# feature - MCP server
+gem 'mcp', '~> 1.8', '>= 1.8.1'
 
 # channels
 gem 'koala'
@@ -188,8 +194,6 @@ gem 'PoParser', require: false
 gem 'aws-sdk-s3', require: false
 
 # Debugging and profiling
-gem 'byebug'
-gem 'pry-byebug'
 gem 'pry-rails'
 gem 'pry-remote'
 gem 'pry-rescue'
@@ -202,6 +206,9 @@ gem 'macaddr'
 # watch file changes (also relevant for graphql generation in context of CDs)
 gem 'listen'
 
+# web push notifications
+gem 'web-push'
+
 # language detection
 gem 'cld'
 
@@ -209,40 +216,43 @@ gem 'cld'
 gem 'twitter_cldr'
 
 # AI integration
-gem 'elasticsearch', '>=8.11', '<10.0', require: false
+gem 'elasticsearch', '8.11.2', require: false
 
 # Gems used only for develop/test and not required
 # in production environments by default.
 group :development, :test do
 
   # test frameworks
-  gem 'rails-controller-testing'
+  gem 'rspec_junit_formatter'
   gem 'rspec-rails'
   gem 'rspec-retry'
   gem 'shoulda-matchers'
-  gem 'test-unit'
 
   # for testing Pundit authorisation policies in RSpec
   gem 'pundit-matchers'
 
-  # UI tests w/ Selenium
+  # UI tests w/ Playwright. playwright-ruby-client is pulled in by the driver;
+  #   it is declared here so Renovate sees it and can keep it in lockstep with
+  #   the playwright npm package.
   gem 'capybara'
-  gem 'selenium-webdriver'
+  gem 'capybara-playwright-driver'
+  gem 'playwright-ruby-client'
 
   # code QA
   gem 'brakeman', require: false
-  gem 'overcommit'
-  gem 'rubocop'
-  gem 'rubocop-capybara'
-  gem 'rubocop-factory_bot'
-  gem 'rubocop-faker'
-  gem 'rubocop-graphql'
-  gem 'rubocop-inflector'
-  gem 'rubocop-performance'
-  gem 'rubocop-rails'
-  gem 'rubocop-rake'
-  gem 'rubocop-rspec'
-  gem 'rubocop-rspec_rails'
+  gem 'bundler-audit', require: false
+  gem 'overcommit', require: false
+  gem 'rubocop', require: false
+  gem 'rubocop-capybara', require: false
+  gem 'rubocop-factory_bot', require: false
+  gem 'rubocop-faker', require: false
+  gem 'rubocop-graphql', require: false
+  gem 'rubocop-inflector', require: false
+  gem 'rubocop-performance', require: false
+  gem 'rubocop-rails', require: false
+  gem 'rubocop-rake', require: false
+  gem 'rubocop-rspec', require: false
+  gem 'rubocop-rspec_rails', require: false
 
   # generate random test data
   gem 'factory_bot_rails'
@@ -267,11 +277,16 @@ group :development, :test do
   # Self-signed localhost certificates for puma / capybara.
   gem 'localhost'
 
-  # Keycloak admin tool for setting up SAML auth tests
-  gem 'ruby-keycloak-admin'
-
   # Debugging and profiling
-  gem 'pry-doc' # This gem is very large, so don't include it in production.
+  gem 'pry-doc', require: false # This gem is very large, so don't include it in production.
+
+  # editor support - language server
+  # Listed here so that the Ruby LSP uses the project bundle directly instead of
+  #   generating and maintaining its own custom bundle in .ruby-lsp/.
+  gem 'debug', require: false, platforms: :mri
+  gem 'ruby-lsp', require: false
+  gem 'ruby-lsp-rails', require: false
+  gem 'ruby-lsp-rspec', require: false
 end
 
 # To permanently extend Zammad with additional gems, you can specify them in Gemfile.local.

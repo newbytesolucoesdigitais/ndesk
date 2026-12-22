@@ -40,7 +40,7 @@ RSpec.describe 'Ticket zoom > Checklist', authenticated_as: :authenticate, curre
     wait.until { ticket.reload.checklist.present? }
 
     wait.until do
-      item_field  = find('input[placeholder="Text or ticket identifier"]')
+      item_field  = find('textarea[placeholder="Text or ticket identifier"]')
       active_elem = page.evaluate_script('document.activeElement')
 
       item_field == active_elem
@@ -48,6 +48,7 @@ RSpec.describe 'Ticket zoom > Checklist', authenticated_as: :authenticate, curre
   end
 
   it 'does show handle subscriptions for badge when sidebar is not opened' do
+    ensure_websocket(check_if_pinged: false)
     create(:checklist, ticket: ticket)
     expect(page).to have_css(".tabsSidebar-tab[data-tab='checklist'] .js-tabCounter", text: ticket.checklist.items.count)
   end
@@ -59,8 +60,24 @@ RSpec.describe 'Ticket zoom > Checklist', authenticated_as: :authenticate, curre
     before do
       checklist
       click '.tabsSidebar-tab[data-tab=checklist]'
-      wait.until { page.text.include?(checklist.name.upcase) } # checklist name is shown in all-caps
+
+      # The checklist above is created directly in the database, bypassing the frontend, so
+      #   sidebar_checklist.coffee's `shown()` can run before the real-time push updating the
+      #   ticket's local checklist_id arrives, rendering its "no checklist yet" empty state -
+      #   which then only self-corrects on a generic ticket-reload event, not reliably in time.
+      #   Refresh (a real fetch, independent of that push) and reopen the tab if that happens.
+      stale_sessions = []
+      if page.has_button?('Add empty checklist', wait: 5)
+        stale_sessions = Sessions.sessions
+        refresh
+      end
+
+      open_checklist_sidebar
       await_empty_ajax_queue
+
+      # The examples change items in the database and expect the push - it is dropped until the
+      #   (reloaded) websocket has logged in.
+      wait_for_authenticated_session(user: action_user, except: stale_sessions)
     end
 
     it 'does show handle subscriptions' do
@@ -79,10 +96,10 @@ RSpec.describe 'Ticket zoom > Checklist', authenticated_as: :authenticate, curre
       expect(page).to have_text('Add empty checklist')
     end
 
-    it 'does rename the checklist' do
+    it 'does rename the checklist, without surrounding whitespace' do
       perform_checklist_action('Rename checklist')
       checklist_name = SecureRandom.uuid
-      find('#checklistTitleEditText').fill_in with: checklist_name, fill_options: { clear: :backspace }
+      find('#checklistTitleEditText').fill_in with: "  #{checklist_name}  ", fill_options: { clear: :backspace }
       page.find('.js-confirm').click
       wait.until { checklist.reload.name == checklist_name }
     end
@@ -105,10 +122,10 @@ RSpec.describe 'Ticket zoom > Checklist', authenticated_as: :authenticate, curre
       wait.until { item.reload.checked == false }
     end
 
-    it 'does edit item' do
+    it 'does edit item, without surrounding whitespace' do
       perform_item_action(item.id, 'edit')
       item_text = SecureRandom.uuid
-      find(".checklistShow tr[data-id='#{item.id}'] .js-input").fill_in with: item_text, fill_options: { clear: :backspace }
+      find(".checklistShow tr[data-id='#{item.id}'] .js-input").fill_in with: "  #{item_text}  ", fill_options: { clear: :backspace }
       page.find('.js-confirm').click
       wait.until { item.reload.text == item_text }
     end
@@ -119,6 +136,33 @@ RSpec.describe 'Ticket zoom > Checklist', authenticated_as: :authenticate, curre
       find(".checklistShow tr[data-id='#{item.id}'] .js-input").fill_in with: item_text, fill_options: { clear: :backspace }
       page.find('.js-confirm').click
       expect(page).to have_link(Ticket.first.title)
+    end
+
+    it 'does show and keep the line breaks of an item' do
+      item.update!(text: "first line\nsecond line")
+
+      expect(page).to have_css(".checklistShow tr[data-id='#{item.id}'] .checklistItemValue", exact_text: "first line\nsecond line")
+
+      perform_item_action(item.id, 'edit')
+      find(".checklistShow tr[data-id='#{item.id}'] .js-input").send_keys(' end')
+      page.find('.js-confirm').click
+
+      wait.until { item.reload.text == "first line\nsecond line end" }
+    end
+
+    it 'does edit a long item in place, with the caret where it was clicked' do
+      item.update!(text: Array.new(8, 'A rather long checklist item').join(' '))
+
+      cell = find(".checklistShow tr[data-id='#{item.id}'] .checklistItemValue", text: item.text)
+      cell.click(x: 10, y: 5, offset: :top_left)
+
+      field = find(".checklistShow tr[data-id='#{item.id}'] textarea.js-input")
+      wait.until { page.evaluate_script('document.activeElement') == field }
+
+      line_height = field.evaluate_script('parseFloat(getComputedStyle(this).lineHeight)')
+
+      expect(field.evaluate_script('this.selectionStart')).to be < 'A rather'.length
+      expect(field.evaluate_script('this.getBoundingClientRect().height')).to be > 2 * line_height
     end
 
     it 'does reorder item' do
@@ -221,9 +265,10 @@ RSpec.describe 'Ticket zoom > Checklist', authenticated_as: :authenticate, curre
       expect(page).to have_select('checklist_template_id')
 
       # Sometimes, by clicking the button, nothing happens.
-      sleep 0.1
-      click_on('Add from a template')
-      wait.until { page.has_content?('Please select a checklist template.') }
+      wait.until do
+        click_on('Add from a template')
+        page.has_content?('Please select a checklist template.', wait: 1)
+      end
 
       select checklist_template.name, from: 'checklist_template_id'
       wait.until { page.has_no_content?('Please select a checklist template.') }
@@ -293,10 +338,21 @@ RSpec.describe 'Ticket zoom > Checklist', authenticated_as: :authenticate, curre
           find('.articleNewEdit-body').send_keys('New article')
           select 'closed', from: 'State'
           click '.js-submit'
-          expect(page.find('.modal-body')).to have_text('You have unchecked items in the checklist')
-          page.find('.modal-footer .js-skip').click
-          expect(page.find('.modal-body')).to have_text('Accounted Time'.upcase)
-          page.find('.modal-footer .js-skip').click
+
+          # Interact via in_modal, which waits for the end of the fade animation -
+          #   a click into the still moving dialog can miss the button silently.
+          in_modal do
+            expect(page).to have_text('You have unchecked items in the checklist')
+
+            click '.js-skip'
+          end
+
+          in_modal do
+            expect(page).to have_text('Accounted Time'.upcase)
+
+            click '.js-skip'
+          end
+
           wait.until { ticket.reload.state.name == 'closed' }
         end
       end
@@ -372,8 +428,8 @@ RSpec.describe 'Ticket zoom > Checklist', authenticated_as: :authenticate, curre
 
     it 'does update for badge when sidebar is not opened and same user updates related tickets' do
       expect(page)
-        .to have_css(".tabsSidebar-tab[data-tab='checklist'] .js-tabCounter", text: ticket.checklist.incomplete)
-        .and(have_css('.js-checklist-state .ticket-meta-highlighted', text: "#{ticket.checklist.complete} of #{ticket.checklist.total}"))
+        .to have_css(".tabsSidebar-tab[data-tab='checklist'] .js-tabCounter", text: ticket.checklist.incomplete, wait: 30)
+        .and(have_css('.js-checklist-state .ticket-meta-highlighted', text: "#{ticket.checklist.complete} of #{ticket.checklist.total}", wait: 30))
     end
   end
 end

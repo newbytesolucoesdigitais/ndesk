@@ -128,21 +128,20 @@ module HasActiveJobLock
     # but it's safe to retry as described in the docs:
     # https://www.postgresql.org/docs/10/transaction-iso.html
     e.message.include?('PG::TRSerializationFailure') ? retry : raise
-  rescue ActiveRecord::Deadlocked => e
-    # MySQL handles lock race condition differently and raises a Deadlock exception:
-    # Mysql2::Error: Deadlock found when trying to get lock; try restarting transaction
-    e.message.include?('Mysql2::Error: Deadlock found when trying to get lock') ? retry : raise
   rescue ActiveRecord::RecordNotUnique
-    existing_active_job_lock!
+    retry
   end
 
   def active_job_lock_for_enqueue!
     return if active_job_lock.blank?
 
-    # don't enqueue perform_later jobs if a job with the same
-    # lock key exists that hasn't started to perform yet
-    if self.class::EXISTING_ACTIVE_JOB_LOCK_BEHAVIOUR == :dismiss_running || active_job_lock.perform_pending?
-      existing_active_job_lock!
+    case self.class::EXISTING_ACTIVE_JOB_LOCK_BEHAVIOUR
+    when :dismiss
+      throw :abort if active_job_lock.perform_pending? && active_job_lock.related_job.present?
+    when :dismiss_running
+      throw :abort if active_job_lock.related_job.present?
+    when :upsert_date
+      existing_active_job_lock! if active_job_lock.perform_pending?
     end
 
     active_job_lock.tap { |lock| lock.transfer_to(self) }
@@ -157,9 +156,6 @@ module HasActiveJobLock
   end
 
   def existing_active_job_lock!
-    # throw :abort if self.class::EXISTING_ACTIVE_JOB_LOCK_BEHAVIOUR == :dismiss
-    throw :abort if %i[dismiss dismiss_running].include?(self.class::EXISTING_ACTIVE_JOB_LOCK_BEHAVIOUR)
-
     throw :abort if scheduled_at.blank? # apply to postponed jobs only
 
     if active_job_lock && !active_job_lock.perform_pending?
@@ -167,7 +163,7 @@ module HasActiveJobLock
       return
     end
 
-    delayed_job = Delayed::Job.find_by('handler LIKE ?', "%#{active_job_lock.active_job_id}%")
+    delayed_job = active_job_lock.related_job
 
     if !delayed_job
       active_job_lock.transfer_to(self)

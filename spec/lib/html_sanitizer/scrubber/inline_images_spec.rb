@@ -24,8 +24,9 @@ RSpec.describe HtmlSanitizer::Scrubber::InlineImages do
       end
 
       context 'when uploaded image is handled' do
-        let(:input)  { "<img src='/api/v1/attachments/#{Store.last.id}'>" }
-        let(:target) { %r{<img src="cid:.+?">} }
+        let(:input)         { "<img src='/api/v1/attachments/#{Store.last.id}'>" }
+        let(:target)        { %r{<img src="cid:.+?">} }
+        let(:created_by_id) { 1 }
 
         before do
           form_id = SecureRandom.uuid
@@ -35,21 +36,93 @@ RSpec.describe HtmlSanitizer::Scrubber::InlineImages do
           file_content = Base64.strict_encode64('file1')
 
           UploadCache.new(form_id).tap do |cache|
-            cache.add(
-              data:          file_content,
-              filename:      file_name,
-              preferences:   { 'Content-Type' => file_type },
-              created_by_id: 1,
-            )
+            UserInfo.with_user_id(created_by_id) do
+              cache.add(
+                data:          file_content,
+                filename:      file_name,
+                preferences:   { 'Content-Type' => file_type },
+                created_by_id: created_by_id
+              )
+            end
           end
         end
 
         it { is_expected.to match target }
 
-        it 'adds attachment to scrubber' do
+        context 'when current user is not present' do
+          it 'adds attachment to scrubber' do
+            actual
+
+            expect(scrubber.attachments_inline).to match_array(include(filename: 'file1.png'))
+          end
+        end
+
+        context 'when current user is present', current_user_id: -> { user.id } do
+          let(:user) { create(:agent) }
+
+          context 'when the user has access to the attachment' do
+            let(:created_by_id) { user.id }
+
+            it 'adds attachment to scrubber' do
+              actual
+
+              expect(scrubber.attachments_inline).to match_array(include(filename: 'file1.png'))
+            end
+          end
+
+          context 'when the user does not have access to the attachment' do
+            it 'raises an error' do
+              expect { actual }.to raise_error(Pundit::NotAuthorizedError)
+            end
+          end
+        end
+      end
+
+      context 'when a quoted ticket attachment image is handled' do
+        let(:article)    { create(:ticket_article) }
+        let(:attachment) { create(:store, :image, object: 'Ticket::Article', o_id: article.id) }
+        let(:input)      { "<img src='/api/v1/ticket_attachment/#{article.ticket_id}/#{article.id}/#{attachment.id}?view=inline'>" }
+        let(:target)     { %r{<img src="cid:.+?">} }
+
+        it { is_expected.to match target }
+
+        it 'adds a copy of the attachment to scrubber' do
           actual
 
-          expect(scrubber.attachments_inline).to match_array(include(filename: 'file1.png'))
+          expect(scrubber.attachments_inline).to match_array(include(filename: attachment.filename, data: attachment.content))
+        end
+
+        context 'when the user does not have access to the attachment', current_user_id: -> { create(:agent).id } do
+          it 'keeps the reference' do
+            expect(actual).to include('/api/v1/ticket_attachment/')
+          end
+
+          it 'adds no attachment to scrubber' do
+            actual
+
+            expect(scrubber.attachments_inline).to be_blank
+          end
+        end
+
+        context 'when the attachment does not exist anymore' do
+          let(:input) { "<img src='/api/v1/ticket_attachment/#{article.ticket_id}/#{article.id}/999999?view=inline'>" }
+
+          it 'keeps the reference' do
+            expect(actual).to include('/api/v1/ticket_attachment/')
+          end
+        end
+      end
+
+      context 'when uploaded image reference is surrounded by other content' do
+        let(:input)  { %(<img src="junk\n/api/v1/attachments/999999">) }
+        let(:target) { %r{<img src="junk\n/api/v1/attachments/999999">} }
+
+        it { is_expected.to match target }
+
+        it 'adds no attachment to scrubber' do
+          actual
+
+          expect(scrubber.attachments_inline).to be_blank
         end
       end
 

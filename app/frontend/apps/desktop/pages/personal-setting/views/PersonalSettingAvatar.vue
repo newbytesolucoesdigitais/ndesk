@@ -31,7 +31,9 @@ import { useFlyout } from '#desktop/components/CommonFlyout/useFlyout.ts'
 import CommonLoader from '#desktop/components/CommonLoader/CommonLoader.vue'
 import LayoutContent from '#desktop/components/layout/LayoutContent.vue'
 
+import PersonalSettingAvatarSkeleton from '../components/PersonalSettingAvatarSkeleton.vue'
 import { useBreadcrumb } from '../composables/useBreadcrumb.ts'
+import { usePersonalSettingTabs } from '../composables/usePersonalSettingTabs.ts'
 import { useUserCurrentAvatarSelectMutation } from '../graphql/mutations/userCurrentAvatarSelect.api.ts'
 import {
   useUserCurrentAvatarListQuery,
@@ -39,11 +41,12 @@ import {
 } from '../graphql/queries/userCurrentAvatarList.api.ts'
 import { UserCurrentAvatarUpdatesDocument } from '../graphql/subscriptions/userCurrentAvatarUpdates.api.ts'
 
-import type { ApolloCache, NormalizedCacheObject } from '@apollo/client/core'
+import type { ApolloCache } from '@apollo/client'
 
-const user = toRef(useSessionStore(), 'user')
+const session = useSessionStore()
+const user = toRef(session, 'user')
 
-const { breadcrumbItems } = useBreadcrumb(__('Avatar'))
+const { breadcrumbItems } = useBreadcrumb()
 
 const { notify } = useNotifications()
 
@@ -54,7 +57,7 @@ const { isTouchDevice } = useTouchDevice()
 
 const avatarListQuery = new QueryHandler(useUserCurrentAvatarListQuery())
 const avatarListQueryResult = avatarListQuery.result()
-const avatarListQueryLoading = avatarListQuery.loading()
+const avatarListQueryLoading = avatarListQuery.loadingWithoutCachedResult()
 
 avatarListQuery.subscribeToMore<
   UserCurrentAvatarUpdatesSubscriptionVariables,
@@ -93,7 +96,7 @@ const cropImageFlyout = useFlyout({
 })
 
 const modifyDefaultAvatarCache = (
-  cache: ApolloCache<NormalizedCacheObject>,
+  cache: ApolloCache,
   avatar: Avatar | undefined,
   newValue: boolean,
 ) => {
@@ -162,9 +165,7 @@ const storeAvatar = (image: ImageFileData) => {
 
   addAvatarMutation.send().then((data) => {
     if (data?.userCurrentAvatarAdd?.avatar) {
-      if (user.value) {
-        user.value.image = data.userCurrentAvatarAdd.avatar.imageHash
-      }
+      session.updateUser({ image: data.userCurrentAvatarAdd.avatar.imageHash })
 
       notify({
         id: 'avatar-upload-success',
@@ -286,13 +287,24 @@ const activeAvatarButtonClass = (active: boolean) => {
     'outline-blue-800 hover:outline-blue-800': active,
   }
 }
+
+const { tabs, activeTab } = usePersonalSettingTabs()
 </script>
 
 <template>
-  <LayoutContent :breadcrumb-items="breadcrumbItems" width="narrow">
+  <LayoutContent
+    :active-tab="activeTab"
+    :tabs="tabs"
+    :breadcrumb-items="breadcrumbItems"
+    width="narrow"
+  >
     <CommonLoader :loading="avatarListQueryLoading">
+      <template #skeleton>
+        <PersonalSettingAvatarSkeleton />
+      </template>
+
       <div class="mb-4">
-        <CommonLabel class="!mt-0.5 mb-1 !block">{{ $t('Your avatar') }} </CommonLabel>
+        <CommonLabel class="mt-0.5! mb-1 block!">{{ $t('Your avatar') }} </CommonLabel>
 
         <div class="rounded-lg bg-blue-200 dark:bg-gray-700">
           <div class="flex flex-row flex-wrap gap-2.5 p-2.5">
@@ -306,7 +318,7 @@ const activeAvatarButtonClass = (active: boolean) => {
                 <CommonUserAvatar
                   :class="{ 'avatar-selected': avatar.default }"
                   :entity="user"
-                  class="!flex border-neutral-100 dark:border-gray-900"
+                  class="flex! border-neutral-100 dark:border-gray-900"
                   size="large"
                   initials-only
                   personal
@@ -323,19 +335,19 @@ const activeAvatarButtonClass = (active: boolean) => {
                   <CommonAvatar
                     :class="{ 'avatar-selected': avatar.default }"
                     :image="`${apiUrl}/users/image/${avatar.imageHash}`"
-                    class="!flex border-neutral-100 dark:border-gray-900"
+                    class="flex! border-neutral-100 dark:border-gray-900"
                     size="large"
                   >
                   </CommonAvatar>
                 </button>
                 <CommonButton
                   v-if="avatar.deletable"
-                  :aria-label="$t('Delete this avatar')"
+                  v-tooltip="$t('Delete this avatar')"
                   :class="{ 'opacity-0 transition-opacity': !isTouchDevice }"
-                  class="absolute -end-2 -top-1 text-white group-hover/avatar:opacity-100 focus:opacity-100"
+                  class="absolute -inset-e-2 -top-1 group-hover/avatar:opacity-100 focus:opacity-100"
                   icon="x-lg"
                   size="small"
-                  variant="remove"
+                  variant="tertiary"
                   @click.stop="confirmDeleteAvatar(avatar)"
                 />
               </div>

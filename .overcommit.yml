@@ -63,8 +63,6 @@ PreCommit:
       - 'vendor'
     include:
       - 'app/frontend/**/*'
-      - '**/*.cy.ts'
-      - '**/cypress/**/*.ts'
       - './vite.config.*'
       - './vitest.setup.ts'
   # Custom Eslint hook, necessary due to dropping of the "compact" formatter in v9.
@@ -83,6 +81,7 @@ PreCommit:
     include:
       - '**/*.js'
       - '**/*.ts'
+      - '**/*.mts'
       - '**/*.vue'
   Oxlint:
     required_executable: 'pnpm'
@@ -95,13 +94,25 @@ PreCommit:
     include:
       - 'app/frontend/**/*'
       - '.eslint-plugin-zammad/**/*'
-  Markdownlint:
+  Oxfmt:
+    required_executable: 'pnpm'
+    enabled: true
+    command: ['pnpm', 'format:check:cmd']
+    flags: ['app/frontend/', '.eslint-plugin-zammad/']
+    include:
+      - 'app/frontend/**/*.js'
+      - 'app/frontend/**/*.ts'
+      - 'app/frontend/**/*.mts'
+      - 'app/frontend/**/*.vue'
+      - '.eslint-plugin-zammad/**/*.js'
+      - '.eslint-plugin-zammad/**/*.ts'
+  Mdl:
     required_executable: 'pnpm'
     enabled: true
     command: ['pnpm', 'lint:md:cmd']
-    flags: ['*.md', '**/*.md', '#node_modules', '#**/node_modules']
     exclude:
       - 'node_modules'
+      - 'tmp'
     include:
       - '**/*.md'
 

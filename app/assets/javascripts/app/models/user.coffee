@@ -3,6 +3,15 @@ class App.User extends App.Model
   @extend Spine.Model.Ajax
   @url: @apiPath + '/users'
 
+  # saving a record copies all attributes into the local store, but server responses
+  # never include the password, so it would stay there for the rest of the session -
+  # prefilled in the edit dialog and re-submitted as a password change on every
+  # subsequent update of the user
+  @bind 'save', (record) ->
+    storeRecord = App.User.irecords[record?.id]
+    return if !storeRecord
+    delete storeRecord.password
+
 #  @hasMany 'roles', 'App.Role'
   @configure_attributes = [
     { name: 'login',            display: __('Login'),         tag: 'input',    type: 'text',     limit: 100, null: false, autocapitalize: false, signup: false, quick: false, no_perform_changes: true },
@@ -39,6 +48,9 @@ class App.User extends App.Model
 
   initials: ->
     if @firstname && @lastname && @firstname[0] && @lastname[0]
+      format = App.Config.get('user_name_format')
+      if format && format != 'first_last'
+        return @lastname[0] + @firstname[0]
       return @firstname[0] + @lastname[0]
 
     if @firstname && @firstname[0] && !@lastname
@@ -220,7 +232,7 @@ class App.User extends App.Model
       if item.objectNative
         to = item.objectNative.displayName()
       return App.i18n.translateContent('%s ended switch to |%s|!', item.created_by.displayName(), to)
-    return "Unknow action for (#{@objectDisplayName()}/#{item.type}), extend activityMessage() of model."
+    return "Unknown action for (#{@objectDisplayName()}/#{item.type}), extend activityMessage() of model."
 
   ###
 
@@ -377,7 +389,7 @@ class App.User extends App.Model
     # forbid non-agents to change users
     return false if !requester.permission('ticket.agent')
     # allow agents to change customers only
-    return false if @permission(['admin.user', 'ticket.agent'])
+    return false if @permission(['admin.*', 'ticket.agent'])
     @permission('ticket.customer')
 
   isDeleteableBy: (requester) ->
@@ -444,69 +456,76 @@ class App.User extends App.Model
   @current: App.Session.get
 
   displayName: ->
-    if !_.isEmpty(@firstname)
-      name = @firstname
-    if !_.isEmpty(@lastname)
-      if _.isEmpty(name)
-        name = ''
-      else
-        name = name + ' '
-      name = name + @lastname
-    return name if !_.isEmpty(name)
-    if @email
-      return @email
-    if @phone
-      return @phone
-    if @mobile
-      return @mobile
-    if @login
-      return @login
-    return '-'
+    @displayNameFromParts() or @displayNameFallback()
 
   displayNameLong: ->
-    if !_.isEmpty(@firstname)
-      name = @firstname
-    if !_.isEmpty(@lastname)
-      if _.isEmpty(name)
-        name = ''
-      else
-        name = name + ' '
-      name = name + @lastname
-    if !_.isEmpty(name)
+    name = @displayNameFromParts()
+    if name
       if !_.isEmpty(@organization)
-        if typeof @organization is 'object'
-          name = "#{name} (#{@organization.name})"
+        org =
+          if typeof @organization is 'object'
+            @organization.name
+          else
+            @organization
+        org = org?.toString().trim()
+        name = "#{name} (#{org})" if org
+      else if @department
+        department = @department?.toString().trim()
+        name = "#{name} (#{department})" if department
+      return name
+    @displayNameFallback()
+
+  displayNameFromParts: ->
+    format = App.Config.get('user_name_format') or 'first_last'
+    [parts, separator] =
+      switch format
+        when 'last_first'
+          [[@lastname, @firstname], ' ']
+        when 'last_first_comma'
+          [[@lastname, @firstname], ', ']
         else
-          name = "#{name} (#{@organization})"
-      else if !_.isEmpty(@department)
-        name = "#{name} (#{@department})"
-    return name if !_.isEmpty(name)
-    if @email
-      return @email
-    if @phone
-      return @phone
-    if @mobile
-      return @mobile
-    if @login
-      return @login
-    return '-'
+          [[@firstname, @lastname], ' ']
+    cleaned = _.map(parts, (part) -> part?.toString().trim())
+    _.compact(cleaned).join(separator)
 
-  recipientName: (ticket, withEmail = false) ->
-    format        = App.Config.get('ticket_define_email_from')
-    group         = App.Group.find(ticket.group_id)
-    email_address = App.EmailAddress.find(group.email_address_id)
-    return if !email_address
+  displayNameFallback: ->
+    return @email  if @email
+    return @phone  if @phone
+    return @mobile if @mobile
+    return @login  if @login
+    '-'
 
-    separator = App.Config.get('ticket_define_email_from_separator')
-    if (@id is 1 || format is 'SystemAddressName') && @permission('ticket.agent')
-      result = email_address.name
-      result = App.Utils.buildEmailAddress(result, email_address.email) if withEmail
-      return result
-    else if format is 'AgentNameSystemAddressName' && @permission('ticket.agent')
-      result = "#{@firstname} #{@lastname} #{separator} #{email_address.name}"
-      result = App.Utils.buildEmailAddress(result, email_address.email) if withEmail
-      return result
-    else
-      result = "#{@firstname} #{@lastname}" # AgentName or customer
+  recipientName: (ticket, withEmail = false, email_address = null) ->
+    # Customers are no senders in the sense of the sender format - their name
+    #   follows the user name format, like in the quoted recipient lines.
+    if !@permission('ticket.agent')
+      result = @displayNameFromParts()
       result = App.Utils.buildEmailAddress(result, @email) if withEmail
       return result
+
+    email_address or= @recipientEmailAddress(ticket)
+
+    # Without a resolvable sender address only the name may be shown, never a
+    #   personal address. The label also prevents callers from falling through
+    #   to the raw header element, which could carry one.
+    return @displayNameFromParts() or App.i18n.translatePlain('Agent') if !email_address
+
+    format    = App.Config.get('ticket_define_email_from')
+    separator = App.Config.get('ticket_define_email_from_separator')
+    # Build the name nil-safe from the parts - string interpolation would render
+    #   NULL name parts as the literal 'null'.
+    user_name = _.compact([@firstname, @lastname].map((part) -> part?.toString().trim())).join(' ')
+
+    result =
+      if format is 'SystemAddressName' || !user_name
+        email_address.name
+      else if format is 'AgentNameSystemAddressName'
+        "#{user_name} #{separator} #{email_address.name}"
+      else
+        user_name # AgentName
+    result = App.Utils.buildEmailAddress(result, email_address.email) if withEmail
+    result
+
+  recipientEmailAddress: (ticket) ->
+    email_address_id = App.Group.find(ticket?.group_id)?.email_address_id
+    App.EmailAddress.find(email_address_id) if email_address_id

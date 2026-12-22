@@ -19,6 +19,11 @@
   name: Български - Bulgarian
   active: true
   dir: ltr
+- locale: bn
+  alias: ''
+  name: বাংলা - Bangla
+  active: true
+  dir: ltr
 - locale: ca
   alias: ''
   name: Català - Catalan
@@ -62,7 +67,7 @@
 - locale: es-ca
   alias: ''
   name: Català - Catalan (deprecated, please use Català instead)
-  active: true
+  active: false
   dir: ltr
 - locale: es-co
   alias: ''
