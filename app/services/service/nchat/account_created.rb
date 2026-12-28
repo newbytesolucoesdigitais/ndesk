@@ -1,0 +1,58 @@
+# Copyright (C) 2012-2026 Zammad Foundation, https://zammad-foundation.org/
+
+# Takes only the account ID and name of the event, so that an event of a person creates the organization too.
+class Service::Nchat::AccountCreated < Service::Base
+  NAME_LIMIT = 150
+
+  attr_reader :event
+
+  def initialize(event:)
+    @event = event
+  end
+
+  def execute
+    organization = Nchat::Lookup.organization(event.account_id)
+    return outcome_for(organization) if organization
+    return Nchat::Outcome.ignored(__('The account was deleted before.')) if deleted?
+
+    create_organization!
+
+    Nchat::Outcome.applied
+  end
+
+  private
+
+  def outcome_for(organization)
+    return Nchat::Outcome.applied if organization.active?
+
+    Nchat::Outcome.ignored(__('The organization is inactive.'))
+  end
+
+  def deleted?
+    Nchat::Event
+      .where(kind: 'account_deleted', account_id: event.account_id)
+      .where.not(status: 'rejected')
+      .exists?
+  end
+
+  def create_organization!
+    # There is no current user when an event is applied in the background.
+    Organization.create!(name: free_name, idcaixa: event.account_id.to_s, created_by_id: 1, updated_by_id: 1)
+  end
+
+  def free_name
+    account_name = event.account_name.to_s.strip
+    fallback     = "Conta NChat #{event.account_id}"
+    return fallback if account_name.empty?
+
+    suffix     = " (#{event.account_id})"
+    candidates = [account_name.first(NAME_LIMIT), "#{account_name.first(NAME_LIMIT - suffix.length)}#{suffix}"]
+
+    candidates.find { !name_taken?(it) } || fallback
+  end
+
+  # Matches the case insensitive uniqueness of organization names.
+  def name_taken?(name)
+    Organization.exists?(['LOWER(name) = LOWER(?)', name])
+  end
+end
