@@ -24,6 +24,11 @@ RSpec.describe 'NChat seeds', :aggregate_failures do # rubocop:disable RSpec/Des
     expect(Setting.find_by(name: 'nchat_token')).to be_sensitive
   end
 
+  it 'seeds the maintenance of the events, every 10 minutes' do
+    expect(Scheduler.where(method: 'NchatEventsMaintenanceJob.perform_now'))
+      .to contain_exactly(have_attributes(name: 'Process and clean up NChat events.', period: 600, prio: 2, active: true))
+  end
+
   it 'has the organization column the integration matches on' do
     expect(Organization.column_names).to include('idcaixa')
   end

@@ -12,6 +12,25 @@ RSpec.describe Nchat::Event do
     end
   end
 
+  describe 'required data' do
+    (described_class::STATUSES - ['rejected']).each do |status|
+      it "needs the account ID, and the email address of a person, if #{status}", :aggregate_failures do
+        expect(build(:nchat_event, status:)).to be_valid
+        expect(build(:nchat_event, status:, account_id: nil)).not_to be_valid
+        expect(build(:nchat_event, status:, email: nil)).not_to be_valid
+        expect(build(:nchat_event, status:, email: ' ')).not_to be_valid
+
+        expect(build(:nchat_event, :account, status:)).to be_valid
+        expect(build(:nchat_event, :account, status:, account_id: nil)).not_to be_valid
+      end
+    end
+
+    it 'may be missing in a rejected event', :aggregate_failures do
+      expect(build(:nchat_event, status: 'rejected', account_id: nil, email: nil)).to be_valid
+      expect(build(:nchat_event, :account, status: 'rejected', account_id: nil)).to be_valid
+    end
+  end
+
   describe '#superseded?' do
     def event(kind, **attributes)
       traits = described_class::PERSON_KINDS.include?(kind) ? [] : [:account]
@@ -90,7 +109,8 @@ RSpec.describe Nchat::Event do
 
     it 'is false for a newer person event when this one is of the account' do
       older = event('account_created')
-      event('account_user_created', status: 'applied', email: nil)
+      # Without an email address, which is not valid, only the kind tells them apart.
+      build(:nchat_event, kind: 'account_user_created', status: 'applied', email: nil).save!(validate: false)
 
       expect(older).not_to be_superseded
     end

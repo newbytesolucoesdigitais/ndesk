@@ -10,12 +10,19 @@ class Nchat::Event < ApplicationModel
 
   validates :kind, inclusion: { in: KINDS }
   validates :status, inclusion: { in: STATUSES }
+  validates :account_id, presence: true, unless: :rejected?
+  validates :email, presence: true, if: -> { person? && !rejected? }
 
   scope :stalled, -> { where(status: 'pending', updated_at: ...10.minutes.ago) }
   scope :unresolved, -> { where(status: %w[failed review]).or(stalled) }
+  scope :expired, -> { where(status: %w[applied ignored rejected], updated_at: ...90.days.ago) }
 
   def person?
     PERSON_KINDS.include?(kind)
+  end
+
+  def rejected?
+    status == 'rejected'
   end
 
   # An old event must not undo a newer one of the same person, or account, which was already resolved.

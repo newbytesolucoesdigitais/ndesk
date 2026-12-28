@@ -43,5 +43,15 @@ class AddNchatIntegration < ActiveRecord::Migration[8.1]
       },
       frontend:    false
     )
+    Scheduler.create_if_not_exists(
+      name:          'Process and clean up NChat events.',
+      method:        'NchatEventsMaintenanceJob.perform_now',
+      period:        10.minutes,
+      prio:          2,
+      active:        true,
+      last_run:      Time.zone.now,
+      updated_by_id: 1,
+      created_by_id: 1,
+    )
   end
 end

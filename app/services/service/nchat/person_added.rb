@@ -46,7 +46,6 @@ class Service::Nchat::PersonAdded < Service::Base
       # Without it, the organization assigned to the email domain would be taken.
       organization:,
       role_ids:      signup_role_ids,
-      # There is no current user when an event is applied in the background.
       created_by_id: 1,
       updated_by_id: 1,
     )

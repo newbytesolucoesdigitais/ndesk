@@ -36,7 +36,6 @@ class Service::Nchat::AccountCreated < Service::Base
   end
 
   def create_organization!
-    # There is no current user when an event is applied in the background.
     Organization.create!(name: free_name, idcaixa: event.account_id.to_s, created_by_id: 1, updated_by_id: 1)
   end
 
