@@ -31,6 +31,8 @@ class Service::Nchat::ReceiveEvent < Service::Base
 
   # Only the fields which the rules use: the rest of the payload is not kept.
   def attributes
+    reason = rejection_reason
+
     {
       kind:,
       account_id:,
@@ -42,7 +44,7 @@ class Service::Nchat::ReceiveEvent < Service::Base
     }
   end
 
-  def reason
+  def rejection_reason
     return __('The account ID is missing or invalid.') if !account_id
     return __('The email address is missing or invalid.') if person? && !email_valid?
 
@@ -83,6 +85,12 @@ class Service::Nchat::ReceiveEvent < Service::Base
   # The same text as User#check_email stores, so that the user is found by it. That one raises for a domain which
   #   cannot be decoded, so such an address is not valid. SimpleIDN fails with more than its own error.
   def decoded_email
+    return @decoded_email if defined?(@decoded_email)
+
+    @decoded_email = decode_email
+  end
+
+  def decode_email
     EmailHelper::Idn.to_unicode(raw_email).downcase.strip
   rescue
     nil

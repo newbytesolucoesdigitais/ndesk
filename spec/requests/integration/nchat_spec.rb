@@ -53,8 +53,6 @@ RSpec.describe 'Integration NChat', performs_jobs: true, type: :request do
   end
 
   describe 'token' do
-    let(:invalid) { 'The provided token is invalid.' }
-
     context 'without header' do
       let(:perform) { send_event(with: {}) }
 
