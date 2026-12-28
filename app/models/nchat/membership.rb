@@ -9,4 +9,8 @@ class Nchat::Membership < ApplicationModel
   belongs_to :organization
 
   validates :state, inclusion: { in: STATES }
+
+  def self.left?(user_id:, organization_id:)
+    exists?(user_id:, organization_id:, state: 'left')
+  end
 end

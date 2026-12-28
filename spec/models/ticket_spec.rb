@@ -1393,6 +1393,59 @@ RSpec.describe Ticket, type: :model do
       end
     end
 
+    describe 'Default organization on update:' do
+      subject(:ticket) { create(:ticket, customer:, organization: old_organization) }
+
+      let(:customer)         { create(:customer, organization: old_organization, organizations: [organization]) }
+      let(:old_organization) { create(:organization) }
+      let(:organization)     { create(:organization) }
+      let(:other_customer)   { create(:customer, organization:) }
+
+      # Without the callbacks of the user, only the save of the ticket can move it.
+      before do
+        ticket
+        customer.organizations.clear
+        customer.update_columns(organization_id: organization.id)
+      end
+
+      it 'moves the ticket to the primary organization of the customer' do
+        expect { ticket.reload.update!(title: 'Changed') }
+          .to change { ticket.reload.organization }.from(old_organization).to(organization)
+      end
+
+      %w[active ended].each do |state|
+        it "moves the ticket when the NChat membership of the customer is #{state}" do
+          create(:nchat_membership, user: customer, organization: old_organization, state:)
+
+          expect { ticket.reload.update!(title: 'Changed') }
+            .to change { ticket.reload.organization }.from(old_organization).to(organization)
+        end
+      end
+
+      context 'when the customer left the organization in NChat' do
+        before { create(:nchat_membership, user: customer, organization: old_organization, state: 'left') }
+
+        it 'keeps the organization of the ticket' do
+          expect { ticket.reload.update!(title: 'Changed') }
+            .not_to change { ticket.reload.organization }.from(old_organization)
+        end
+
+        it 'does not accept that organization for a ticket of another one' do
+          ticket.reload.update!(organization:)
+
+          expect { ticket.update!(organization: old_organization) }
+            .not_to change { ticket.reload.organization }.from(organization)
+        end
+      end
+
+      it 'moves the ticket with its customer, even to one who left the organization in NChat' do
+        create(:nchat_membership, user: other_customer, organization: old_organization, state: 'left')
+
+        expect { ticket.reload.update!(customer: other_customer) }
+          .to change { ticket.reload.organization }.from(old_organization).to(organization)
+      end
+    end
+
     describe 'Association & attachment management:' do
       it 'deletes all related ActivityStreams on destroy' do
         create_list(:activity_stream, 3, o: ticket)

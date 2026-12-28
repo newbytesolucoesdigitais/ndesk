@@ -728,6 +728,8 @@ returns a hex color code
     return if organization_id.present? && organization_id == customer.organization_id
     return if organization_id.present? && customer.organization_id?(organization_id)
     return if organization.present? && customer.organization_id?(organization.id)
+    # Leaving an account in NChat does not move the tickets of the customer.
+    return if organization_id.present? && !customer_id_changed? && !organization_id_changed? && Nchat::Membership.left?(user_id: customer_id, organization_id:)
 
     self.organization_id = customer.organization_id
   end
