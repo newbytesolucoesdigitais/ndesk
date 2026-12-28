@@ -303,6 +303,10 @@ Nenhum muda uma decisão sobre as regras; todos fecham um caso que o código ou 
 - O mesmo evento repetido não pode fechar um Conferir aberto.
 - Evento mais novo ainda Pendente não descarta o antigo. Se os dois rodarem fora de ordem, o antigo é Ignorado, e quem
   tem acesso no fim é o mesmo.
+- Exceção ao item anterior: se o suporte reativou a pessoa à mão, e ela entra e sai de outra conta com os dois eventos
+  rodando fora de ordem, ela continua ativa. É preferível a tirar um acesso que o suporte deu.
+- Depois do clique, o evento decidido ou reprocessado continua na lista com o motivo, mesmo que seja antigo: os
+  eventos já resolvidos aparecem pela data da última mudança (§8).
 - A proteção contra conta excluída antes de criada dura os 90 dias do registro.
 - Se `Nome (ID)` também já existir, a organização nasce como `Conta NChat ID`.
 - Exclusão que chega antes da criação impede que a organização nasça depois.
