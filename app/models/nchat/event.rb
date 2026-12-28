@@ -1,9 +1,10 @@
 # Copyright (C) 2012-2026 Zammad Foundation, https://zammad-foundation.org/
 
 class Nchat::Event < ApplicationModel
-  KINDS        = %w[account_created account_deleted account_user_created account_user_deleted].freeze
-  PERSON_KINDS = %w[account_user_created account_user_deleted].freeze
-  STATUSES     = %w[pending applied ignored rejected review failed].freeze
+  KINDS         = %w[account_created account_deleted account_user_created account_user_deleted].freeze
+  PERSON_KINDS  = %w[account_user_created account_user_deleted].freeze
+  STATUSES      = %w[pending applied ignored rejected review failed].freeze
+  STALLED_AFTER = 10.minutes
 
   belongs_to :user, optional: true
   belongs_to :decided_by, class_name: 'User', optional: true
@@ -13,12 +14,16 @@ class Nchat::Event < ApplicationModel
   validates :account_id, presence: true, unless: :rejected?
   validates :email, presence: true, if: -> { person? && !rejected? }
 
-  scope :stalled, -> { where(status: 'pending', updated_at: ...10.minutes.ago) }
+  scope :stalled, -> { where(status: 'pending', updated_at: ...STALLED_AFTER.ago) }
   scope :unresolved, -> { where(status: %w[failed review]).or(stalled) }
   scope :expired, -> { where(status: %w[applied ignored rejected], updated_at: ...90.days.ago) }
 
   def person?
     PERSON_KINDS.include?(kind)
+  end
+
+  def stalled?
+    status == 'pending' && updated_at < STALLED_AFTER.ago
   end
 
   def rejected?

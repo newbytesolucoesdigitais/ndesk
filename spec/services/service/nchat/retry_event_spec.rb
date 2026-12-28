@@ -27,6 +27,16 @@ RSpec.describe Service::Nchat::RetryEvent, performs_jobs: true do
     expect(status_at_enqueue).to eq('pending')
   end
 
+  # NchatEventsMaintenanceJob enqueues it again.
+  it 'leaves the event pending and logs the error if the queue fails', :aggregate_failures do
+    allow(NchatEventJob).to receive(:perform_later).and_raise('Boom')
+    allow(Rails.logger).to receive(:error)
+
+    expect { retry_event }.not_to raise_error
+    expect(event.reload.status).to eq('pending')
+    expect(Rails.logger).to have_received(:error).with(have_attributes(message: 'Boom'))
+  end
+
   (Nchat::Event::STATUSES - ['failed']).each do |status|
     context "with an event which is #{status}" do
       let(:event) { create(:nchat_event, status:, attempts: 1, reason: 'As before') }

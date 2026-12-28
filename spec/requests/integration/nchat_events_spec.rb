@@ -94,6 +94,7 @@ RSpec.describe 'Integration NChat events', performs_jobs: true, type: :request d
             'reason'     => 'Kept active by decision.',
             'decided_by' => 'Ana Admin',
             'created_at' => event.created_at.as_json,
+            'stalled'    => false,
           }],
         )
       end
@@ -114,12 +115,13 @@ RSpec.describe 'Integration NChat events', performs_jobs: true, type: :request d
 
         expect(rows.pluck('id').first(2)).to eq([old.id, stalled.id])
         expect(rows.size).to eq(52)
+        expect(rows.pluck('stalled').first(3)).to eq([false, true, false])
         expect(json_response['counts']).to eq('failed' => 0, 'review' => 1, 'stalled' => 1)
       end
 
-      it 'lists the other events from the newest to the oldest', :aggregate_failures do
-        older = create(:nchat_event, status: 'applied', created_at: 2.days.ago)
-        newer = create(:nchat_event, status: 'rejected', created_at: 1.day.ago)
+      it 'lists the other events from the last changed to the first changed', :aggregate_failures do
+        older = create(:nchat_event, status: 'applied', created_at: 1.day.ago, updated_at: 2.days.ago)
+        newer = create(:nchat_event, status: 'rejected', created_at: 2.days.ago, updated_at: 1.day.ago)
         fresh = create(:nchat_event)
         overview
 
@@ -145,6 +147,30 @@ RSpec.describe 'Integration NChat events', performs_jobs: true, type: :request d
         ActiveSupport::Notifications.subscribed(counter, 'sql.active_record') { Nchat::Overview.new(token: 'x').as_json }
 
         expect(queries.size).to eq(1)
+      end
+    end
+
+    # Otherwise whoever clicked would not see what happened, and believe that it worked.
+    describe 'an old event behind more than 50 newer ones' do
+      before { create_list(:nchat_event, 55, status: 'applied', created_at: 1.day.ago, updated_at: 1.day.ago) }
+
+      def age(event)
+        event.update_columns(created_at: 21.days.ago, updated_at: 21.days.ago)
+      end
+
+      it 'is in the answer to its decision, even if nothing changed', :aggregate_failures do
+        age(review)
+        user.update!(email: 'maria.new@example.com')
+        post "#{base}/events/#{review.id}/resolve", params: { decision: 'deactivate' }, as: :json
+
+        expect(rows.find { it['id'] == review.id }).to include('status' => 'ignored', 'reason' => 'The email address of this user has changed.')
+      end
+
+      it 'is in the answer to its retry', :aggregate_failures do
+        age(failed)
+        post "#{base}/events/#{failed.id}/retry", as: :json
+
+        expect(rows.find { it['id'] == failed.id }).to include('status' => 'pending', 'reason' => nil, 'stalled' => false)
       end
     end
 

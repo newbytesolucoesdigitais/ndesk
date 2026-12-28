@@ -29,18 +29,16 @@ class Service::Nchat::ResolveReview < Service::Base
 
   # Only the user who was examined: the email address may belong to somebody else by now.
   def deactivate
-    user = event.user
+    # Locked before the checks, so that nobody changes what was checked.
+    user = event.user.lock!
 
     return Nchat::Outcome.ignored(__('The email address of this user has changed.')) if user.email != event.email
     return Nchat::Outcome.ignored(Nchat::Protection::REASON) if Nchat::Protection.protected?(email: event.email, user:)
-    return already_inactive if !user.active?
+    return Nchat::Outcome.ignored(__('The user is already inactive.')) if !user.active?
     return Nchat::Outcome.ignored(__('The person belongs to another organization now.')) if Nchat::Affiliation.new(user).current_organization_ids.any?
-    return already_inactive if !user.nchat_deactivate!
+
+    user.nchat_deactivate!
 
     Nchat::Outcome.applied
-  end
-
-  def already_inactive
-    Nchat::Outcome.ignored(__('The user is already inactive.'))
   end
 end

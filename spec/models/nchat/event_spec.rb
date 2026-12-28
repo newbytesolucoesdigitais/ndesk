@@ -116,6 +116,14 @@ RSpec.describe Nchat::Event do
     end
   end
 
+  describe '#stalled?' do
+    it 'is true only for a pending event which did not change for more than 10 minutes', :aggregate_failures do
+      expect(build(:nchat_event, updated_at: 11.minutes.ago)).to be_stalled
+      expect(build(:nchat_event, updated_at: 9.minutes.ago)).not_to be_stalled
+      expect(build(:nchat_event, status: 'failed', updated_at: 11.minutes.ago)).not_to be_stalled
+    end
+  end
+
   describe '.unresolved' do
     let!(:failed)  { create(:nchat_event, status: 'failed') }
     let!(:review)  { create(:nchat_event, status: 'review') }

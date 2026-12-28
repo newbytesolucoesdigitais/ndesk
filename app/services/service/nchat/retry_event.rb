@@ -16,6 +16,15 @@ class Service::Nchat::RetryEvent < Service::Base
       event.update!(status: 'pending', attempts: 0, reason: nil)
     end
 
+    enqueue
+  end
+
+  private
+
+  def enqueue
     NchatEventJob.perform_later(event.id)
+  rescue => e
+    # NchatEventsMaintenanceJob enqueues it again.
+    Rails.logger.error e
   end
 end

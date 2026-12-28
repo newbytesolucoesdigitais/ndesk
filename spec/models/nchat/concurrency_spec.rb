@@ -153,6 +153,42 @@ RSpec.describe 'NChat events concurrency', :aggregate_failures, type: :model do
     end
   end
 
+  describe 'the buttons of the page' do
+    let(:admin) { create(:admin) }
+
+    it 'makes a decision wait for the event which is being applied, and see its result' do
+      organizations = %w[122 134].map { |idcaixa| create(:organization, idcaixa:) }
+      user          = create(:customer, email:, organization: organizations.first)
+      review        = create(:nchat_event, kind: 'account_user_deleted', email:)
+      Service::Nchat::ApplyEvent.execute(event: review)
+      added = create(:nchat_event, account_id: organizations.last.idcaixa, email:)
+      admin
+      refusal = nil
+
+      awaited = apply_while(added, rule: Service::Nchat::PersonAdded) do
+        Service::Nchat::ResolveReview.with_current_user(admin).execute(event: Nchat::Event.find(review.id), decision: 'deactivate')
+      rescue Exceptions::UnprocessableContent => e
+        refusal = e.message
+      end
+
+      expect(awaited).to eq('advisory')
+      expect(refusal).to eq('Only events to be reviewed can be decided.')
+      expect(User.find(user.id)).to be_active
+    end
+
+    it 'makes a retry wait for the event which is being applied' do
+      failed = create(:nchat_event, status: 'failed', attempts: 5, email:)
+      event  = create(:nchat_event, :account)
+
+      awaited = apply_while(event, rule: Service::Nchat::AccountCreated) do
+        Service::Nchat::RetryEvent.execute(event: Nchat::Event.find(failed.id))
+      end
+
+      expect(awaited).to eq('advisory')
+      expect(failed.reload.status).to eq('pending')
+    end
+  end
+
   describe 'a created account' do
     def expect_one_organization
       expect(Organization.where(idcaixa: '122').count).to eq(1)

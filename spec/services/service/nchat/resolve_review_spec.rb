@@ -74,19 +74,27 @@ RSpec.describe Service::Nchat::ResolveReview do
       include_examples 'leaving everything as it is', 'The user is already inactive.'
     end
 
-    context 'when somebody else deactivates the user right before the lock of the row' do
-      before do
-        allow_any_instance_of(User).to receive(:nchat_deactivate!).and_wrap_original do |original|
-          User.where(id: user.id).update_all(active: false)
-          original.call
+    context 'when somebody else changes the user after it was loaded' do
+      def change_after_loading(&)
+        allow(review).to receive(:user).and_wrap_original do |original|
+          original.call.tap { yield(User.find(it.id)) }
         end
+        # The same object, so that the stub is still on it.
+        allow(review).to receive(:reload).and_return(review)
       end
 
-      it 'ignores the event as already inactive, without the mark', :aggregate_failures do
-        resolve
+      {
+        'the email address'        => [->(user) { user.update!(email: 'maria.new@example.com') }, 'The email address of this user has changed.'],
+        'the primary organization' => [->(user) { user.update!(organization: Organization.create!(name: 'Other', created_by_id: 1, updated_by_id: 1)) }, 'The person belongs to another organization now.'],
+        'active'                   => [->(user) { user.update!(active: false) }, 'The user is already inactive.'],
+      }.each do |text, (change, reason)|
+        it "checks #{text} on the locked row", :aggregate_failures do
+          change_after_loading(&change)
+          resolve
 
-        expect_decided('ignored', 'The user is already inactive.')
-        expect(user.reload.nchat_profile).to be_nil
+          expect_decided('ignored', reason)
+          expect(user.reload.nchat_profile).to be_nil
+        end
       end
     end
 

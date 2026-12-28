@@ -35,12 +35,12 @@ class Nchat::Overview
     scope      = Nchat::Event.includes(:decided_by)
 
     scope.merge(unresolved).reorder(:created_at, :id).limit(UNRESOLVED_LIMIT).to_a +
-      scope.where.not(id: unresolved.select(:id)).reorder(created_at: :desc, id: :desc).limit(OTHERS_LIMIT).to_a
+      scope.where.not(id: unresolved.select(:id)).reorder(updated_at: :desc, id: :desc).limit(OTHERS_LIMIT).to_a
   end
 
   def row(event)
     event.slice(:id, :kind, :account_id, :email, :status, :reason, :created_at)
       .symbolize_keys
-      .merge(decided_by: event.decided_by&.fullname)
+      .merge(decided_by: event.decided_by&.fullname, stalled: event.stalled?)
   end
 end
