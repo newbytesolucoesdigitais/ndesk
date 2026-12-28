@@ -4,6 +4,7 @@
 module Nchat::Protection
   EMAIL_DOMAIN = 'newbyte.net.br'.freeze
   PERMISSIONS  = %w[ticket.agent chat.agent cti.agent admin.*].freeze
+  REASON       = __('Protected person (internal email, agent or admin).')
 
   def self.protected?(email:, user:)
     internal_email?(email) || (user.present? && privileged?(user))

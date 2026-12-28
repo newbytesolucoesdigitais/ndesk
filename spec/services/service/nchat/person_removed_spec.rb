@@ -52,6 +52,22 @@ RSpec.describe Service::Nchat::PersonRemoved do
       expect(user.reload).to have_attributes(active: true, organization_id: other.id, organization_ids: [])
     end
 
+    it 'does the same with a person who existed before', :aggregate_failures do
+      user.nchat_profile.update!(created_by_integration: false)
+
+      expect(outcome).to eq(Nchat::Outcome.applied)
+      expect(user.reload).to have_attributes(active: true, organization_id: other.id, organization_ids: [])
+      expect(membership(user, organization)).to have_attributes(state: 'left', ended_at: be_present)
+    end
+
+    it 'does the same if this organization is already inactive', :aggregate_failures do
+      organization.update!(active: false)
+
+      expect(outcome).to eq(Nchat::Outcome.applied)
+      expect(user.reload).to have_attributes(active: true, organization_id: other.id, organization_ids: [])
+      expect(membership(user, organization)).to have_attributes(state: 'left', ended_at: be_present)
+    end
+
     it 'does not count one which was ended', :aggregate_failures do
       create(:nchat_membership, user:, organization: other, state: 'ended', ended_at: 1.day.ago)
 
@@ -203,7 +219,6 @@ RSpec.describe Service::Nchat::PersonRemoved do
     end
   end
 
-  # The workflow this replaces took an event like these for one of everybody, and tried to delete them all.
   describe 'unrelated event' do
     before do
       others = create_list(:customer, 60, organization:)

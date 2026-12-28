@@ -12,7 +12,7 @@ class Service::Nchat::PersonAdded < Service::Base
   def execute
     event.user = Nchat::Lookup.user(event.email)
 
-    return Nchat::Outcome.ignored(__('Protected person (internal email, agent or admin).')) if Nchat::Protection.protected?(email: event.email, user: event.user)
+    return Nchat::Outcome.ignored(Nchat::Protection::REASON) if Nchat::Protection.protected?(email: event.email, user: event.user)
     return Nchat::Outcome.ignored(__('The user was deactivated outside of this integration.')) if deactivated_by_somebody_else?
 
     account_outcome = Service::Nchat::AccountCreated.execute(event:)
@@ -57,9 +57,11 @@ class Service::Nchat::PersonAdded < Service::Base
 
   def name_parts
     name = event.person_name.to_s
+    # The user is then named after the email address.
+    return ['', ''] if name.blank?
 
     # There is no guess for a single word.
-    (User.name_guess(name, event.email) || [name, '']).map { it.first(NAME_LIMIT) }
+    (User.name_guess(name) || [name, '']).map { it.first(NAME_LIMIT) }
   end
 
   def signup_role_ids

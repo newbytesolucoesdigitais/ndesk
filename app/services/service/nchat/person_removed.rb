@@ -10,7 +10,7 @@ class Service::Nchat::PersonRemoved < Service::Base
   def execute
     event.user = Nchat::Lookup.user(event.email)
 
-    return Nchat::Outcome.ignored(__('Protected person (internal email, agent or admin).')) if Nchat::Protection.protected?(email: event.email, user: event.user)
+    return Nchat::Outcome.ignored(Nchat::Protection::REASON) if Nchat::Protection.protected?(email: event.email, user: event.user)
     return Nchat::Outcome.ignored(__('No user with this email address exists.')) if !event.user
 
     organization = Nchat::Lookup.organization(event.account_id)

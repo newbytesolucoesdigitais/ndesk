@@ -141,6 +141,19 @@ RSpec.describe Service::Nchat::PersonAdded do
       end
     end
 
+    ['', '  ', nil].each do |blank_name|
+      context "with the name #{blank_name.inspect} and an email address made of first and last name" do
+        let(:email)       { 'maria.silva@example.com' }
+        let(:person_name) { blank_name }
+
+        it 'is named after the email address' do
+          outcome
+
+          expect(person).to have_attributes(firstname: 'Maria', lastname: 'Silva')
+        end
+      end
+    end
+
     context 'with a single word as name' do
       let(:person_name) { 'Maria' }
 
