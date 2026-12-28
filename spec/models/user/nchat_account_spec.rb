@@ -15,6 +15,16 @@ RSpec.describe User::NchatAccount do
       expect(profile.reload.deactivated_at).to be_nil
     end
 
+    it 'is released when another object set it after the profile was loaded' do
+      profile.update!(deactivated_at: nil)
+      user.nchat_profile
+      Nchat::Profile.find(profile.id).update!(deactivated_at: 1.day.ago)
+
+      user.update!(active: true)
+
+      expect(profile.reload.deactivated_at).to be_nil
+    end
+
     it 'is kept when the integration changes active' do
       user.nchat_sync = true
       user.update!(active: true)

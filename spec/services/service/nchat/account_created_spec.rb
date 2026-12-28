@@ -59,6 +59,23 @@ RSpec.describe Service::Nchat::AccountCreated do
       end
     end
 
+    context 'with a name which has a space where it is cut' do
+      let(:account_name) { "#{'a' * 143} #{'b' * 5} #{'c' * 50}" }
+
+      it 'leaves no space at the end' do
+        outcome
+
+        expect(created_organization.name).to eq("#{'a' * 143} #{'b' * 5}")
+      end
+
+      it 'leaves a single space before the account ID' do
+        create(:organization, name: "#{'a' * 143} #{'b' * 5}")
+        outcome
+
+        expect(created_organization.name).to eq("#{'a' * 143} (122)")
+      end
+    end
+
     ['', '   ', nil].each do |empty_name|
       context "with the account name #{empty_name.inspect}" do
         let(:account_name) { empty_name }

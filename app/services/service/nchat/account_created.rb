@@ -46,9 +46,13 @@ class Service::Nchat::AccountCreated < Service::Base
     return fallback if account_name.empty?
 
     suffix     = " (#{event.account_id})"
-    candidates = [account_name.first(NAME_LIMIT), "#{account_name.first(NAME_LIMIT - suffix.length)}#{suffix}"]
+    candidates = [cut(account_name, NAME_LIMIT), "#{cut(account_name, NAME_LIMIT - suffix.length)}#{suffix}"]
 
     candidates.find { !name_taken?(it) } || fallback
+  end
+
+  def cut(name, limit)
+    name.first(limit).rstrip
   end
 
   # Matches the case insensitive uniqueness of organization names.

@@ -34,7 +34,7 @@ class Nchat::Affiliation
 
   def finish!(organization)
     User.transaction do
-      close!(organization, 'ended')
+      close!(organization, user.organization_id?(organization.id) ? 'ended' : 'left')
     end
   end
 

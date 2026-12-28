@@ -181,6 +181,13 @@ RSpec.describe Nchat::Affiliation do
       expect(affiliation.current_organization_ids).to be_empty
       expect(membership(organization_a)).to have_attributes(state: 'ended', ended_at: be_present)
     end
+
+    it 'does not count an organization which was already left as still on the user' do
+      affiliation.leave!(organization_a)
+      affiliation.finish!(organization_a)
+
+      expect(membership(organization_a).state).to eq('left')
+    end
   end
 
   describe 'update of the user' do
@@ -263,6 +270,34 @@ RSpec.describe Nchat::Affiliation do
       before { affiliation.leave!(organization_a) }
 
       include_examples 'keeping the organization of the ticket'
+    end
+
+    context 'when the only organization is left and then finished' do
+      let(:secondaries) { [] }
+
+      before do
+        affiliation.leave!(organization_a)
+        affiliation.finish!(organization_a)
+      end
+
+      include_examples 'keeping the organization of the ticket'
+    end
+
+    context 'when a secondary organization is left' do
+      let!(:other_ticket) { create(:ticket, customer: user, organization: organization_b) }
+
+      before { affiliation.leave!(organization_b) }
+
+      it 'keeps it right after the change', :aggregate_failures do
+        expect(user.reload.all_organization_ids).to eq([organization_a.id])
+        expect(other_ticket.reload.organization_id).to eq(organization_b.id)
+      end
+
+      it 'keeps it when the ticket is saved later' do
+        other_ticket.reload.update!(title: 'Changed')
+
+        expect(other_ticket.reload).to have_attributes(title: 'Changed', organization_id: organization_b.id)
+      end
     end
 
     context 'when the primary organization is ended and replaced' do

@@ -22,6 +22,7 @@ module User::NchatAccount
 
   # Once somebody else changes active, the deactivation is no longer the integration's to undo.
   def nchat_release_deactivation
-    nchat_profile&.update!(deactivated_at: nil)
+    # Another object may have written the mark since the profile was loaded.
+    reload_nchat_profile&.update!(deactivated_at: nil)
   end
 end
