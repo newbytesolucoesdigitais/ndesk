@@ -5188,6 +5188,44 @@ Setting.create_if_not_exists(
   frontend:    false
 )
 Setting.create_if_not_exists(
+  title:       __('NChat integration'),
+  name:        'nchat_integration',
+  area:        'Integration::Switch',
+  description: __('Defines if the NChat integration is enabled or not.'),
+  options:     {
+    form: [
+      {
+        display: '',
+        null:    true,
+        name:    'nchat_integration',
+        tag:     'boolean',
+        options: {
+          true  => 'yes',
+          false => 'no',
+        },
+      },
+    ],
+  },
+  state:       false,
+  preferences: {
+    prio:       1,
+    permission: ['admin.integration'],
+  },
+  frontend:    false
+)
+Setting.create_if_not_exists(
+  title:       __('NChat token'),
+  name:        'nchat_token',
+  area:        'Core',
+  description: __('Defines the token that authenticates the events sent by NChat.'),
+  options:     {},
+  state:       SecureRandom.hex(32),
+  preferences: {
+    permission: ['admin.integration'],
+  },
+  frontend:    false
+)
+Setting.create_if_not_exists(
   title:       __('Monit integration'),
   name:        'monit_integration',
   area:        'Integration::Switch',
