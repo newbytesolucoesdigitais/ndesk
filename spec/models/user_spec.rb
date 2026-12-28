@@ -1578,6 +1578,9 @@ RSpec.describe User, type: :model do
         'PushSubscription'                   => { 'user_id' => 0 },
         'User::TwoFactorPreference'          => { 'created_by_id' => 1, 'updated_by_id' => 1, 'user_id' => 1 },
         'Ticket::DistributionMember'         => { 'user_id' => 1, 'created_by_id' => 0, 'updated_by_id' => 0 },
+        'Nchat::Event'                       => { 'user_id' => 1, 'decided_by_id' => 1 },
+        'Nchat::Membership'                  => { 'user_id' => 1 },
+        'Nchat::Profile'                     => { 'user_id' => 1 },
         'OnlineNotification'                 => { 'user_id' => 1, 'created_by_id' => 0, 'updated_by_id' => 0 },
         'Ticket'                             => { 'created_by_id' => 0, 'updated_by_id' => 0, 'owner_id' => 1, 'customer_id' => 3 },
         'Template'                           => { 'created_by_id' => 0, 'updated_by_id' => 0 },
@@ -1659,6 +1662,10 @@ RSpec.describe User, type: :model do
       user_two_factor_preference = create(:user_two_factor_preference, :authenticator_app, user: user)
       user_overview_sorting      = create(:'user/overview_sorting', user: user)
       distribution_member        = create(:ticket_distribution_member, user: user)
+      nchat_profile              = create(:nchat_profile, user: user)
+      nchat_membership           = create(:nchat_membership, user: user)
+      nchat_event                = create(:nchat_event, user: user)
+      nchat_decision             = create(:nchat_event, decided_by: user)
       recent_close               = create(:recent_close, user: user)
       ai_usage                   = create(:ai_analytics_usage, user: user)
       audit_log                  = create(:audit_log, user: user, auditable: user)
@@ -1716,6 +1723,10 @@ RSpec.describe User, type: :model do
       expect { distribution_member.reload }.to raise_exception(ActiveRecord::RecordNotFound)
       expect { recent_close.reload }.to raise_exception(ActiveRecord::RecordNotFound)
       expect { ai_usage.reload }.to raise_exception(ActiveRecord::RecordNotFound)
+      expect { nchat_profile.reload }.to raise_exception(ActiveRecord::RecordNotFound)
+      expect { nchat_membership.reload }.to raise_exception(ActiveRecord::RecordNotFound)
+      expect { nchat_event.reload }.to raise_exception(ActiveRecord::RecordNotFound)
+      expect(nchat_decision.reload.decided_by_id).to be_nil
 
       # audit logs are kept untouched to preserve the history of deleted users
       expect(audit_log.reload.user_id).to eq(user.id)

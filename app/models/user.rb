@@ -32,6 +32,7 @@ class User < ApplicationModel
   include User::OutOfOffice
   include User::Permissions
   include User::TicketDistributionMembership
+  include User::NchatAccount
 
   SENSITIVE_FIELDS = %i[password].freeze
 

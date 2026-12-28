@@ -1,0 +1,39 @@
+# Copyright (C) 2012-2026 Zammad Foundation, https://zammad-foundation.org/
+
+class Nchat::Event < ApplicationModel
+  KINDS        = %w[account_created account_deleted account_user_created account_user_deleted].freeze
+  PERSON_KINDS = %w[account_user_created account_user_deleted].freeze
+  STATUSES     = %w[pending applied ignored rejected review failed].freeze
+
+  belongs_to :user, optional: true
+  belongs_to :decided_by, class_name: 'User', optional: true
+
+  validates :kind, inclusion: { in: KINDS }
+  validates :status, inclusion: { in: STATUSES }
+
+  scope :stalled, -> { where(status: 'pending', updated_at: ...10.minutes.ago) }
+  scope :unresolved, -> { where(status: %w[failed review]).or(stalled) }
+
+  def person?
+    PERSON_KINDS.include?(kind)
+  end
+
+  # An old event must not undo a newer one of the same person, or account, which was already resolved.
+  def superseded?
+    # The ID of an account is never reused, so its removal is final.
+    return false if kind == 'account_deleted'
+
+    self.class
+      .where(kind: person? ? PERSON_KINDS : KINDS - PERSON_KINDS, account_id:, email:, status: superseding_statuses)
+      .exists?(['id > ?', id])
+  end
+
+  private
+
+  # An ignored event changed nothing, so it does not cancel a removal.
+  def superseding_statuses
+    return %w[applied review] if kind == 'account_user_deleted'
+
+    %w[applied review ignored]
+  end
+end
