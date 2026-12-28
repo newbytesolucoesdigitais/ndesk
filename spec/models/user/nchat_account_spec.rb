@@ -39,6 +39,27 @@ RSpec.describe User::NchatAccount do
     end
   end
 
+  describe '#nchat_deactivate!' do
+    it 'deactivates the user with a mark which #nchat_reactivate! takes back', :aggregate_failures do
+      user.nchat_deactivate!
+
+      expect(user.reload).to have_attributes(active: false, nchat_deactivated?: true)
+
+      user.nchat_reactivate!
+
+      expect(user.reload).to have_attributes(active: true, nchat_deactivated?: false)
+      expect(user.nchat_profile.deactivated_at).to be_nil
+    end
+
+    it 'leaves no mark if the user cannot be saved', :aggregate_failures do
+      user.email = 'invalid'
+
+      expect { user.nchat_deactivate! }.to raise_error(ActiveRecord::RecordInvalid)
+      expect(User.find(user.id)).to have_attributes(active: true, nchat_profile: nil)
+      expect(user.nchat_sync).to be(false)
+    end
+  end
+
   describe 'removal of the user' do
     let!(:profile)    { create(:nchat_profile, user:) }
     let!(:membership) { create(:nchat_membership, user:) }

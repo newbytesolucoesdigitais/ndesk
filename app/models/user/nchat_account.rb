@@ -18,7 +18,30 @@ module User::NchatAccount
     after_update :nchat_release_deactivation, if: -> { saved_change_to_active? && !nchat_sync }
   end
 
+  def nchat_deactivate!
+    nchat_change_active!(false, deactivated_at: Time.current)
+  end
+
+  def nchat_reactivate!
+    nchat_change_active!(true, deactivated_at: nil)
+  end
+
+  def nchat_deactivated?
+    !active? && nchat_profile&.deactivated_at.present?
+  end
+
   private
+
+  def nchat_change_active!(active, deactivated_at:)
+    transaction do
+      (nchat_profile || build_nchat_profile).update!(deactivated_at:)
+
+      self.nchat_sync = true
+      update!(active:)
+    end
+  ensure
+    self.nchat_sync = false
+  end
 
   # Once somebody else changes active, the deactivation is no longer the integration's to undo.
   def nchat_release_deactivation
