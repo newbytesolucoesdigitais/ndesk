@@ -18,15 +18,29 @@ class Service::Nchat::ApplyEvent < Service::Base
   def execute
     # Otherwise the history would name whoever changed the record last.
     UserInfo.with_user_id(1) do
-      Nchat::Lock.synchronize do
-        # Another job may have applied it before the lock was free.
-        event.reload
-        apply! if event.status == 'pending'
+      announce_after_commit do
+        Nchat::Lock.synchronize do
+          # Another job may have applied it before the lock was free.
+          event.reload
+          apply! if event.status == 'pending'
+        end
       end
     end
   end
 
   private
+
+  # Transaction.execute would also dispatch before a rollback, and its queries there hide an error of the database.
+  def announce_after_commit
+    PushMessages.init
+    yield
+    TransactionDispatcher.commit
+    PushMessages.finish
+  ensure
+    # Only an error leaves something here, which the next job of this thread would announce.
+    TransactionDispatcher.reset
+    PushMessages.flush
+  end
 
   def apply!
     outcome = resolve

@@ -75,6 +75,21 @@ RSpec.describe NchatEventJob, type: :job do
       expect(event.reload).to have_attributes(status: 'pending', attempts: 1, user_id: nil)
     end
 
+    # PostgreSQL then refuses every other statement until the rollback.
+    it 'of the database are recorded too, with nothing else stored', :aggregate_failures do
+      event
+      allow(Rails.logger).to receive(:error)
+      allow_any_instance_of(Nchat::Membership).to receive(:update!).and_wrap_original do |original, **attributes|
+        original.call(**attributes, started_at: nil)
+      end
+
+      expect { perform }
+        .to have_enqueued_job(described_class).with(event.id).once
+        .and(not_change { [User, Organization, Nchat::Profile, Nchat::Membership].map(&:count) })
+      expect(event.reload).to have_attributes(status: 'pending', reason: nil, attempts: 1, user_id: nil)
+      expect(Rails.logger).to have_received(:error).with(instance_of(ActiveRecord::NotNullViolation)).once
+    end
+
     it 'do not touch an event which another job applied in the meantime', :aggregate_failures do
       allow(Service::Nchat::ApplyEvent).to receive(:execute) do
         Nchat::Event.find(event.id).update!(status: 'applied')

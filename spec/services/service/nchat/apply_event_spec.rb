@@ -157,6 +157,60 @@ RSpec.describe Service::Nchat::ApplyEvent do
     end
   end
 
+  # The threads of the workers are reused, so nothing may stay behind for the next job.
+  describe 'announcement of the changes' do
+    let(:deliveries) { [] }
+
+    before do
+      allow(Sessions).to receive(:deliver_many) do |messages|
+        deliveries << { open_transactions:, events: messages.map { it[:data][:event] } }
+      end
+    end
+
+    def open_transactions
+      ActiveRecord::Base.connection.open_transactions
+    end
+
+    def expect_empty_buffers
+      expect(EventBuffer.list('transaction')).to be_empty
+      expect(PushMessages).not_to be_enabled
+    end
+
+    it 'reaches the clients at once, after the commit', :aggregate_failures do
+      apply(added)
+
+      expect(deliveries).to contain_exactly(open_transactions:, events: include('User:create', 'Organization:create'))
+      expect_empty_buffers
+    end
+
+    it 'reaches the transaction backends', :aggregate_failures, performs_jobs: true do
+      expect { apply(added) }
+        .to have_enqueued_job(TransactionJob).with(include(object: 'User', type: 'create'), anything).once
+        .and have_enqueued_job(TransactionJob).with(include(object: 'Organization', type: 'create'), anything).once
+      expect_empty_buffers
+    end
+
+    it 'does not happen after an error of the rule', :aggregate_failures, performs_jobs: true do
+      allow_any_instance_of(Nchat::Membership).to receive(:update!).and_raise('Boom')
+
+      expect { apply(added) }.to raise_error('Boom')
+      expect(deliveries).to be_empty
+      expect(TransactionJob).not_to have_been_enqueued
+      expect_empty_buffers
+    end
+
+    it 'does not happen after an error of the database, which is raised as it is', :aggregate_failures, performs_jobs: true do
+      allow_any_instance_of(Nchat::Membership).to receive(:update!).and_wrap_original do |original, **attributes|
+        original.call(**attributes, started_at: nil)
+      end
+
+      expect { apply(added) }.to raise_error(ActiveRecord::NotNullViolation)
+      expect(deliveries).to be_empty
+      expect(TransactionJob).not_to have_been_enqueued
+      expect_empty_buffers
+    end
+  end
+
   describe 'events to be reviewed' do
     let(:closed_review) { have_attributes(status: 'ignored', reason: 'A newer event for this person was applied.') }
     let(:open_review)   { have_attributes(status: 'review') }
