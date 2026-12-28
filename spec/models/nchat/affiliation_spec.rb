@@ -183,6 +183,49 @@ RSpec.describe Nchat::Affiliation do
     end
   end
 
+  describe 'update of the user' do
+    let(:secondaries) { [organization_b] }
+
+    before do
+      affiliation.join!(organization_a)
+
+      travel 1.day
+    end
+
+    it 'changes updated_at when a secondary organization is joined' do
+      expect { affiliation.join!(organization_c) }.to change { user.reload.updated_at }
+    end
+
+    it 'changes updated_at when a secondary organization is left' do
+      expect { affiliation.leave!(organization_b) }.to change { user.reload.updated_at }
+    end
+
+    it 'keeps updated_at when the organizations stay the same' do
+      expect { affiliation.join!(organization_a) }.not_to change { user.reload.updated_at }
+    end
+
+    context 'with a search index', performs_jobs: true do
+      before { allow(SearchIndexBackend).to receive(:enabled?).and_return(true) }
+
+      it 'updates it when only a secondary organization changes' do
+        expect { affiliation.join!(organization_c) }.to have_enqueued_job(SearchIndexJob).with('User', user.id)
+      end
+
+      it 'does not update it when the organizations stay the same' do
+        expect { affiliation.join!(organization_a) }.not_to have_enqueued_job(SearchIndexJob).with('User', user.id)
+      end
+
+      it 'still updates it for an earlier save of the same transaction' do
+        expect do
+          User.transaction do
+            user.update!(firstname: 'Renamed')
+            affiliation.join!(organization_a)
+          end
+        end.to have_enqueued_job(SearchIndexJob).with('User', user.id)
+      end
+    end
+  end
+
   describe 'tickets' do
     let(:secondaries) { [organization_b] }
     let!(:ticket)     { create(:ticket, customer: user, organization: organization_a) }

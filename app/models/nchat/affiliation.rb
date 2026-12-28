@@ -70,11 +70,17 @@ class Nchat::Affiliation
   # The secondary organizations are written at once, and the save refuses a primary one which is still among them.
   def arrange!(ids)
     previous = user.skip_ticket_organization_update
+
+    # A save without changes would hide those of an earlier one in the same transaction from the search index.
+    return if ids.sort == user.all_organization_ids.sort
+
     primary_id, *secondary_ids = ids
 
     user.skip_ticket_organization_update = true
     user.organization_ids = secondary_ids
     user.organization_id  = primary_id
+    # The secondary organizations are no column of the user, so alone they would not count as a change.
+    user.updated_at = Time.current
     user.save!
   ensure
     user.skip_ticket_organization_update = previous
