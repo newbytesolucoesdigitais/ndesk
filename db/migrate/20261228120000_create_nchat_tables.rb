@@ -41,9 +41,18 @@ class CreateNchatTables < ActiveRecord::Migration[8.1]
       t.timestamps limit: 3
     end
 
-    return if column_exists?(:organizations, :idcaixa)
+    prepare_idcaixa
+  end
 
-    add_column :organizations, :idcaixa, :string, limit: 30, null: true
-    Organization.reset_column_information
+  private
+
+  # Where the field was created in the admin interface, the column already exists.
+  def prepare_idcaixa
+    if !column_exists?(:organizations, :idcaixa)
+      add_column :organizations, :idcaixa, :string, limit: 30, null: true
+      Organization.reset_column_information
+    end
+
+    add_index :organizations, :idcaixa if !index_exists?(:organizations, :idcaixa)
   end
 end

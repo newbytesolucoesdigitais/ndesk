@@ -33,4 +33,18 @@ RSpec.describe CreateNchatTables, db_strategy: :reset, type: :db_migration do
 
     expect(idcaixa).to have_attributes(type: :integer)
   end
+
+  it 'indexes an idcaixa which already exists' do
+    suppress_messages { add_column :organizations, :idcaixa, :string }
+
+    migrate
+
+    expect(index_exists?(:organizations, :idcaixa)).to be(true)
+  end
+
+  it 'indexes a new idcaixa' do
+    migrate
+
+    expect(index_exists?(:organizations, :idcaixa)).to be(true)
+  end
 end
