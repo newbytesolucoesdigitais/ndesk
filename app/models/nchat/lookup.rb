@@ -8,8 +8,8 @@ module Nchat::Lookup
     only_one(Organization.where(idcaixa: account_id.to_s), __('More than one organization has this account ID.'))
   end
 
-  # Locked until the end of the transaction, like in the forms of the user. PostgreSQL compares the email address
-  #   again after waiting for them, so whoever has another one by then is not found.
+  # Locks the row until the end of the transaction, as the user forms do. If it has to wait for one of them, PostgreSQL
+  #   compares the email address again afterwards, so whoever got another one is not found.
   def self.user(email)
     return if email.blank?
 
