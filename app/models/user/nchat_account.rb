@@ -33,7 +33,14 @@ module User::NchatAccount
 
   private
 
-  # The unique indexes would stop the merge only after other references were moved.
+  # Before anything is moved, as the unique indexes would stop the merge halfway.
+  def nchat_prepare_merge!(duplicate_id)
+    nchat_ensure_mergeable!(duplicate_id)
+
+    # It tells how the duplicate was created and who deactivated it, which says nothing about this user.
+    Nchat::Profile.where(user_id: duplicate_id).destroy_all
+  end
+
   def nchat_ensure_mergeable!(duplicate_id)
     user_ids    = [id, duplicate_id]
     profiles    = Nchat::Profile.where(user_id: user_ids)

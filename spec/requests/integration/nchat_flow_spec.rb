@@ -346,6 +346,61 @@ RSpec.describe 'Integration NChat from end to end', performs_jobs: true, type: :
     end
   end
 
+  describe 'leaving accounts after the support changed the organizations by hand' do
+    let!(:person) { known_person }
+
+    before do
+      other
+      deliver(person_added(id: 134))
+      admin_browser.put "/api/v1/users/#{person.id}", params: { organization_ids: [] }, as: :json
+    end
+
+    it 'critério 7: who is still in the account of a removed organization keeps the access until somebody decides', :aggregate_failures do
+      expect(maria.all_organization_ids).to eq([organization.id])
+
+      deliver(person_removed)
+
+      expect(maria.active).to be(true)
+      expect(last_event).to include('status' => 'review', 'reason' => 'The person is still in another account, whose organization was removed from the user.')
+    end
+
+    it 'critério 7: loses the access after leaving that one too, and nothing is left to decide', :aggregate_failures do
+      deliver(person_removed)
+      deliver(person_removed(id: 134))
+
+      expect(maria.active).to be(false)
+      expect(page_events.pluck('status')).not_to include('review')
+    end
+  end
+
+  describe 'after two users were merged' do
+    it 'critério 11: who existed before is still not deactivated', :aggregate_failures do
+      person = create(:customer, email:, organization:)
+      deliver(person_added(email: 'other@example.com', id: 134))
+      person.merge(User.find_by(email: 'other@example.com').id)
+
+      [person_removed, person_removed(id: 134)].each do |body|
+        deliver(body)
+
+        expect(maria.active).to be(true)
+        expect(last_event).to include('status' => 'review', 'reason' => 'The person existed before this integration and may belong to another account.')
+      end
+    end
+
+    it 'critério 12: who the support deactivated stays deactivated', :aggregate_failures do
+      duplicate = known_person
+      deliver(person_removed)
+      person = create(:customer, email: 'other@example.com')
+      admin_browser.put "/api/v1/users/#{person.id}", params: { active: false }, as: :json
+      person.reload.merge(duplicate.id)
+
+      deliver(person_added(email: 'other@example.com', id: 134))
+
+      expect(person.reload.active).to be(false)
+      expect(last_event).to include('status' => 'ignored', 'reason' => 'The user was deactivated outside of this integration.')
+    end
+  end
+
   describe 'events which did not get through' do
     it 'critério 8: a failed one appears on the page and can be processed again', :aggregate_failures do
       duplicate = organization && create(:organization, idcaixa: '122')

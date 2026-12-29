@@ -13,6 +13,11 @@ class Nchat::Affiliation
     user.all_organization_ids - memberships.where(state: 'ended').pluck(:organization_id)
   end
 
+  # The accounts the person is in, oldest first. Somebody may have taken their organization from the user by hand.
+  def active_organization_ids
+    memberships.where(state: 'active').reorder(:started_at, :id).pluck(:organization_id)
+  end
+
   def join!(organization)
     User.transaction do
       # Read before the membership starts, which would put this organization ahead of the others.
@@ -65,9 +70,7 @@ class Nchat::Affiliation
   # The primary organization stays. Without it, the oldest active membership comes first, then the lowest ID,
   # and an ended one only if nothing else is left.
   def by_precedence(ids)
-    active_ids = memberships.where(state: 'active').reorder(:started_at, :id).pluck(:organization_id)
-
-    [user.organization_id, *active_ids, *current_organization_ids.sort, *ids.sort] & ids
+    [user.organization_id, *active_organization_ids, *current_organization_ids.sort, *ids.sort] & ids
   end
 
   # The secondary organizations are written at once, and the save refuses a primary one which is still among them.

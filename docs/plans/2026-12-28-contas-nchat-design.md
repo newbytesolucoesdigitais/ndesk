@@ -134,8 +134,12 @@ ou se este também existir, `Conta NChat ID`.
 | Continua em outra organização atual | encerra o vínculo e tira só esta organização do cadastro; segue ativa |
 | Era a última, pessoa conhecida | encerra o vínculo e põe `active: false`; **nada mais muda** |
 | Era a última, pessoa de antes | encerra o vínculo, o cadastro não muda; evento em **Conferir** |
+| Era a última do cadastro, mas há vínculo ativo em outra que alguém tirou à mão | encerra o vínculo, o cadastro não muda; evento em **Conferir** |
 | Já está inativa | encerra o vínculo; nada mais muda |
-| Não está nesta organização, ou o usuário não existe | nada muda; Ignorado |
+| Não está nesta organização nem tem vínculo ativo com ela, ou o usuário não existe | nada muda; Ignorado |
+
+A saída de uma organização que alguém já tinha tirado do cadastro encerra o vínculo, e as linhas acima valem para o que
+sobrou.
 
 Se a que saiu era a principal, assume a do vínculo ativo mais antigo; sem vínculo registrado, a de menor ID.
 
@@ -228,8 +232,9 @@ Sem aviso no Discord ou por e-mail nesta entrega.
 ## 9. Dados e virada
 
 - O campo `idcaixa` existe em produção, criado pela tela, mas não no código. A migration cria só a coluna, e só onde
-  ela não existe; produção **não é alterada**. Numa instalação nova a integração funciona, mas o campo só aparece no
-  cadastro da organização se alguém o criar pela tela.
+  ela não existe, mais um índice nela. Em produção o campo e os valores **não são alterados**. Numa instalação nova a
+  integração funciona, mas o campo não aparece no cadastro da organização, e a tela não deixa criá-lo, porque a coluna
+  já existe.
 - A integração nasce **desligada**, com o token já gerado.
 
 Ordem da virada:
@@ -254,6 +259,12 @@ porque as regras dele são outras. O que já foi aplicado continua válido.
 - **Evento perdido.** Se a entrada em uma segunda conta nunca chegar, a saída da primeira desativa a pessoa. O n8n
   pode ligar a nova tentativa no nó que redireciona.
 - **Quem o fluxo antigo desativou** perdeu o e-mail no NDesk e não será reconhecido se voltar.
+- **Exclusão pela API.** `DELETE` de usuário ou organização com registros do NChat responde `422`, como já acontece com
+  quem tem outras referências. A exclusão pela tela, em Privacidade dos dados, funciona e apaga também esses registros.
+- **Organização posta de volta e tirada à mão.** Um chamado aberto nesse meio-tempo, por quem já tinha saído dela pelo
+  NChat, fica nela em vez de ir para a principal.
+- **Impedir a volta de quem a integração já desativou.** Salvar a pessoa como inativa não registra nada, porque ela já
+  estava. É preciso ativar e desativar de novo.
 
 Nos três primeiros, o pior caso é um acesso a mais ou a menos, que se corrige no cadastro da pessoa: nada é
 apagado.
@@ -323,4 +334,7 @@ Nenhum muda uma decisão sobre as regras; todos fecham um caso que o código ou 
 - Desligar vale também para o evento que já esperava a trava: a integração é conferida de novo, sem cache, logo antes de
   aplicar, e o evento continua Pendente, sem contar tentativa (§7).
 - `User#merge`, usado só no console, é recusado antes de mover qualquer coisa quando os dois usuários têm perfil do NChat
-  ou vínculo com a mesma organização. Fora desse caso, os registros do NChat vão junto com os outros.
+  ou vínculo com a mesma organização. Fora desse caso, os vínculos e os eventos vão junto com os outros registros, e o
+  perfil do duplicado é descartado: quem fica continua sendo conhecido ou de antes, e desativado por quem o desativou.
+- Pessoa conhecida que sai da última organização do cadastro, mas segue em outra conta cuja organização alguém tirou à
+  mão, vai para Conferir em vez de perder o acesso (§6.3, achado do QA).

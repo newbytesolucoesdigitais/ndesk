@@ -162,6 +162,55 @@ RSpec.describe Service::Nchat::PersonRemoved do
     end
   end
 
+  context 'when somebody took the organization of another account from the user' do
+    let(:other) { create(:organization, idcaixa: '134') }
+    let!(:user) { create(:customer, email:, organization:) }
+
+    before do
+      create(:nchat_profile, user:, created_by_integration: true)
+      [organization, other].each { create(:nchat_membership, user:, organization: it) }
+    end
+
+    def leave_other
+      described_class.execute(event: create(:nchat_event, kind: 'account_user_deleted', email:, account_id: 134))
+    end
+
+    it 'leaves the user to be reviewed, as the person is still in that account', :aggregate_failures do
+      expect { outcome }.not_to change { user.reload.attributes }
+      expect(outcome).to eq(Nchat::Outcome.review('The person is still in another account, whose organization was removed from the user.'))
+      expect(user.reload.active).to be(true)
+      expect(membership(user, organization)).to have_attributes(state: 'ended', ended_at: be_present)
+      expect(membership(user, other)).to have_attributes(state: 'active', ended_at: nil)
+    end
+
+    it 'deactivates the user once the person leaves that account too', :aggregate_failures do
+      described_class.execute(event:)
+
+      expect(leave_other).to eq(Nchat::Outcome.applied)
+      expect(membership(user, other)).to have_attributes(state: 'left', ended_at: be_present)
+      expect(user.reload).to have_attributes(active: false, organization_id: organization.id, organization_ids: [])
+      expect(user.nchat_profile.reload.deactivated_at).to be_present
+    end
+
+    it 'ends only the membership if the person leaves that account first', :aggregate_failures do
+      expect { expect(leave_other).to eq(Nchat::Outcome.applied) }.not_to change { user.reload.attributes }
+      expect(membership(user, other)).to have_attributes(state: 'left', ended_at: be_present)
+      expect(membership(user, organization).state).to eq('active')
+
+      expect(outcome).to eq(Nchat::Outcome.applied)
+      expect(user.reload.active).to be(false)
+    end
+
+    it 'deactivates the user who has no organization left', :aggregate_failures do
+      membership(user, other).destroy!
+      user.update!(organization: nil)
+
+      expect(outcome).to eq(Nchat::Outcome.applied)
+      expect(user.reload).to have_attributes(active: false, organization_id: nil)
+      expect(membership(user, organization)).to have_attributes(state: 'left', ended_at: be_present)
+    end
+  end
+
   context 'when the user is already inactive' do
     let(:other) { create(:organization) }
     let!(:user) { create(:customer, email:, active: false, organization:, organizations: [other]) }

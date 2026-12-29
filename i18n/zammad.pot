@@ -19676,8 +19676,12 @@ msgstr ""
 msgid "The person does not belong to this organization."
 msgstr ""
 
-#: app/services/service/nchat/person_removed.rb:36
+#: app/services/service/nchat/person_removed.rb:46
 msgid "The person existed before this integration and may belong to another account."
+msgstr ""
+
+#: app/services/service/nchat/person_removed.rb:48
+msgid "The person is still in another account, whose organization was removed from the user."
 msgstr ""
 
 #: app/frontend/apps/desktop/pages/personal-setting/views/PersonalSettingTokenAccess.vue:125
@@ -20568,7 +20572,7 @@ msgstr ""
 msgid "These permissions are invalid because they would lock you out."
 msgstr ""
 
-#: app/models/user/nchat_account.rb:39
+#: app/models/user/nchat_account.rb:45
 msgid "These users cannot be merged, because both have an NChat profile or an NChat membership in the same organization."
 msgstr ""
 

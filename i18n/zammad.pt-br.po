@@ -21968,9 +21968,13 @@ msgstr "A pessoa pertence a outra organização agora."
 msgid "The person does not belong to this organization."
 msgstr "A pessoa não pertence a esta organização."
 
-#: app/services/service/nchat/person_removed.rb:36
+#: app/services/service/nchat/person_removed.rb:46
 msgid "The person existed before this integration and may belong to another account."
 msgstr "A pessoa já existia antes desta integração e pode pertencer a outra conta."
+
+#: app/services/service/nchat/person_removed.rb:48
+msgid "The person is still in another account, whose organization was removed from the user."
+msgstr "A pessoa continua em outra conta, cuja organização foi retirada do cadastro."
 
 #: app/frontend/apps/desktop/pages/personal-setting/views/PersonalSettingTokenAccess.vue:125
 msgid "The personal access token could not be deleted."
@@ -22996,7 +23000,7 @@ msgstr "Estes são suportados:"
 msgid "These permissions are invalid because they would lock you out."
 msgstr "Estas permissões são inválidas porque bloqueariam seu próprio acesso."
 
-#: app/models/user/nchat_account.rb:39
+#: app/models/user/nchat_account.rb:45
 msgid "These users cannot be merged, because both have an NChat profile or an NChat membership in the same organization."
 msgstr "Estes usuários não podem ser mesclados, porque os dois têm perfil do NChat ou vínculo do NChat com a mesma organização."
 

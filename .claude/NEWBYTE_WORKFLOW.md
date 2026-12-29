@@ -364,16 +364,17 @@ Alteracoes:
 - **Contas do NChat no NDesk**: o NDesk recebe os eventos de conta e de pessoa do NChat e cria, desativa e reativa
   organizacoes e usuarios sozinho. A organizacao e achada so pelo ID da conta (`idcaixa`) e a pessoa so pelo e-mail
   exato. Nada e apagado. Um evento altera no maximo um usuario e uma organizacao; com dois registros iguais, nenhum.
-- **Desativar**: so quando a pessoa criada pela integracao sai da ultima conta. Quem ja existia antes fica em "Conferir"
-  para alguem decidir; quem o suporte desativou continua desativado. Protegidos (dominio interno, agente, admin) nunca
+- **Desativar**: so quando a pessoa criada pela integracao sai da ultima conta. Quem ja existia antes, ou segue em uma
+  conta cuja organizacao foi tirada do cadastro a mao, fica em "Conferir" para alguem decidir; quem o suporte desativou
+  continua desativado. Protegidos (dominio interno, agente, admin) nunca
   sao criados nem alterados.
 - **Chamados**: trocar a organizacao principal pela integracao nao move chamados, nem quando sao salvos depois.
 - **Entrada**: `POST /api/v1/integration/nchat` com token no cabecalho `X-NChat-Token`. A integracao nasce
   **desligada**, com o token ja gerado.
 - **Pagina**: Sistema > Integracoes > NChat (admin classico, `admin.integration`): URL, token, eventos, reprocessar e
   decidir.
-- **Migrations**: `20261228120000_create_nchat_tables` (tres tabelas e a coluna `organizations.idcaixa`, so onde ela
-  nao existe) e `20261228120001_add_nchat_integration` (settings e agendamento).
+- **Migrations**: `20261228120000_create_nchat_tables` (tres tabelas, a coluna `organizations.idcaixa`, so onde ela
+  nao existe, e um indice nela) e `20261228120001_add_nchat_integration` (settings e agendamento).
 - **Antes de ligar**: rodar a conferencia somente leitura, que funciona antes do deploy:
   `bundle exec rails runner - < docs/plans/2026-12-28-contas-nchat-conferencia.rb`. A virada esta na secao 9 da spec.
   **Voltar atras** e desligar a integracao.

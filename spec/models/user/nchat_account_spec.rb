@@ -104,7 +104,7 @@ RSpec.describe User::NchatAccount do
     end
 
     context 'when no record of one stands in the way of the other' do
-      let!(:profile)     { create(:nchat_profile, user: duplicate, created_by_integration: true) }
+      let!(:profile)     { create(:nchat_profile, user:, created_by_integration: true) }
       let!(:memberships) { [user, duplicate].map { create(:nchat_membership, user: it) } }
       let!(:own_event)   { create(:nchat_event, user: duplicate) }
       let!(:decided)     { create(:nchat_event, decided_by: duplicate) }
@@ -118,6 +118,17 @@ RSpec.describe User::NchatAccount do
         expect([mention, taskbar, profile, own_event, *memberships].map { it.reload.user_id }).to all(eq(user.id))
         expect(decided.reload.decided_by_id).to eq(user.id)
         expect(ticket.reload.customer_id).to eq(user.id)
+      end
+    end
+
+    context 'when only the duplicate has a profile' do
+      before { create(:nchat_profile, user: duplicate, created_by_integration: true, deactivated_at: 1.day.ago) }
+
+      it 'does not take over how the duplicate was created, nor who deactivated it', :aggregate_failures do
+        expect(user.merge(duplicate.id)).to be(true)
+
+        expect(Nchat::Profile.where(user_id: [user.id, duplicate.id])).to be_empty
+        expect(User.find(user.id)).to have_attributes(active: true, nchat_profile: nil)
       end
     end
   end
