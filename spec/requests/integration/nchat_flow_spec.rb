@@ -181,6 +181,32 @@ RSpec.describe 'Integration NChat from end to end', performs_jobs: true, type: :
       expect(colleagues.map { it.reload.active }).to all(be(true))
     end
 
+    it 'critério 2: creates only the person of the event', :aggregate_failures do
+      organization
+      before = snapshot
+
+      deliver(person_added)
+
+      expect(changed_ids(before, 'users')).to eq([maria.id])
+      # Zammad touches the organization of a new member, and changes nothing else in it.
+      expect(changed_ids(before, 'organizations')).to eq([organization.id])
+      expect(snapshot['organizations'].map { it.except('updated_at') }).to match_array(before['organizations'].map { it.except('updated_at') })
+      expect(snapshot.values_at('organizations_users', 'tickets')).to eq(before.values_at('organizations_users', 'tickets'))
+    end
+
+    it 'critério 2: adds only the existing person of the event to the organization', :aggregate_failures do
+      organization
+      person = create(:customer, email:, organization: other)
+      before = snapshot
+
+      deliver(person_added)
+
+      expect(changed_ids(before, 'users')).to eq([person.id])
+      expect(changed_ids(before, 'organizations')).to eq([])
+      expect(snapshot['organizations_users'] - before['organizations_users']).to eq([{ 'user_id' => person.id, 'organization_id' => organization.id }])
+      expect(before['organizations_users'] - snapshot['organizations_users']).to eq([])
+    end
+
     it 'critério 2: changes only the organization of the event, and no user', :aggregate_failures do
       before = snapshot
 
@@ -567,5 +593,22 @@ RSpec.describe 'Integration NChat from end to end', performs_jobs: true, type: :
     browser.post '/api/v1/tickets', params: { title: 'New one', group_id: group.id, customer_id: person.id, article: { body: 'x', type: 'note' } }, as: :json
     expect(browser.response).to have_http_status(:created)
     expect(Ticket.find(browser.response.parsed_body['id']).organization_id).to eq(other.id)
+  end
+
+  it 'critério 13: coming back through another account moves no old ticket either', :aggregate_failures do
+    person = known_person
+    other
+    group  = create(:group)
+    agent  = create(:agent, password:, groups: [group])
+    ticket = create(:ticket, customer: person, organization:, group:)
+    deliver(person_removed)
+    deliver(person_added(id: 134))
+    expect(maria).to have_attributes(active: true, organization_id: other.id, organization_ids: [])
+
+    browser = browser_of(agent)
+    browser.put "/api/v1/tickets/#{ticket.id}", params: { title: 'Saved after coming back' }, as: :json
+
+    expect(browser.response).to have_http_status(:ok)
+    expect(ticket.reload).to have_attributes(title: 'Saved after coming back', organization_id: organization.id)
   end
 end
