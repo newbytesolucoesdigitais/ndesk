@@ -59,6 +59,7 @@ class Nchat extends App.ControllerIntegrationBase
 
   # Done by the global error handler, which these requests skip.
   checkSession: (xhr) ->
+    return if !App.Session.get()?.id
     return if xhr.status isnt 401 and xhr.status isnt 403
 
     App.Event.trigger('auth:session_invalid') if xhr.status is 401 or xhr.responseJSON?.error is __('Authentication required')
@@ -177,6 +178,7 @@ class Nchat extends App.ControllerIntegrationBase
       failResponseNoTrigger: true
       success: (overview) =>
         @busy = false
+        @$('.js-state').empty()
         @update(overview)
         @$('.js-action').prop('disabled', false)
         done(overview)
@@ -219,7 +221,8 @@ class Nchat extends App.ControllerIntegrationBase
       when 'applied'
         @inform('success', App.i18n.translatePlain('%s: the event was applied.', subject))
       when 'ignored'
-        message = if action is 'keep' then App.i18n.translatePlain('%s was kept active.', subject) else "#{subject}: #{reason}"
+        kept    = action is 'keep' and event.reason is 'Kept active by decision.'
+        message = if kept then App.i18n.translatePlain('%s was kept active.', subject) else "#{subject}: #{reason}"
         @inform('info', message)
       else
         @inform('warning', "#{subject}: #{reason}", sticky: true)

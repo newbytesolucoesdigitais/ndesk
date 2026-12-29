@@ -135,6 +135,12 @@ RSpec.describe Service::Nchat::ResolveReview do
     let(:decision) { 'keep' }
 
     include_examples 'leaving everything as it is', 'Kept active by decision.'
+
+    context 'when somebody deactivated the user before' do
+      before { user.update!(active: false) }
+
+      include_examples 'leaving everything as it is', 'The user is already inactive.'
+    end
   end
 
   describe 'refused' do

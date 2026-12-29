@@ -20,12 +20,18 @@ class Service::Nchat::ResolveReview < Service::Base
       event.reload
       raise Exceptions::UnprocessableContent, __('Only events to be reviewed can be decided.') if event.status != 'review'
 
-      outcome = decision == 'deactivate' ? deactivate : Nchat::Outcome.ignored(__('Kept active by decision.'))
+      outcome = decision == 'deactivate' ? deactivate : keep
       event.update!(status: outcome.status, reason: outcome.reason, decided_by: current_user, decided_at: Time.current)
     end
   end
 
   private
+
+  def keep
+    return Nchat::Outcome.ignored(__('The user is already inactive.')) if !event.user.active?
+
+    Nchat::Outcome.ignored(__('Kept active by decision.'))
+  end
 
   # Only the user who was examined: the email address may belong to somebody else by now.
   def deactivate

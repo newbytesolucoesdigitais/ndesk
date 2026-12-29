@@ -252,6 +252,18 @@ RSpec.describe 'Manage > Integration > NChat', type: :system do
       expect(user.reload).to be_active
     end
 
+    it 'does not say that an inactive person was kept active', :aggregate_failures do
+      event = review_event
+      open_page
+      user.update!(active: false)
+
+      row(event).find('.js-keep').click
+
+      expect(page).to contain_notification('maria@example.com: The user is already inactive.')
+      expect(page).to have_no_text('was kept active')
+      expect(row(event)).to have_text('Ignored').and(have_text('The user is already inactive.'))
+    end
+
     it 'shows the error when somebody else decided first', :aggregate_failures do
       event = review_event
       open_page
@@ -378,6 +390,39 @@ RSpec.describe 'Manage > Integration > NChat', type: :system do
 
       expect(page).to have_css('.js-nchat')
       expect(page).to have_no_css('.js-stale')
+    end
+
+    it 'removes the warning about an old list with the answer to a click', :aggregate_failures do
+      open_page_refreshing_every(300)
+      fail_overview
+      expect(page).to have_css('.js-stale')
+
+      # The next refresh after the pending one is too late to remove it.
+      page.execute_script("App.Config.get('NavBarIntegrations').IntegrationNchat.controller.prototype.refreshInterval = 600000")
+      let_pass(1000)
+      restore_overview
+
+      find('.js-generate').click
+      in_modal { find('.js-submit').click }
+
+      expect(page).to contain_notification('A new token was generated.')
+      expect(page).to have_no_css('.js-stale')
+    end
+
+    it 'reports an expired session only once after a click', :aggregate_failures do
+      event = review_event
+      open_page
+      page.execute_script("window.nchatInvalid = 0; App.Event.bind('auth:session_invalid', function() { window.nchatInvalid += 1 }, 'nchatSpec')")
+      # What the server answers then. The fake login of the specs survives the removal of the session.
+      allow_any_instance_of(Integration::NchatEventsController).to receive(:authentication_check).and_raise(Exceptions::Forbidden, 'Authentication required')
+      # It asks synchronously for the session, which the fake login would give back.
+      page.execute_script('App.Auth.loginCheck = function(callback) { callback() }')
+
+      row(event).find('.js-keep').click
+
+      wait.until { page.evaluate_script('window.nchatInvalid').positive? }
+      let_pass(1000)
+      expect(page.evaluate_script('window.nchatInvalid')).to eq(1)
     end
 
     it 'does not claim to know the result when the answer to a click is lost', :aggregate_failures do
