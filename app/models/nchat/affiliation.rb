@@ -15,9 +15,12 @@ class Nchat::Affiliation
 
   def join!(organization)
     User.transaction do
-      activate!(organization)
-
+      # Read before the membership starts, which would put this organization ahead of the others.
       kept_ids = by_precedence(current_organization_ids)
+      # Whoever is back in their primary organization keeps it.
+      kept_ids.unshift(organization.id) if user.organization_id == organization.id
+
+      activate!(organization)
       memberships.where(state: 'ended').find_each { it.update!(state: 'left') }
 
       # Goes last, to become the primary organization only if there is no other.

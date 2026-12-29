@@ -93,6 +93,83 @@ RSpec.describe Nchat::Affiliation do
 
           expect(user.reload).to have_attributes(organization_id: organization_c.id, organization_ids: [joined.id])
         end
+
+        it 'keeps the primary organization when the user is back in it' do
+          affiliation.join!(organization_a)
+
+          expect(user.reload).to have_attributes(organization_id: organization_a.id, organization_ids: [organization_c.id])
+        end
+      end
+
+      context 'with two other organizations on the user' do
+        let(:secondaries) { [organization_b, organization_c] }
+        let(:lowest)      { secondaries.min_by(&:id) }
+        let(:highest)     { secondaries.max_by(&:id) }
+
+        def expect_replaced(primary:, secondary:)
+          expect(user.reload).to have_attributes(organization_id: primary.id, organization_ids: [secondary.id])
+          expect(membership(organization_a).state).to eq('left')
+        end
+
+        it 'promotes the lowest ID when there were no memberships, whichever is joined', :aggregate_failures do
+          affiliation.join!(highest)
+
+          expect_replaced(primary: lowest, secondary: highest)
+        end
+
+        it 'promotes the joined one if it has the lowest ID', :aggregate_failures do
+          affiliation.join!(lowest)
+
+          expect_replaced(primary: lowest, secondary: highest)
+        end
+
+        it 'promotes the one with the only active membership, even if the other one is joined', :aggregate_failures do
+          create(:nchat_membership, user:, organization: highest)
+
+          affiliation.join!(lowest)
+
+          expect_replaced(primary: highest, secondary: lowest)
+        end
+
+        it 'promotes the joined one if it already had the oldest active membership', :aggregate_failures do
+          create(:nchat_membership, user:, organization: lowest, started_at: 1.day.ago)
+          create(:nchat_membership, user:, organization: highest, started_at: 2.days.ago)
+
+          affiliation.join!(highest)
+
+          expect_replaced(primary: highest, secondary: lowest)
+        end
+
+        it 'does not promote the joined one if it was ended before', :aggregate_failures do
+          affiliation.finish!(lowest)
+
+          affiliation.join!(lowest)
+
+          expect_replaced(primary: highest, secondary: lowest)
+        end
+
+        it 'promotes the joined one if all of them were ended before', :aggregate_failures do
+          secondaries.each { affiliation.finish!(it) }
+
+          affiliation.join!(highest)
+
+          expect(user.reload).to have_attributes(organization_id: highest.id, organization_ids: [])
+          expect([organization_a, lowest].map { membership(it).state }).to all(eq('left'))
+        end
+      end
+    end
+
+    context 'when the primary organization is current and two others have older memberships' do
+      let(:secondaries) { [organization_b, organization_c] }
+
+      before { secondaries.each { create(:nchat_membership, user:, organization: it, started_at: 1.day.ago) } }
+
+      it 'keeps it, whichever is joined', :aggregate_failures do
+        [organization_a, organization_b, create(:organization)].each do |organization|
+          affiliation.join!(organization)
+
+          expect(user.reload.organization_id).to eq(organization_a.id)
+        end
       end
     end
 
