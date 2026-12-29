@@ -54,7 +54,7 @@ RSpec.describe 'Check before the NChat integration is turned on' do # rubocop:di
     end
     let!(:invalid) { [organization('abc'), organization('0')] }
     let!(:empty)      { [organization(''), organization('   ')] }
-    let!(:odd_emails) { [user('Maria@Example.com'), user(' joao@example.com')] }
+    let!(:odd_emails) { ['Maria@Example.com', ' joao@example.com', "\tana@example.com", "lia@example.com\u00a0"].map { user(it) } }
 
     before do
       %w[twin@example.com twin@example.com].each { user(it) }
