@@ -66,6 +66,62 @@ RSpec.describe User::NchatAccount do
     end
   end
 
+  describe 'merge of two users' do
+    # Agents, as only they can have mentions, which are moved first.
+    let(:user)         { create(:agent, groups: Group.all) }
+    let(:duplicate)    { create(:agent, groups: Group.all) }
+    let(:organization) { create(:organization) }
+    let(:ticket)       { create(:ticket, group: Group.first, customer: duplicate) }
+    let!(:mention)     { create(:mention, mentionable: ticket, user: duplicate) }
+    let!(:taskbar)     { create(:taskbar, user_id: duplicate.id) }
+
+    shared_examples 'refusing the merge' do
+      def state
+        models = [Mention, Taskbar, Nchat::Profile, Nchat::Membership, Nchat::Event]
+
+        [ticket.reload, *models.flat_map { it.reorder(:id).to_a }].map(&:attributes)
+      end
+
+      before { create(:nchat_event, user: duplicate) }
+
+      it 'raises before anything is moved', :aggregate_failures do
+        expect { user.merge(duplicate.id) }
+          .to raise_error(Exceptions::UnprocessableContent, 'These users cannot be merged, because both have an NChat profile or an NChat membership in the same organization.')
+          .and(not_change { state })
+      end
+    end
+
+    context 'when both have a profile' do
+      before { [user, duplicate].each { create(:nchat_profile, user: it) } }
+
+      include_examples 'refusing the merge'
+    end
+
+    context 'when both have a membership of the same organization' do
+      before { { user => 'active', duplicate => 'left' }.each { |user, state| create(:nchat_membership, user:, organization:, state:) } }
+
+      include_examples 'refusing the merge'
+    end
+
+    context 'when no record of one stands in the way of the other' do
+      let!(:profile)     { create(:nchat_profile, user: duplicate, created_by_integration: true) }
+      let!(:memberships) { [user, duplicate].map { create(:nchat_membership, user: it) } }
+      let!(:own_event)   { create(:nchat_event, user: duplicate) }
+      let!(:decided)     { create(:nchat_event, decided_by: duplicate) }
+
+      # The membership of a third person does not count.
+      before { create(:nchat_membership, organization: memberships.last.organization) }
+
+      it 'moves them with the other references', :aggregate_failures do
+        expect(user.merge(duplicate.id)).to be(true)
+
+        expect([mention, taskbar, profile, own_event, *memberships].map { it.reload.user_id }).to all(eq(user.id))
+        expect(decided.reload.decided_by_id).to eq(user.id)
+        expect(ticket.reload.customer_id).to eq(user.id)
+      end
+    end
+  end
+
   describe 'removal of the user' do
     let!(:profile)    { create(:nchat_profile, user:) }
     let!(:membership) { create(:nchat_membership, user:) }

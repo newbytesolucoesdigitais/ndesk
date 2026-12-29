@@ -1699,7 +1699,7 @@ msgid "Agent idle timeout"
 msgstr ""
 
 #: app/models/role.rb:195
-#: app/models/user.rb:836
+#: app/models/user.rb:837
 msgid "Agent limit exceeded, please check your account settings."
 msgstr ""
 
@@ -2412,7 +2412,7 @@ msgstr ""
 msgid "Assignment timeout in minutes if assigned agent is not working on it. Ticket will be shown as unassigend."
 msgstr ""
 
-#: app/models/user.rb:738
+#: app/models/user.rb:739
 msgid "At least one identifier (firstname, lastname, phone, mobile or email) for user is required."
 msgstr ""
 
@@ -2429,7 +2429,7 @@ msgid "At least one object must be selected."
 msgstr ""
 
 #: app/models/role.rb:172
-#: app/models/user.rb:815
+#: app/models/user.rb:816
 msgid "At least one user needs to have admin permissions."
 msgstr ""
 
@@ -7295,7 +7295,7 @@ msgstr ""
 msgid "Email address"
 msgstr ""
 
-#: app/models/user.rb:748
+#: app/models/user.rb:749
 msgid "Email address '%{email}' is already used for another user."
 msgstr ""
 
@@ -10284,7 +10284,7 @@ msgstr ""
 msgid "Invalid client_id received!"
 msgstr ""
 
-#: app/models/user.rb:687
+#: app/models/user.rb:688
 msgid "Invalid email '%{email}'"
 msgstr ""
 
@@ -12186,7 +12186,7 @@ msgstr ""
 msgid "More information can be found here."
 msgstr ""
 
-#: app/models/user.rb:767
+#: app/models/user.rb:768
 msgid "More than 250 secondary organizations are not allowed."
 msgstr ""
 
@@ -16811,17 +16811,17 @@ msgstr ""
 msgid "Secondary organizations"
 msgstr ""
 
-#: app/models/user.rb:755
+#: app/models/user.rb:756
 msgid "Secondary organizations are only allowed when the primary organization is given."
 msgstr ""
 
 #: app/models/concerns/checks_secondary_organizations_on_commit.rb:21
-#: app/models/user.rb:761
+#: app/models/user.rb:762
 msgid "Secondary organizations cannot include the primary organization."
 msgstr ""
 
 #: app/models/organization.rb:129
-#: app/models/user.rb:995
+#: app/models/user.rb:996
 msgid "Secondary organizations cannot include the same organization twice."
 msgstr ""
 
@@ -20566,6 +20566,10 @@ msgstr ""
 
 #: lib/knowledge_base/permissions_update.rb:79
 msgid "These permissions are invalid because they would lock you out."
+msgstr ""
+
+#: app/models/user/nchat_account.rb:39
+msgid "These users cannot be merged, because both have an NChat profile or an NChat membership in the same organization."
 msgstr ""
 
 #: app/assets/javascripts/app/controllers/_manage/security.coffee:13
@@ -25135,7 +25139,7 @@ msgstr ""
 msgid "is the wrong length (should be 1 character)"
 msgstr ""
 
-#: app/models/user.rb:954
+#: app/models/user.rb:955
 msgid "is too long"
 msgstr ""
 

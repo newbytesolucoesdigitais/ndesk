@@ -643,6 +643,7 @@ returns
     # so the User.find call has been kept
     # to prevent any unexpected regressions.)
     User.find(user_id_of_duplicate_user)
+    nchat_ensure_mergeable!(user_id_of_duplicate_user)
 
     # mentions can not merged easily because the new user could have mentioned
     # the same ticket so we delete duplicates beforehand

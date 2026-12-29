@@ -33,6 +33,16 @@ module User::NchatAccount
 
   private
 
+  # The unique indexes would stop the merge only after other references were moved.
+  def nchat_ensure_mergeable!(duplicate_id)
+    user_ids    = [id, duplicate_id]
+    profiles    = Nchat::Profile.where(user_id: user_ids)
+    memberships = Nchat::Membership.where(user_id: user_ids).group(:organization_id).having('COUNT(*) > 1')
+    return if !profiles.many? && !memberships.exists?
+
+    raise Exceptions::UnprocessableContent, __('These users cannot be merged, because both have an NChat profile or an NChat membership in the same organization.')
+  end
+
   def nchat_change_active!(active, deactivated_at:)
     transaction do
       (nchat_profile || build_nchat_profile).update!(deactivated_at:)

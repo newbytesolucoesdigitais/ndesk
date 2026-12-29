@@ -21910,7 +21910,7 @@ msgstr "A notificação online não pôde ser marcada como visualizada."
 msgid "The order of your ticket overviews was reset."
 msgstr "A ordem das suas visões gerais de tickets foi redefinida."
 
-#: app/services/service/nchat/account_created.rb:46
+#: app/services/service/nchat/account_created.rb:43
 msgid "The organization field idcaixa cannot hold this account ID."
 msgstr "O campo idcaixa da organização não comporta este ID de conta."
 
@@ -22995,6 +22995,10 @@ msgstr "Estes são suportados:"
 #: lib/knowledge_base/permissions_update.rb:79
 msgid "These permissions are invalid because they would lock you out."
 msgstr "Estas permissões são inválidas porque bloqueariam seu próprio acesso."
+
+#: app/models/user/nchat_account.rb:39
+msgid "These users cannot be merged, because both have an NChat profile or an NChat membership in the same organization."
+msgstr "Estes usuários não podem ser mesclados, porque os dois têm perfil do NChat ou vínculo do NChat com a mesma organização."
 
 #: app/assets/javascripts/app/controllers/_manage/security.coffee:13
 msgid "Third-party Applications"
