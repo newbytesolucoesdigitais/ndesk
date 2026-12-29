@@ -58,14 +58,14 @@
       <tbody>
       <% for event in @events: %>
         <tr data-event-id="<%= event.id %>">
-          <td class="u-breakNormal"><%= @Ttimestamp(event.created_at) %>
-          <td class="u-breakNormal"><%= @Tp(@kinds[event.kind]) %>
+          <td class="u-breakNormal"><%- @Ttimestamp(event.created_at) %>
+          <td class="u-breakNormal"><%- @T(@kinds[event.kind]) %>
           <td class="u-breakNormal"><%= if event.account_id? then event.account_id else '-' %>
           <td class="u-breakNormal" style="min-width: 170px; overflow-wrap: anywhere"><%= event.email or '-' %>
           <td class="u-breakNormal" style="min-width: 200px; overflow-wrap: anywhere">
-            <strong><%= @Tp(@statuses[event.status]) %></strong>
+            <strong><%- @T(@statuses[event.status]) %></strong>
             <% if event.stalled: %><span class="alert alert--warning" style="display: inline-block; margin: 0; padding: 0 6px"><%- @T('Stalled') %></span><% end %>
-            <% if event.reason: %><div><%= @Tp(event.reason) %></div><% end %>
+            <% if event.reason: %><div><%= App.i18n.translatePlain(event.reason) %></div><% end %>
             <% if event.decided_by: %><div><small><%= App.i18n.translatePlain('Decided by %s', event.decided_by) %></small></div><% end %>
           <td class="u-breakNormal">
             <div class="settings-list-wrapping-cell" style="gap: 6px">
