@@ -23,7 +23,7 @@ RSpec.describe 'NChat events concurrency', :aggregate_failures, type: :model do
   # profile and events along, and the jobs go last, as removing the rest enqueues more.
   # The lookups created on demand (ObjectLookup, History::Type, History::Attribute) stay: any example would recreate them.
   def created_models
-    [Nchat::Event, User, Organization, History, ActivityStream, Delayed::Job, ActiveJobLock]
+    [Nchat::Event, User, Organization, History, ActivityStream, AuditLog, Delayed::Job, ActiveJobLock]
   end
 
   def remove_created_records(baseline)
@@ -113,6 +113,14 @@ RSpec.describe 'NChat events concurrency', :aggregate_failures, type: :model do
     awaited
   end
 
+  # Applies the event while somebody else saves the user, whose commit comes once the event waits for it.
+  def apply_during_edit(event, *changes)
+    # The forms lock the user too.
+    edit = -> { User.find(user.id).tap { |edited| edited.with_lock { changes.each { edited.update!(it) } } } }
+
+    with_uncommitted_concurrent_write(edit) { Service::Nchat::ApplyEvent.execute(event:) }
+  end
+
   # The second event is loaded while the first one is not committed yet, as in the job.
   def apply_both(first, second, rule:)
     apply_while(first, rule:) { Service::Nchat::ApplyEvent.execute(event: Nchat::Event.find(second.id)) }
@@ -143,12 +151,49 @@ RSpec.describe 'NChat events concurrency', :aggregate_failures, type: :model do
     before { create(:nchat_profile, user:, created_by_integration: true) }
 
     it 'keeps the deactivation of somebody else who saves the user during the removal' do
-      event       = create(:nchat_event, kind: 'account_user_deleted', email:)
-      deactivated = -> { User.find(user.id).tap { it.update!(active: false) } }
+      event = create(:nchat_event, kind: 'account_user_deleted', email:)
 
-      with_uncommitted_concurrent_write(deactivated) { Service::Nchat::ApplyEvent.execute(event:) }
+      apply_during_edit(event, { active: false })
 
       expect(event.reload.status).to eq('applied')
+      expect(User.find(user.id)).to have_attributes(active: false, nchat_deactivated?: false)
+    end
+
+    it 'stays active if the email address changes during the removal' do
+      event = create(:nchat_event, kind: 'account_user_deleted', email:)
+
+      apply_during_edit(event, { email: 'maria.new@example.com' })
+
+      expect(event.reload).to have_attributes(status: 'ignored', reason: 'No user with this email address exists.', user_id: nil)
+      expect(User.find(user.id)).to have_attributes(active: true, email: 'maria.new@example.com', nchat_memberships: [])
+    end
+
+    it 'stays active if they become an agent during the removal' do
+      event = create(:nchat_event, kind: 'account_user_deleted', email:)
+
+      apply_during_edit(event, { roles: Role.where(name: 'Agent') })
+
+      expect(event.reload).to have_attributes(status: 'ignored', reason: Nchat::Protection::REASON)
+      expect(User.find(user.id)).to have_attributes(active: true, nchat_memberships: [])
+    end
+
+    it 'stays in the other organization which somebody adds during the removal' do
+      event = create(:nchat_event, kind: 'account_user_deleted', email:)
+      other = create(:organization)
+
+      apply_during_edit(event, { organization_ids: [other.id] })
+
+      expect(event.reload.status).to eq('applied')
+      expect(User.find(user.id)).to have_attributes(active: true, all_organization_ids: [other.id])
+    end
+
+    it 'stays inactive if somebody else activates and deactivates the user during the entry' do
+      event = create(:nchat_event, email:)
+      user.nchat_deactivate!
+
+      apply_during_edit(event, { active: true }, { active: false })
+
+      expect(event.reload).to have_attributes(status: 'ignored', reason: 'The user was deactivated outside of this integration.')
       expect(User.find(user.id)).to have_attributes(active: false, nchat_deactivated?: false)
     end
   end
@@ -174,6 +219,21 @@ RSpec.describe 'NChat events concurrency', :aggregate_failures, type: :model do
       expect(awaited).to eq('advisory')
       expect(refusal).to eq('Only events to be reviewed can be decided.')
       expect(User.find(user.id)).to be_active
+    end
+
+    it 'keep the deactivation of somebody else who saves the user during the decision' do
+      user   = create(:customer, email:, organization: create(:organization, idcaixa: '122'))
+      review = create(:nchat_event, kind: 'account_user_deleted', email:)
+      Service::Nchat::ApplyEvent.execute(event: review)
+      admin
+      deactivation = -> { User.find(user.id).tap { |edited| edited.with_lock { edited.update!(active: false) } } }
+
+      with_uncommitted_concurrent_write(deactivation) do
+        Service::Nchat::ResolveReview.with_current_user(admin).execute(event: review, decision: 'deactivate')
+      end
+
+      expect(review.reload).to have_attributes(status: 'ignored', reason: 'The user is already inactive.')
+      expect(User.find(user.id)).to have_attributes(active: false, nchat_deactivated?: false)
     end
 
     it 'makes a retry wait for the event which is being applied' do

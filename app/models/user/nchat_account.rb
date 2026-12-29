@@ -18,11 +18,9 @@ module User::NchatAccount
     after_update :nchat_release_deactivation, if: -> { saved_change_to_active? && !nchat_sync }
   end
 
-  # Reads the locked row, as somebody else may have deactivated the user in the meantime.
+  # Like #nchat_reactivate!, only for a user whose row was locked before the decision.
   def nchat_deactivate!
-    with_lock do
-      nchat_change_active!(false, deactivated_at: Time.current) if active?
-    end
+    nchat_change_active!(false, deactivated_at: Time.current) if active?
   end
 
   def nchat_reactivate!

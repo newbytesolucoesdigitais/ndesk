@@ -57,17 +57,8 @@ RSpec.describe User::NchatAccount do
       expect { user.nchat_deactivate! }.not_to change { [user.reload.attributes, user.nchat_profile] }
     end
 
-    it 'leaves no mark if somebody else deactivated the user since they were loaded', :aggregate_failures do
-      User.find(user.id).update!(active: false)
-
-      expect(user).to be_active
-      expect { user.nchat_deactivate! }.not_to change { User.find(user.id).attributes }
-      expect(user).to have_attributes(active: false, nchat_deactivated?: false)
-    end
-
     it 'leaves no mark if the user cannot be saved', :aggregate_failures do
-      # Written to the row, as an object with changes cannot be locked.
-      user.update_columns(email: 'invalid')
+      user.email = 'invalid'
 
       expect { user.nchat_deactivate! }.to raise_error(ActiveRecord::RecordInvalid)
       expect(User.find(user.id)).to have_attributes(active: true, nchat_profile: nil)
