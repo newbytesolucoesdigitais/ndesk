@@ -39,7 +39,7 @@ RSpec.describe Organization, type: :model do
 
     describe '.destroy' do
 
-      let!(:refs_known) { { 'Ticket' => { 'organization_id'=> 1 }, 'User' => { 'organization_id'=> 1 } } }
+      let!(:refs_known) { { 'Nchat::Membership' => { 'organization_id' => 0 }, 'Ticket' => { 'organization_id'=> 1 }, 'User' => { 'organization_id'=> 1 } } }
       let!(:user)       { create(:customer, organization: organization) }
       let!(:ticket)     { create(:ticket, organization: organization, customer: user) }
 

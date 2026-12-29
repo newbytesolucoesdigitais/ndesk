@@ -5,6 +5,9 @@ module User::UpdatesTicketOrganization
   extend ActiveSupport::Concern
 
   included do
+    # Set around a save which must not move the tickets.
+    attr_accessor :skip_ticket_organization_update
+
     after_create :user_update_ticket_organization
     after_update :user_update_ticket_organization
   end
@@ -13,6 +16,7 @@ module User::UpdatesTicketOrganization
 
   def user_update_ticket_organization
 
+    return true if skip_ticket_organization_update
     return true if !Setting.get('ticket_organization_reassignment')
 
     # check if organization has changed

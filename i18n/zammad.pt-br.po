@@ -735,9 +735,25 @@ msgstr "%s via WhatsApp"
 msgid "%s video"
 msgstr "%s vídeo"
 
+#: app/assets/javascripts/app/controllers/_integration/nchat.coffee:209
+msgid "%s was deactivated."
+msgstr "O acesso de %s foi desativado."
+
+#: app/assets/javascripts/app/controllers/_integration/nchat.coffee:222
+msgid "%s was kept active."
+msgstr "O acesso de %s continua ativo."
+
+#: app/assets/javascripts/app/controllers/_integration/nchat.coffee:211
+msgid "%s was not changed. %s"
+msgstr "Nada foi alterado para %s. %s"
+
 #: app/frontend/shared/i18n/dates.ts:96
 msgid "%s weeks ago"
 msgstr "%s semanas atrás"
+
+#: app/assets/javascripts/app/controllers/_integration/nchat.coffee:96
+msgid "%s will no longer be able to sign in. Nothing is deleted."
+msgstr "%s não vai mais conseguir entrar no NDesk. Nada é apagado."
 
 #: app/frontend/shared/i18n/dates.ts:82
 msgid "%s years ago"
@@ -750,6 +766,18 @@ msgstr "%s% estão sendo processados"
 #: app/assets/javascripts/app/views/dashboard/stats/ticket_reopen.jst.eco:11
 msgid "%s% have been reopened"
 msgstr "%s% estão sendo reabertos"
+
+#: app/assets/javascripts/app/controllers/_integration/nchat.coffee:220
+msgid "%s: the event was applied."
+msgstr "%s: o evento foi aplicado."
+
+#: app/assets/javascripts/app/controllers/_integration/nchat.coffee:216
+msgid "%s: the event will be processed again."
+msgstr "%s: o evento será processado de novo."
+
+#: app/assets/javascripts/app/controllers/_integration/nchat.coffee:218
+msgid "%s: the event will be processed when the integration is turned on."
+msgstr "%s: o evento será processado quando a integração for ativada."
 
 #: app/models/concerns/has_group_relation_definition.rb:51
 msgid "%{model} can have full or granular access to group"
@@ -998,10 +1026,22 @@ msgstr ""
 "Uma nova sessão foi criada com a sua conta. Esta sessão vai ser fechada para "
 "evitar conflito."
 
+#: app/assets/javascripts/app/controllers/_integration/nchat.coffee:86
+msgid "A new token was generated."
+msgstr "Um novo token foi gerado."
+
 #: app/assets/javascripts/app/controllers/_plugin/maintenance.coffee:152
 msgid "A new version of Zammad is available, please reload your browser."
 msgstr ""
 "Uma nova versão do Zammad está disponível, por favor, atualize seu navegador."
+
+#: app/services/service/nchat/apply_event.rb:51
+msgid "A newer event for the same person or account was already processed."
+msgstr "Um evento mais novo da mesma pessoa ou conta já foi processado."
+
+#: app/services/service/nchat/apply_event.rb:58
+msgid "A newer event for this person was applied."
+msgstr "Um evento mais novo desta pessoa foi aplicado."
 
 #: app/frontend/shared/composables/useAppMaintenanceCheck.ts:81
 msgid ""
@@ -1388,6 +1428,10 @@ msgstr "Acesso à câmera não está permitido. Verifique suas configurações."
 msgid "Account"
 msgstr "Conta"
 
+#: app/assets/javascripts/app/controllers/_integration/nchat.coffee:205
+msgid "Account %s"
+msgstr "Conta %s"
+
 #: app/models/channel/driver/sms/twilio.rb:104
 msgid "Account SID"
 msgstr "SID da conta"
@@ -1401,6 +1445,14 @@ msgstr "Tempo de conta"
 #: app/controllers/channels_email_controller.rb:237
 msgid "Account already exists!"
 msgstr "Esta conta já existe!"
+
+#: app/assets/javascripts/app/controllers/_integration/nchat.coffee:19
+msgid "Account created"
+msgstr "Conta criada"
+
+#: app/assets/javascripts/app/controllers/_integration/nchat.coffee:20
+msgid "Account deleted"
+msgstr "Conta excluída"
 
 #: app/assets/javascripts/app/controllers/_plugin/user_signup_check.coffee:34
 msgid "Account not verified"
@@ -2586,6 +2638,10 @@ msgstr "Senha da aplicação"
 #: app/assets/javascripts/app/views/api/oauth.jst.eco:2
 msgid "Applications"
 msgstr "Aplicativos"
+
+#: app/assets/javascripts/app/controllers/_integration/nchat.coffee:26
+msgid "Applied"
+msgstr "Aplicado"
 
 #: app/assets/javascripts/app/views/widget/template.jst.eco:8
 #: app/frontend/apps/desktop/components/Ticket/TicketBulkEditFlyout/TicketBulkEditFlyout.vue:338
@@ -5704,6 +5760,10 @@ msgstr "Criado nas últimas 24 horas"
 msgid "Created within last month"
 msgstr "Criado no último mês"
 
+#: app/assets/javascripts/app/controllers/_integration/nchat.coffee:7
+msgid "Creates and deactivates organizations and users from the events of NChat."
+msgstr "Cria e desativa organizações e usuários pelos eventos do NChat."
+
 #: app/frontend/apps/desktop/pages/ticket/views/TicketCreate.vue:24
 #: app/frontend/apps/mobile/pages/ticket/views/TicketCreate.vue:474
 msgid "Creating new tickets via web is disabled."
@@ -6041,6 +6101,11 @@ msgstr "Dia(s)"
 msgid "Days"
 msgstr "Dias"
 
+#: app/assets/javascripts/app/controllers/_integration/nchat.coffee:95
+#: app/assets/javascripts/app/views/integration/nchat.jst.eco:72
+msgid "Deactivate"
+msgstr "Desativar"
+
 #: app/assets/javascripts/app/controllers/_ui_element/basedate.coffee:163
 #: app/assets/javascripts/app/controllers/report.coffee:221
 #: app/assets/javascripts/app/controllers/time_accounting_accounted_time.coffee:26
@@ -6050,6 +6115,10 @@ msgstr "Dez"
 #: app/assets/javascripts/app/controllers/_ui_element/basedate.coffee:163
 msgid "December"
 msgstr "Dezembro"
+
+#: app/assets/javascripts/app/views/integration/nchat.jst.eco:67
+msgid "Decided by %s"
+msgstr "Decidido por %s"
 
 #: app/frontend/apps/mobile/components/Form/fields/FieldDate/FieldDatePanel.vue:316
 msgid "Decrement hours value"
@@ -6575,6 +6644,10 @@ msgid ""
 msgstr ""
 "Define se a integração do GitLab (http://www.gitlab.com) está habilitada ou "
 "não."
+
+#: db/seeds/settings.rb:5193
+msgid "Defines if the NChat integration is enabled or not."
+msgstr "Define se a integração com o NChat está ativada ou não."
 
 #: db/seeds/settings.rb:6249
 msgid "Defines if the PGP recipient alias configuration is enabled or not."
@@ -7182,6 +7255,10 @@ msgstr "Define o período durante o qual uma nota autocriada pode ser excluída.
 #: db/seeds/settings.rb:5737
 msgid "Defines the token for Placetel."
 msgstr "Define um token para o Placetel."
+
+#: db/seeds/settings.rb:5219
+msgid "Defines the token that authenticates the events sent by NChat."
+msgstr "Define o token que autentica os eventos enviados pelo NChat."
 
 #: db/seeds/settings.rb:5524
 msgid ""
@@ -9290,6 +9367,10 @@ msgstr "Tempos de escalonamento"
 msgid "Escape pressed. No item selected."
 msgstr "Tecla Escape pressionada. Nenhum item selecionado."
 
+#: app/assets/javascripts/app/views/integration/nchat.jst.eco:50
+msgid "Event"
+msgstr "Evento"
+
 #: app/assets/javascripts/app/models/knowledge_base.coffee:283
 msgid ""
 "Every category in your knowledge base should be given a unique icon for "
@@ -9538,6 +9619,10 @@ msgstr "Comentário no feed do Facebook"
 msgid "Facebook feed post"
 msgstr "Publicação no feed do Facebook"
 
+#: app/assets/javascripts/app/controllers/_integration/nchat.coffee:30
+msgid "Failed"
+msgstr "Falhou"
+
 #: app/assets/javascripts/app/views/data_privacy/index.jst.eco:24
 msgid "Failed Tasks"
 msgstr "Tarefas com falha"
@@ -9596,6 +9681,10 @@ msgstr "Falha ao atualizar o item do checklist."
 #: app/frontend/shared/components/Form/fields/FieldEditor/features/image-handler/ImageFailedUploadOverlay.vue:25
 msgid "Failed to upload."
 msgstr "Falha ao enviar."
+
+#: app/assets/javascripts/app/views/integration/nchat.jst.eco:33
+msgid "Failed: %s · To review: %s · Stalled: %s"
+msgstr "Falhou: %s · Conferir: %s · Parados: %s"
 
 #: app/frontend/apps/desktop/pages/ticket/components/TicketDetailView/article-type/plugins/fax.ts:7
 #: db/seeds/object_manager_attributes.rb:1099
@@ -10129,6 +10218,11 @@ msgstr "Gerar token de acesso para |%s|"
 #: app/assets/javascripts/app/controllers/api.coffee:168
 msgid "Generate Token"
 msgstr "Gerar token"
+
+#: app/assets/javascripts/app/controllers/_integration/nchat.coffee:82
+#: app/assets/javascripts/app/views/integration/nchat.jst.eco:28
+msgid "Generate another"
+msgstr "Gerar outro"
 
 #: app/assets/javascripts/app/controllers/ticket_zoom/knowledge_base_ai_draft_modal.coffee:2
 #: app/frontend/apps/desktop/pages/ticket/components/TicketSidebar/TicketSidebarInformation/TicketSidebarInformationContent/TicketRelatedKnowledge/TicketKnowledgeBaseAiDraftFlyout.vue:79
@@ -11175,6 +11269,10 @@ msgstr "Ignorar informações de escalonamento/SLA para importação."
 msgid "Ignore system_id"
 msgstr "Ignorar system_id"
 
+#: app/assets/javascripts/app/controllers/_integration/nchat.coffee:27
+msgid "Ignored"
+msgstr "Ignorado"
+
 #: app/assets/javascripts/app/controllers/_ui_element/richtext_additions/insert_image_button.coffee:4
 msgid "Image"
 msgstr "Imagem"
@@ -12063,6 +12161,10 @@ msgstr "Apenas voltar"
 msgid "Kayako"
 msgstr "Kayako"
 
+#: app/assets/javascripts/app/views/integration/nchat.jst.eco:73
+msgid "Keep"
+msgstr "Manter"
+
 #: app/assets/javascripts/app/controllers/_channel/email.coffee:423
 #: app/assets/javascripts/app/controllers/_channel/google.coffee:62
 #: app/assets/javascripts/app/controllers/_channel/microsoft365.coffee:67
@@ -12071,6 +12173,10 @@ msgstr "Kayako"
 #: app/frontend/apps/desktop/entities/channel-email/composables/useEmailInboundForm.ts:182
 msgid "Keep messages on server"
 msgstr "Manter mensagens no servidor"
+
+#: app/services/service/nchat/resolve_review.rb:22
+msgid "Kept active by decision."
+msgstr "Mantida ativa por decisão."
 
 #: app/assets/javascripts/app/views/object_manager/attribute/boolean.jst.eco:6
 #: app/assets/javascripts/app/views/object_manager/attribute/multi_tree_select.jst.eco:7
@@ -13738,6 +13844,14 @@ msgstr "Mais informações podem ser encontradas aqui."
 msgid "More than 250 secondary organizations are not allowed."
 msgstr "Não são permitidas mais de 250 organizações secundárias."
 
+#: app/models/nchat/lookup.rb:7
+msgid "More than one organization has this account ID."
+msgstr "Mais de uma organização tem este ID de conta."
+
+#: app/models/nchat/lookup.rb:13
+msgid "More than one user has this email address."
+msgstr "Mais de um usuário tem este email."
+
 #: app/frontend/apps/mobile/pages/home/views/FavoriteTicketOverviewsEdit.vue:134
 msgid "More ticket overviews"
 msgstr "Mais visões gerais de tickets"
@@ -13976,6 +14090,10 @@ msgstr "Precisa de session_id."
 #: app/controllers/tickets_controller.rb:422
 msgid "Need user_id or organization_id as param"
 msgstr "Precisa de user_id ou organization_id como parâmetro"
+
+#: app/assets/javascripts/app/controllers/_integration/nchat.coffee:29
+msgid "Needs review"
+msgstr "Conferir"
 
 #: app/frontend/apps/desktop/components/CommonAIFeedback/CommonAIFeedback.vue:152
 msgid "Negative feedback"
@@ -14629,6 +14747,11 @@ msgstr "Nenhuma macro disponível."
 msgid "No members found"
 msgstr "Nenhum membro encontrado"
 
+#: app/services/service/nchat/account_deleted.rb:12
+#: app/services/service/nchat/person_removed.rb:17
+msgid "No organization with this account ID exists."
+msgstr "Não existe organização com este ID de conta."
+
 #: app/frontend/apps/desktop/components/CommonSimpleEntityList/plugins/organization.ts:9
 msgid "No organizations found"
 msgstr "Nenhuma organização encontrada"
@@ -14787,6 +14910,10 @@ msgstr "Nenhuma notificação não lida. :)"
 #: app/frontend/apps/desktop/components/layout/LayoutSidebar/LeftSidebar/LeftSidebarHeader/OnlineNotification/NotificationPopover/NotificationList.vue:23
 msgid "No unread notifications."
 msgstr "Nenhuma notificação não lida."
+
+#: app/services/service/nchat/person_removed.rb:14
+msgid "No user with this email address exists."
+msgstr "Não existe usuário com este email."
 
 #: app/services/service/knowledge_base/create_answer_from_ai_result.rb:27
 msgid "No valid knowledge base category provided."
@@ -15329,6 +15456,14 @@ msgstr ""
 #: app/assets/javascripts/app/models/overview.coffee:10
 msgid "Only available for users with shared organizations"
 msgstr "Disponível apenas para usuários com organizações compartilhadas"
+
+#: app/services/service/nchat/resolve_review.rb:20
+msgid "Only events to be reviewed can be decided."
+msgstr "Só é possível decidir eventos que estão em Conferir."
+
+#: app/services/service/nchat/retry_event.rb:13
+msgid "Only failed events can be processed again."
+msgstr "Só é possível reprocessar eventos que falharam."
 
 #: app/assets/javascripts/app/views/package.jst.eco:17
 msgid ""
@@ -16089,6 +16224,10 @@ msgstr "Payload"
 msgid "Payment required - please top up your account"
 msgstr "Pagamento necessário - recarregue sua conta"
 
+#: app/assets/javascripts/app/controllers/_integration/nchat.coffee:25
+msgid "Pending"
+msgstr "Pendente"
+
 #: db/seeds/overviews.rb:132
 msgid "Pending Reached Tickets"
 msgstr "Tickets pendentes"
@@ -16151,6 +16290,14 @@ msgstr "Matriz de permissões"
 #: lib/core_ext/execjs/persistent_node_runtime.rb:128
 msgid "Persistent Node.js (V8)"
 msgstr "Node.js persistente (V8)"
+
+#: app/assets/javascripts/app/controllers/_integration/nchat.coffee:21
+msgid "Person added"
+msgstr "Pessoa adicionada"
+
+#: app/assets/javascripts/app/controllers/_integration/nchat.coffee:22
+msgid "Person removed"
+msgstr "Pessoa removida"
 
 #: app/assets/javascripts/app/views/profile/token_access.jst.eco:12
 msgid "Personal Access Tokens"
@@ -16673,6 +16820,14 @@ msgstr "Problema"
 msgid "Proceed"
 msgstr "Prosseguir"
 
+#: app/assets/javascripts/app/views/integration/nchat.jst.eco:70
+msgid "Process again"
+msgstr "Reprocessar"
+
+#: db/seeds/schedulers.rb:312
+msgid "Process and clean up NChat events."
+msgstr "Processa e limpa os eventos do NChat."
+
 #: db/seeds/schedulers.rb:18
 msgid "Process automatic ticket unassignments."
 msgstr "Processa as remoções automáticas de atribuição de tickets."
@@ -16726,6 +16881,10 @@ msgid ""
 msgstr ""
 "Proof Key for Code Exchange atualmente oferece suporte apenas ao método de "
 "desafio de código SHA256."
+
+#: app/models/nchat/protection.rb:6
+msgid "Protected person (internal email, agent or admin)."
+msgstr "Pessoa protegida (email interno, agente ou administrador)."
 
 #: app/assets/javascripts/app/views/channel/email_account_overview.jst.eco:76
 msgid "Protocol"
@@ -17172,6 +17331,10 @@ msgstr "Registrar como um novo usuário"
 #: app/frontend/apps/desktop/pages/authentication/views/Signup.vue:48
 msgid "Registration successful!"
 msgstr "Registrado(a) com sucesso!"
+
+#: app/assets/javascripts/app/controllers/_integration/nchat.coffee:28
+msgid "Rejected"
+msgstr "Recusado"
 
 #: lib/excel_sheet/ai/analytics/errors.rb:30
 #: lib/excel_sheet/ai/analytics/with_usage.rb:30
@@ -19852,6 +20015,10 @@ msgstr "Dividir"
 msgid "Split cells"
 msgstr "Dividir células"
 
+#: app/assets/javascripts/app/views/integration/nchat.jst.eco:65
+msgid "Stalled"
+msgstr "Parado"
+
 #: db/seeds/groups.rb:7
 msgid "Standard Group/Pool for Tickets."
 msgstr "Grupo padrão/pool para tickets."
@@ -20864,9 +21031,21 @@ msgstr ""
 msgid "The access token could not be created."
 msgstr "O token de acesso não pôde ser criado."
 
+#: app/services/service/nchat/receive_event.rb:46
+msgid "The account ID is missing or invalid."
+msgstr "O ID da conta está faltando ou é inválido."
+
 #: app/frontend/apps/desktop/pages/personal-setting/views/PersonalSettingLinkedAccounts.vue:160
 msgid "The account link was successfully removed!"
 msgstr "O vínculo da conta foi removido com sucesso!"
+
+#: app/services/service/nchat/account_created.rb:15
+msgid "The account was deleted before."
+msgstr "A conta já tinha sido excluída."
+
+#: app/assets/javascripts/app/controllers/_integration/nchat.coffee:152
+msgid "The action could not be completed."
+msgstr "Não foi possível concluir a ação."
 
 #: app/assets/javascripts/app/views/channel_account/admin_consent.jst.eco:2
 #: app/assets/javascripts/app/views/exchange/admin_consent.jst.eco:2
@@ -21266,6 +21445,10 @@ msgstr "O tamanho da janela de contexto deve ser um número positivo."
 msgid "The current password you provided is incorrect."
 msgstr "A senha atual fornecida está incorreta."
 
+#: app/assets/javascripts/app/controllers/_integration/nchat.coffee:83
+msgid "The current token stops working immediately. NChat is accepted again once the new token is configured there."
+msgstr "O token atual para de funcionar na hora. O NChat só volta a ser aceito depois que o novo token for configurado lá."
+
 #: app/models/core_workflow/result.rb:61
 msgid "The current user is not allowed to access the referenced object."
 msgstr "O usuário atual não tem permissão para acessar o objeto referenciado."
@@ -21317,6 +21500,10 @@ msgstr "O tamanho da fonte padrão é 12px."
 msgid "The default provider could not be updated."
 msgstr "O provedor padrão não pôde ser atualizado."
 
+#: app/services/service/nchat/person_added.rb:69
+msgid "The default signup role gives agent or admin permissions."
+msgstr "O papel padrão de cadastro dá permissões de agente ou de administrador."
+
 #: app/models/ai/agent/type/custom_ai_agent.rb:81
 msgid ""
 "The definition is a JSON object that defines the action to be performed by "
@@ -21353,6 +21540,14 @@ msgstr "O divisor entre o TicketHook e o número do ticket. Ex.: ': '."
 #: app/assets/javascripts/app/lib/app_post/utils.coffee:1734
 msgid "The download could not be started. Please try again later."
 msgstr "Não foi possível iniciar o download. Tente novamente mais tarde."
+
+#: app/services/service/nchat/receive_event.rb:47
+msgid "The email address is missing or invalid."
+msgstr "O email está faltando ou é inválido."
+
+#: app/services/service/nchat/resolve_review.rb:33
+msgid "The email address of this user has changed."
+msgstr "O email deste usuário mudou."
 
 #: app/assets/javascripts/app/views/channel_account/duplicate_email_address.jst.eco:3
 msgid "The email address |%s| is already in use by another account."
@@ -21650,6 +21845,10 @@ msgstr ""
 msgid "The linked account could not be found."
 msgstr "A conta vinculada não pôde ser encontrada."
 
+#: app/assets/javascripts/app/controllers/_integration/nchat.coffee:57
+msgid "The list could not be updated and may be out of date. Trying again shortly."
+msgstr "Não foi possível atualizar a lista, que pode estar desatualizada. Uma nova tentativa será feita em instantes."
+
 #: app/services/service/content_translation/base.rb:14
 msgid "The locale '%s' is not active."
 msgstr "A localidade '%s' não está ativa."
@@ -21711,6 +21910,14 @@ msgstr "A notificação online não pôde ser marcada como visualizada."
 msgid "The order of your ticket overviews was reset."
 msgstr "A ordem das suas visões gerais de tickets foi redefinida."
 
+#: app/services/service/nchat/account_created.rb:43
+msgid "The organization field idcaixa cannot hold this account ID."
+msgstr "O campo idcaixa da organização não comporta este ID de conta."
+
+#: app/services/service/nchat/account_created.rb:27
+msgid "The organization is inactive."
+msgstr "A organização está inativa."
+
 #: app/assets/javascripts/app/controllers/knowledge_base/agent_controller.coffee:255
 msgid "The page is not available anymore"
 msgstr "A página não está mais disponível"
@@ -21752,6 +21959,22 @@ msgstr "O pedido de redefinição de senha foi bem-sucedido."
 #: lib/core_ext/execjs/persistent_node_runtime.rb:148
 msgid "The persistent node process died unexpectedly."
 msgstr "O processo Node.js persistente foi encerrado inesperadamente."
+
+#: app/services/service/nchat/resolve_review.rb:36
+msgid "The person belongs to another organization now."
+msgstr "A pessoa pertence a outra organização agora."
+
+#: app/services/service/nchat/person_removed.rb:27
+msgid "The person does not belong to this organization."
+msgstr "A pessoa não pertence a esta organização."
+
+#: app/services/service/nchat/person_removed.rb:46
+msgid "The person existed before this integration and may belong to another account."
+msgstr "A pessoa já existia antes desta integração e pode pertencer a outra conta."
+
+#: app/services/service/nchat/person_removed.rb:48
+msgid "The person is still in another account, whose organization was removed from the user."
+msgstr "A pessoa continua em outra conta, cuja organização foi retirada do cadastro."
 
 #: app/frontend/apps/desktop/pages/personal-setting/views/PersonalSettingTokenAccess.vue:125
 msgid "The personal access token could not be deleted."
@@ -21926,6 +22149,14 @@ msgstr "O relatório não pôde ser gerado"
 #: app/controllers/reports_controller.rb:138
 msgid "The reporting profile could not be found."
 msgstr "O perfil de relatório não foi encontrado."
+
+#: app/controllers/integration/nchat_controller.rb:44
+msgid "The request body is too large."
+msgstr "O corpo da requisição é grande demais."
+
+#: app/controllers/integration/nchat_controller.rb:38
+msgid "The request body must be JSON."
+msgstr "O corpo da requisição precisa ser JSON."
 
 #: app/assets/javascripts/app/controllers/knowledge_base/delete.coffee:31
 msgid "The request could not be processed."
@@ -22109,6 +22340,10 @@ msgid ""
 msgstr ""
 "A resposta foi cortada porque a requisição e a resposta juntas excederam a "
 "janela de contexto do modelo."
+
+#: app/assets/javascripts/app/controllers/_integration/nchat.coffee:199
+msgid "The result could not be confirmed. Check the list before trying again."
+msgstr "Não foi possível confirmar o resultado. Confira a lista antes de tentar de novo."
 
 #: app/controllers/ticket_articles_controller.rb:271
 msgid "The retried attachment download failed."
@@ -22499,9 +22734,17 @@ msgstr ""
 "A conta de usuário não existe. Por favor, entre em contato com o "
 "administrador."
 
+#: app/services/service/nchat/resolve_review.rb:35
+msgid "The user is already inactive."
+msgstr "O usuário já está inativo."
+
 #: app/services/service/auth/send_admin_token.rb:32
 msgid "The user token could not be generated."
 msgstr "O token do usuário não pôde ser gerado."
+
+#: app/services/service/nchat/person_added.rb:16
+msgid "The user was deactivated outside of this integration."
+msgstr "O usuário foi desativado fora desta integração."
 
 #: app/assets/javascripts/app/controllers/user/form_handler_user_password_change_hint.coffee:19
 #: app/frontend/shared/entities/user/composables/useUserPasswordChangeHint.ts:27
@@ -22756,6 +22999,10 @@ msgstr "Estes são suportados:"
 #: lib/knowledge_base/permissions_update.rb:79
 msgid "These permissions are invalid because they would lock you out."
 msgstr "Estas permissões são inválidas porque bloqueariam seu próprio acesso."
+
+#: app/models/user/nchat_account.rb:45
+msgid "These users cannot be merged, because both have an NChat profile or an NChat membership in the same organization."
+msgstr "Estes usuários não podem ser mesclados, porque os dois têm perfil do NChat ou vínculo do NChat com a mesma organização."
 
 #: app/assets/javascripts/app/controllers/_manage/security.coffee:13
 msgid "Third-party Applications"
@@ -24901,6 +25148,10 @@ msgstr "Desconhecido"
 msgid "Unknown caller"
 msgstr "Número desconhecido"
 
+#: app/services/service/nchat/resolve_review.rb:16
+msgid "Unknown decision."
+msgstr "Decisão desconhecida."
+
 #: app/controllers/ai/provider_connections_controller.rb:35
 msgid "Unknown default purpose."
 msgstr "Finalidade padrão desconhecida."
@@ -24913,6 +25164,10 @@ msgstr "Erro desconhecido"
 msgid "Unknown error: Could not create a ticket from this email."
 msgstr ""
 "Erro desconhecido: Não foi possível criar um ticket a partir deste email."
+
+#: app/services/service/nchat/receive_event.rb:14
+msgid "Unknown event."
+msgstr "Evento desconhecido."
 
 #: app/services/service/ai/provider_connection/list_models.rb:48
 #: app/services/service/ai/provider_connection/resolve_embedding_metadata.rb:36
@@ -24969,6 +25224,10 @@ msgstr "Notificação não lida"
 #: app/frontend/apps/mobile/components/layout/LayoutBottomNavigation.vue:34
 msgid "Unread notifications"
 msgstr "Notificações não lidas"
+
+#: app/assets/javascripts/app/views/integration/nchat.jst.eco:37
+msgid "Unresolved events not shown in this list: %s"
+msgstr "Eventos sem solução que não aparecem nesta lista: %s"
 
 #: app/frontend/apps/desktop/components/CommonConfirmationDialog/CommonConfirmationDialog.vue:53
 msgid "Unsaved changes"
@@ -26254,6 +26513,10 @@ msgstr "ID da conta WhatsApp Business"
 #: app/frontend/apps/desktop/pages/ticket/components/TicketDetailView/article-type/plugins/whatsappMessage.ts:10
 msgid "WhatsApp message"
 msgstr "Mensagem do WhatsApp"
+
+#: app/assets/javascripts/app/views/integration/nchat.jst.eco:49
+msgid "When"
+msgstr "Quando"
 
 #: app/assets/javascripts/app/models/trigger.coffee:8
 msgid ""
@@ -31236,6 +31499,18 @@ msgstr "N1 · Entrada"
 
 msgid "N2 · Handover"
 msgstr "N2 · Repasse"
+
+#: app/assets/javascripts/app/controllers/_integration/nchat.coffee:5
+msgid "NChat"
+msgstr "NChat"
+
+#: db/seeds/settings.rb:5190
+msgid "NChat integration"
+msgstr "Integração com o NChat"
+
+#: db/seeds/settings.rb:5216
+msgid "NChat token"
+msgstr "Token do NChat"
 
 msgid "Never"
 msgstr "Nunca"

@@ -14,6 +14,7 @@ RSpec.describe SystemReport, current_user_id: 1, type: :model do
       let(:non_confidential_settings) do
         [ # rubocop:disable Metrics/CollectionLiteralLength
           'ticket_distribution',
+          'nchat_integration',
           'csat_integration',
           'csat_comment',
           'csat_closed_state_types',

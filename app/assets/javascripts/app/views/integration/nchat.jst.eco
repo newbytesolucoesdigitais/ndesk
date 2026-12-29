@@ -1,0 +1,84 @@
+<div class="js-nchat">
+  <div style="overflow-x: auto">
+  <table class="settings-list settings-list--stretch">
+    <tbody>
+      <tr>
+        <td class="settings-list-row-control u-noWrap" style="width: 90px"><%- @T('URL') %>
+        <td class="settings-list-control-cell form-item" style="min-width: 200px">
+          <div class="input form-group">
+            <div class="controls controls--button ignore-readonly">
+              <input readonly type="text" name="nchat_url" aria-label="<%- @Ti('URL') %>" value="<%= @url %>" class="form-control form-control--small js-permanentReadonly">
+              <button type="button" class="controls-button u-clickable js-copy" style="border: 0; padding: 0; background: none" aria-label="<%- @Ti('Copy to clipboard') %>" title="<%- @Ti('Copy to clipboard') %>">
+                <span class="controls-button-inner"><%- @Icon('clipboard') %></span>
+              </button>
+            </div>
+          </div>
+        <td class="settings-list-row-control" style="width: 1%">
+      <tr>
+        <td class="settings-list-row-control u-noWrap"><%- @T('Token') %>
+        <td class="settings-list-control-cell form-item" style="min-width: 200px">
+          <div class="input form-group">
+            <div class="controls controls--button ignore-readonly">
+              <input readonly type="password" autocomplete="off" name="nchat_token" aria-label="<%- @Ti('Token') %>" class="form-control form-control--small js-permanentReadonly">
+              <button type="button" class="controls-button u-clickable js-copy" style="border: 0; padding: 0; background: none" aria-label="<%- @Ti('Copy to clipboard') %>" title="<%- @Ti('Copy to clipboard') %>">
+                <span class="controls-button-inner"><%- @Icon('clipboard') %></span>
+              </button>
+            </div>
+          </div>
+        <td class="settings-list-row-control u-noWrap" style="width: 1%">
+          <button type="button" class="btn btn--small js-action js-generate"><%- @T('Generate another') %></button>
+    </tbody>
+  </table>
+  </div>
+
+  <div class="js-summary alert <%= if @attention then 'alert--warning' else 'alert--info' %>" role="status">
+    <%- @T('Failed: %s · To review: %s · Stalled: %s', @counts.failed, @counts.review, @counts.stalled) %>
+  </div>
+
+  <% if @truncated > 0: %>
+    <div class="js-truncated alert alert--warning" role="status"><%- @T('Unresolved events not shown in this list: %s', @truncated) %></div>
+  <% end %>
+
+  <div style="overflow-x: auto">
+  <% if !@events.length: %>
+    <table class="settings-list settings-list--stretch settings-list--placeholder">
+      <thead><tr><th><%- @T('No Entries') %>
+    </table>
+  <% else: %>
+    <table class="settings-list settings-list--stretch">
+      <thead>
+        <tr>
+          <th><%- @T('When') %>
+          <th><%- @T('Event') %>
+          <th><%- @T('Account') %>
+          <th><%- @T('Email') %>
+          <th><%- @T('Status') %>
+          <th><%- @T('Actions') %>
+      </thead>
+      <tbody>
+      <% for event in @events: %>
+        <tr data-event-id="<%= event.id %>">
+          <td class="u-breakNormal"><%- @Ttimestamp(event.created_at) %>
+          <td class="u-breakNormal"><%- @T(@kinds[event.kind]) %>
+          <td class="u-breakNormal"><%= if event.account_id? then event.account_id else '-' %>
+          <td class="u-breakNormal" style="min-width: 170px; overflow-wrap: anywhere"><%= event.email or '-' %>
+          <td class="u-breakNormal" style="min-width: 200px; overflow-wrap: anywhere">
+            <strong><%- @T(@statuses[event.status]) %></strong>
+            <% if event.stalled: %><span class="alert alert--warning" style="display: inline-block; margin: 0; padding: 0 6px"><%- @T('Stalled') %></span><% end %>
+            <% if event.reason: %><div><%= App.i18n.translatePlain(event.reason) %></div><% end %>
+            <% if event.decided_by: %><div><small><%= App.i18n.translatePlain('Decided by %s', event.decided_by) %></small></div><% end %>
+          <td class="u-breakNormal">
+            <div class="settings-list-wrapping-cell" style="gap: 6px">
+            <% if event.status is 'failed': %>
+              <button type="button" class="btn btn--small btn--no-margin js-action js-retry"><%- @T('Process again') %></button>
+            <% else if event.status is 'review': %>
+              <button type="button" class="btn btn--small btn--no-margin js-action js-deactivate"><%- @T('Deactivate') %></button>
+              <button type="button" class="btn btn--small btn--no-margin js-action js-keep"><%- @T('Keep') %></button>
+            <% end %>
+            </div>
+      <% end %>
+      </tbody>
+    </table>
+  <% end %>
+  </div>
+</div>

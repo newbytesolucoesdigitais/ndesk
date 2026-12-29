@@ -27,6 +27,7 @@ class Organization < ApplicationModel
   has_many :members, class_name: 'User', after_add: :member_update, after_remove: :member_update
   has_and_belongs_to_many :secondary_members, class_name: 'User', before_add: %i[check_secondary_member_uniqueness check_secondary_members_on_commit], after_add: :member_update, after_remove: :member_update
   has_many :tickets, class_name: 'Ticket'
+  has_many :nchat_memberships, class_name: 'Nchat::Membership', inverse_of: :organization, dependent: :destroy
 
   before_create :domain_cleanup
   before_update :domain_cleanup
@@ -51,7 +52,7 @@ class Organization < ApplicationModel
 
   # secondary_members will break eager_load of attributes_with_association_ids because it mixes up with the members relation.
   # so it will get added afterwards
-  association_attributes_ignored :secondary_members, :tickets, :created_by, :updated_by
+  association_attributes_ignored :secondary_members, :tickets, :created_by, :updated_by, :nchat_memberships
   deep_destroy_associations_include :members, :tickets
 
   activity_stream_permission 'admin.role'
