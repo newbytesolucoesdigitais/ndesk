@@ -148,6 +148,15 @@ RSpec.describe Nchat::Affiliation do
           expect_replaced(primary: highest, secondary: lowest)
         end
 
+        it 'keeps the primary organization when the user is back in it, even if another ended one goes', :aggregate_failures do
+          affiliation.finish!(lowest)
+
+          affiliation.join!(organization_a)
+
+          expect(user.reload).to have_attributes(organization_id: organization_a.id, organization_ids: [highest.id])
+          expect([organization_a, lowest].map { membership(it).state }).to eq(%w[active left])
+        end
+
         it 'promotes the joined one if all of them were ended before', :aggregate_failures do
           secondaries.each { affiliation.finish!(it) }
 
