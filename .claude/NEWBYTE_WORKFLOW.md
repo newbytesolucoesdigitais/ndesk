@@ -354,3 +354,49 @@ Alteracoes:
   O PostgreSQL do CI deixou de ser Alpine, que nao tem regra de idioma e joga titulos com acento para depois do Z. Em
   producao (se for Alpine), isso aparece na base de conhecimento, so em conteudo novo: o existente mantem a ordem manual.
 - **CD**: smoke test em `/api/v1/signshow`, porque `/getting_started` passou a exigir `admin.wizard`.
+
+### 2026-12-28 - branch feat/ndesk-82-contas-nchat (NDESK-82)
+
+**Branch**: `feat/ndesk-82-contas-nchat`
+
+Alteracoes:
+
+- **Contas do NChat no NDesk**: o NDesk recebe os eventos de conta e de pessoa do NChat e cria, desativa e reativa
+  organizacoes e usuarios sozinho. A organizacao e achada so pelo ID da conta (`idcaixa`) e a pessoa so pelo e-mail
+  exato. Nada e apagado. Um evento altera no maximo um usuario e uma organizacao; com dois registros iguais, nenhum.
+- **Desativar**: so quando a pessoa criada pela integracao sai da ultima conta. Quem ja existia antes fica em "Conferir"
+  para alguem decidir; quem o suporte desativou continua desativado. Protegidos (dominio interno, agente, admin) nunca
+  sao criados nem alterados.
+- **Chamados**: trocar a organizacao principal pela integracao nao move chamados, nem quando sao salvos depois.
+- **Entrada**: `POST /api/v1/integration/nchat` com token no cabecalho `X-NChat-Token`. A integracao nasce
+  **desligada**, com o token ja gerado.
+- **Pagina**: Sistema > Integracoes > NChat (admin classico, `admin.integration`): URL, token, eventos, reprocessar e
+  decidir.
+- **Migrations**: `20261228120000_create_nchat_tables` (tres tabelas e a coluna `organizations.idcaixa`, so onde ela
+  nao existe) e `20261228120001_add_nchat_integration` (settings e agendamento).
+- **Antes de ligar**: rodar a conferencia somente leitura, que funciona antes do deploy:
+  `bundle exec rails runner - < docs/plans/2026-12-28-contas-nchat-conferencia.rb`. A virada esta na secao 9 da spec.
+  **Voltar atras** e desligar a integracao.
+- Spec e plano em `docs/plans/2026-12-28-contas-nchat*`.
+
+Arquivos novos:
+
+- App: `app/models/nchat.rb`, `app/models/nchat/*.rb`, `app/models/user/nchat_account.rb`,
+  `app/services/service/nchat/*.rb`, `app/jobs/nchat_event_job.rb`, `app/jobs/nchat_events_maintenance_job.rb`,
+  `app/controllers/integration/nchat_controller.rb`, `app/controllers/integration/nchat_events_controller.rb`,
+  `app/policies/controllers/integration/nchat_events_controller_policy.rb`, `config/routes/integration_nchat.rb`
+- Frontend classico: `app/assets/javascripts/app/controllers/_integration/nchat.coffee`,
+  `app/assets/javascripts/app/views/integration/nchat.jst.eco`
+- Specs: `spec/models/nchat/`, `spec/services/service/nchat/`, `spec/jobs/nchat_*_spec.rb`,
+  `spec/requests/integration/nchat*_spec.rb`, `spec/system/system/integration/nchat_spec.rb`,
+  `spec/factories/nchat.rb`, `spec/db/migrate/{create_nchat_tables,add_nchat_integration}_spec.rb`,
+  `spec/db/seeds/nchat_spec.rb`, `spec/models/user/nchat_account_spec.rb`
+
+Arquivos modificados:
+
+- App: `app/models/organization.rb`, `app/models/ticket.rb`, `app/models/user.rb`,
+  `app/models/user/updates_ticket_organization.rb`, `app/assets/javascripts/app/controllers/_plugin/notify.coffee`
+- Seeds: `db/seeds/schedulers.rb`, `db/seeds/settings.rb`
+- i18n: `i18n/zammad.pot`, `i18n/zammad.pt-br.po`
+- Lint: `.dev/rubocop/default.yml` (nome do script de conferencia)
+- Specs: `spec/lib/models_spec.rb`, `spec/models/{organization,system_report,ticket,user}_spec.rb`

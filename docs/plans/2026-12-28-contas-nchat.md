@@ -688,7 +688,7 @@ inclusive que uma escrita ali dentro é recusada pelo banco.
 
 - [ ] **Passo 3: suíte**
 
-Rodar em paralelo, cada grupo com `BANCO` e `REDIS_N` próprios (`ndesk82_test`/5, `ndesk82_b`/6, `ndesk82_c`/7):
+Rodar em paralelo, cada grupo com `BANCO` e `REDIS_N` próprios (`ndesk82_test`/5 e `ndesk82_b`/6: dois grupos por vez):
 
 1. `spec/models/nchat spec/services/service/nchat spec/jobs/nchat* spec/requests/integration/nchat*`
 2. `spec/models/user_spec.rb spec/models/user spec/models/organization_spec.rb spec/models/ticket_spec.rb
