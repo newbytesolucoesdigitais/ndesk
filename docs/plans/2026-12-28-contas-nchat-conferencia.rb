@@ -45,7 +45,12 @@ ActiveRecord::Base.transaction do
     description = "Tipo da coluna idcaixa: #{column.sql_type}"
 
     case column.type
-    when :string, :text then report.call('OK', description)
+    when :string, :text
+      if column.limit && column.limit < 10
+        report.call('IMPEDE', "#{description} (cabem só #{column.limit} caracteres, e o ID de uma conta pode ter 10)")
+      else
+        report.call('OK', description)
+      end
     when :integer then report.call('VERIFICAR', "#{description} (o esperado é texto)")
     else report.call('IMPEDE', "#{description} (o esperado é texto)")
     end

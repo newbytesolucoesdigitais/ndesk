@@ -466,15 +466,15 @@ msgstr ""
 msgid "%s video"
 msgstr ""
 
-#: app/assets/javascripts/app/controllers/_integration/nchat.coffee:209
+#: app/assets/javascripts/app/controllers/_integration/nchat.coffee:211
 msgid "%s was deactivated."
 msgstr ""
 
-#: app/assets/javascripts/app/controllers/_integration/nchat.coffee:222
+#: app/assets/javascripts/app/controllers/_integration/nchat.coffee:225
 msgid "%s was kept active."
 msgstr ""
 
-#: app/assets/javascripts/app/controllers/_integration/nchat.coffee:211
+#: app/assets/javascripts/app/controllers/_integration/nchat.coffee:213
 msgid "%s was not changed. %s"
 msgstr ""
 
@@ -482,7 +482,7 @@ msgstr ""
 msgid "%s weeks ago"
 msgstr ""
 
-#: app/assets/javascripts/app/controllers/_integration/nchat.coffee:128
+#: app/assets/javascripts/app/controllers/_integration/nchat.coffee:129
 msgid "%s will no longer be able to sign in. Nothing is deleted."
 msgstr ""
 
@@ -498,15 +498,15 @@ msgstr ""
 msgid "%s% have been reopened"
 msgstr ""
 
-#: app/assets/javascripts/app/controllers/_integration/nchat.coffee:220
+#: app/assets/javascripts/app/controllers/_integration/nchat.coffee:222
 msgid "%s: the event was applied."
 msgstr ""
 
-#: app/assets/javascripts/app/controllers/_integration/nchat.coffee:216
+#: app/assets/javascripts/app/controllers/_integration/nchat.coffee:218
 msgid "%s: the event will be processed again."
 msgstr ""
 
-#: app/assets/javascripts/app/controllers/_integration/nchat.coffee:218
+#: app/assets/javascripts/app/controllers/_integration/nchat.coffee:220
 msgid "%s: the event will be processed when the integration is turned on."
 msgstr ""
 
@@ -664,7 +664,7 @@ msgstr ""
 msgid "A new session was created with your account. This session will be stopped to prevent a conflict."
 msgstr ""
 
-#: app/assets/javascripts/app/controllers/_integration/nchat.coffee:118
+#: app/assets/javascripts/app/controllers/_integration/nchat.coffee:119
 msgid "A new token was generated."
 msgstr ""
 
@@ -1031,7 +1031,7 @@ msgstr ""
 msgid "Account"
 msgstr ""
 
-#: app/assets/javascripts/app/controllers/_integration/nchat.coffee:205
+#: app/assets/javascripts/app/controllers/_integration/nchat.coffee:207
 msgid "Account %s"
 msgstr ""
 
@@ -2590,7 +2590,7 @@ msgstr ""
 msgid "Authentication not possible (not offered by the service)"
 msgstr ""
 
-#: app/assets/javascripts/app/controllers/_integration/nchat.coffee:64
+#: app/assets/javascripts/app/controllers/_integration/nchat.coffee:65
 #: app/controllers/application_controller/authenticates.rb:17
 #: app/graphql/gql/context/current_user_aware.rb:7
 #: app/policies/pundit_policy.rb:18
@@ -5298,7 +5298,7 @@ msgstr ""
 msgid "Days"
 msgstr ""
 
-#: app/assets/javascripts/app/controllers/_integration/nchat.coffee:127
+#: app/assets/javascripts/app/controllers/_integration/nchat.coffee:128
 #: app/assets/javascripts/app/views/integration/nchat.jst.eco:75
 msgid "Deactivate"
 msgstr ""
@@ -8798,7 +8798,7 @@ msgstr ""
 msgid "Generate Token"
 msgstr ""
 
-#: app/assets/javascripts/app/controllers/_integration/nchat.coffee:114
+#: app/assets/javascripts/app/controllers/_integration/nchat.coffee:115
 #: app/assets/javascripts/app/views/integration/nchat.jst.eco:29
 msgid "Generate another"
 msgstr ""
@@ -10550,7 +10550,7 @@ msgstr ""
 msgid "Keep messages on server"
 msgstr ""
 
-#: app/services/service/nchat/resolve_review.rb:22
+#: app/services/service/nchat/resolve_review.rb:32
 msgid "Kept active by decision."
 msgstr ""
 
@@ -12194,7 +12194,7 @@ msgstr ""
 msgid "More than one organization has this account ID."
 msgstr ""
 
-#: app/models/nchat/lookup.rb:13
+#: app/models/nchat/lookup.rb:14
 msgid "More than one user has this email address."
 msgstr ""
 
@@ -18968,7 +18968,7 @@ msgstr ""
 msgid "The account was deleted before."
 msgstr ""
 
-#: app/assets/javascripts/app/controllers/_integration/nchat.coffee:196
+#: app/assets/javascripts/app/controllers/_integration/nchat.coffee:198
 msgid "The action could not be completed."
 msgstr ""
 
@@ -19243,7 +19243,7 @@ msgstr ""
 msgid "The current password you provided is incorrect."
 msgstr ""
 
-#: app/assets/javascripts/app/controllers/_integration/nchat.coffee:115
+#: app/assets/javascripts/app/controllers/_integration/nchat.coffee:116
 msgid "The current token stops working immediately. NChat is accepted again once the new token is configured there."
 msgstr ""
 
@@ -19312,7 +19312,7 @@ msgstr ""
 msgid "The email address is missing or invalid."
 msgstr ""
 
-#: app/services/service/nchat/resolve_review.rb:33
+#: app/services/service/nchat/resolve_review.rb:39
 msgid "The email address of this user has changed."
 msgstr ""
 
@@ -19619,6 +19619,10 @@ msgstr ""
 msgid "The order of your ticket overviews was reset."
 msgstr ""
 
+#: app/services/service/nchat/account_created.rb:43
+msgid "The organization field idcaixa cannot hold this account ID."
+msgstr ""
+
 #: app/services/service/nchat/account_created.rb:27
 msgid "The organization is inactive."
 msgstr ""
@@ -19664,7 +19668,7 @@ msgstr ""
 msgid "The persistent node process died unexpectedly."
 msgstr ""
 
-#: app/services/service/nchat/resolve_review.rb:36
+#: app/services/service/nchat/resolve_review.rb:42
 msgid "The person belongs to another organization now."
 msgstr ""
 
@@ -20009,7 +20013,7 @@ msgstr ""
 msgid "The response was cut off because the request and the response together exceeded the context window of the model."
 msgstr ""
 
-#: app/assets/javascripts/app/controllers/_integration/nchat.coffee:199
+#: app/assets/javascripts/app/controllers/_integration/nchat.coffee:201
 msgid "The result could not be confirmed. Check the list before trying again."
 msgstr ""
 
@@ -20338,7 +20342,7 @@ msgstr ""
 msgid "The user account does not exist. Please contact your administrator."
 msgstr ""
 
-#: app/services/service/nchat/resolve_review.rb:35
+#: app/services/service/nchat/resolve_review.rb:30
 msgid "The user is already inactive."
 msgstr ""
 

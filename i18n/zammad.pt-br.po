@@ -21910,6 +21910,10 @@ msgstr "A notificação online não pôde ser marcada como visualizada."
 msgid "The order of your ticket overviews was reset."
 msgstr "A ordem das suas visões gerais de tickets foi redefinida."
 
+#: app/services/service/nchat/account_created.rb:46
+msgid "The organization field idcaixa cannot hold this account ID."
+msgstr "O campo idcaixa da organização não comporta este ID de conta."
+
 #: app/services/service/nchat/account_created.rb:27
 msgid "The organization is inactive."
 msgstr "A organização está inativa."

@@ -89,6 +89,23 @@ RSpec.describe Service::Nchat::AccountCreated do
     end
   end
 
+  context 'when the column holds fewer digits than the account ID has' do
+    include_context 'with a limited idcaixa column', 2
+
+    it 'fails instead of using the ID of another account' do
+      expect { outcome }.to raise_error(Nchat::UnresolvableError, 'The organization field idcaixa cannot hold this account ID.')
+    end
+  end
+
+  context 'when the column holds just as many digits as the account ID has' do
+    include_context 'with a limited idcaixa column', 3
+
+    it 'creates the organization', :aggregate_failures do
+      expect(outcome).to eq(Nchat::Outcome.applied)
+      expect(created_organization).to have_attributes(name: 'Pousada Sol', idcaixa: '122')
+    end
+  end
+
   context 'with an active organization of this account' do
     let!(:organization) { create(:organization, name: 'Old Name', idcaixa: '122') }
 

@@ -109,6 +109,36 @@ RSpec.describe 'Check before the NChat integration is turned on' do # rubocop:di
     expect(output.last).to start_with('RESULTADO: NÃO LIGAR.')
   end
 
+  context 'when the column holds fewer digits than an account ID may have' do
+    include_context 'with a limited idcaixa column', 9
+
+    it 'forbids it and tells the limit', :aggregate_failures do
+      organization('122')
+      output = run_check
+
+      expect(output).to include('[IMPEDE] Tipo da coluna idcaixa: character varying(9) (cabem só 9 caracteres, e o ID de uma conta pode ter 10)')
+      expect(output.last).to start_with('RESULTADO: NÃO LIGAR.')
+    end
+  end
+
+  context 'when the column holds just as many digits as an account ID may have' do
+    include_context 'with a limited idcaixa column', 10
+
+    it 'does not forbid it' do
+      organization('122')
+
+      expect(run_check).to include('[OK] Tipo da coluna idcaixa: character varying(10)').and(not_include(start_with('[IMPEDE]')))
+    end
+  end
+
+  context 'when the column has no limit' do
+    include_context 'with a limited idcaixa column', nil
+
+    it 'does not forbid it' do
+      expect(run_check).to include('[OK] Tipo da coluna idcaixa: character varying')
+    end
+  end
+
   it 'forbids it when the column does not exist', :aggregate_failures do
     connection = ActiveRecord::Base.connection
     allow(connection).to receive(:columns).and_wrap_original do |original, table|

@@ -60,6 +60,18 @@ RSpec.describe NchatEventJob, type: :job do
       expect(event.reload).to have_attributes(status: 'failed', reason: 'More than one user has this email address.', attempts: 1)
     end
 
+    context 'when the account ID does not fit into its column' do
+      include_context 'with a limited idcaixa column', 2
+
+      it 'are final at once, with nothing else stored', :aggregate_failures do
+        create(:organization, idcaixa: '12')
+        events = [event, create(:nchat_event, :account)]
+
+        expect { events.each { described_class.perform_now(it.id) } }.not_to change { [User, Organization, Nchat::Membership].map(&:count) }
+        expect(events.each(&:reload)).to all(have_attributes(status: 'failed', reason: 'The organization field idcaixa cannot hold this account ID.', user_id: nil))
+      end
+    end
+
     it 'keep up to 500 characters as the reason' do
       fail_with(Nchat::UnresolvableError, 'x' * 501)
       perform

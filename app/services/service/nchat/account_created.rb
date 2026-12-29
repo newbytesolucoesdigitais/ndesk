@@ -36,7 +36,13 @@ class Service::Nchat::AccountCreated < Service::Base
   end
 
   def create_organization!
-    Organization.create!(name: free_name, idcaixa: event.account_id.to_s, created_by_id: 1, updated_by_id: 1)
+    account_id   = event.account_id.to_s
+    organization = Organization.create!(name: free_name, idcaixa: account_id, created_by_id: 1, updated_by_id: 1)
+
+    # A text longer than its column is cut on save, and what is left may be the ID of another account.
+    return if organization.idcaixa.to_s == account_id
+
+    raise Nchat::UnresolvableError, __('The organization field idcaixa cannot hold this account ID.')
   end
 
   def free_name
