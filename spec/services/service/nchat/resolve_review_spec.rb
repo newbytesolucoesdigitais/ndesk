@@ -33,7 +33,10 @@ RSpec.describe Service::Nchat::ResolveReview do
     end
   end
 
-  before { review }
+  before do
+    Setting.set('nchat_integration', true)
+    review
+  end
 
   it 'needs a current user' do
     expect { described_class.execute(event: review, decision:) }.to raise_error(RuntimeError, %r{Current user is required})
@@ -47,6 +50,14 @@ RSpec.describe Service::Nchat::ResolveReview do
       expect(user.nchat_profile).to have_attributes(deactivated_at: be_present, created_by_integration: false)
       expect_decided('applied', nil)
       expect(History.list('User', user.id)).to include(include('attribute' => 'active', 'value_to' => 'false', 'created_by_id' => admin.id))
+    end
+
+    it 'works while the integration is turned off', :aggregate_failures do
+      Setting.set('nchat_integration', false)
+      resolve
+
+      expect(user.reload.active).to be(false)
+      expect_decided('applied', nil)
     end
 
     it 'lets the person be reactivated when they come back to NChat', :aggregate_failures do
@@ -135,6 +146,12 @@ RSpec.describe Service::Nchat::ResolveReview do
     let(:decision) { 'keep' }
 
     include_examples 'leaving everything as it is', 'Kept active by decision.'
+
+    context 'when the integration is turned off' do
+      before { Setting.set('nchat_integration', false) }
+
+      include_examples 'leaving everything as it is', 'Kept active by decision.'
+    end
 
     context 'when somebody deactivated the user before' do
       before { user.update!(active: false) }

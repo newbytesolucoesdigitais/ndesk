@@ -132,6 +132,16 @@ RSpec.describe NchatEventJob, type: :job do
     end
   end
 
+  it 'does not even wait for the lock if another process turned the integration off', :aggregate_failures do
+    event
+    switch_nchat_off_elsewhere
+    allow(Nchat::Lock).to receive(:synchronize)
+    perform
+
+    expect(Nchat::Lock).not_to have_received(:synchronize)
+    expect(event.reload).to have_attributes(status: 'pending', attempts: 0)
+  end
+
   context 'when the integration is turned off after the event arrived', performs_jobs: true do
     before do
       Setting.set('nchat_integration', false)

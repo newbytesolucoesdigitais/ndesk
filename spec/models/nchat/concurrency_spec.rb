@@ -11,8 +11,10 @@ RSpec.describe 'NChat events concurrency', :aggregate_failures, type: :model do
     baseline = created_models.index_with { |model| model.maximum(:id).to_i }
 
     begin
+      Setting.set('nchat_integration', true)
       ensure_threads_exited { example.run }
     ensure
+      Setting.set('nchat_integration', false)
       remove_created_records(baseline)
     end
   end
@@ -92,7 +94,8 @@ RSpec.describe 'NChat events concurrency', :aggregate_failures, type: :model do
   end
 
   # Applies the event up to just before its commit, runs the block in another thread, and tells what this one waited for.
-  def apply_while(event, rule:, &)
+  # In the meantime, before the commit, something else may happen.
+  def apply_while(event, rule:, meanwhile: nil, &)
     held    = Queue.new
     release = Queue.new
     pids    = Queue.new
@@ -107,6 +110,7 @@ RSpec.describe 'NChat events concurrency', :aggregate_failures, type: :model do
     second  = in_thread(pids:, &)
     awaited = lock_awaited_by(second, await(pids))
 
+    meanwhile&.call
     release << true
     finish(first, second)
 
@@ -267,8 +271,6 @@ RSpec.describe 'NChat events concurrency', :aggregate_failures, type: :model do
     it 'is not reported as failed by another job, whose last attempt fails before the commit' do
       event = create(:nchat_event, :account, attempts: 4)
 
-      allow(Setting).to receive(:get).and_call_original
-      allow(Setting).to receive(:get).with('nchat_integration').and_return(true)
       allow(Service::Nchat::ApplyEvent).to receive(:execute).and_wrap_original do |original, **kwargs|
         raise 'Late' if !Thread.current[:hold_nchat_event]
 
@@ -279,6 +281,21 @@ RSpec.describe 'NChat events concurrency', :aggregate_failures, type: :model do
 
       expect(awaited).to eq('advisory')
       expect(event.reload).to have_attributes(status: 'applied', reason: nil, attempts: 4)
+    end
+
+    it 'waits, without a counted attempt, if the integration is turned off before the lock is free' do
+      first  = create(:nchat_event, :account, account_id: 134)
+      second = create(:nchat_event, :account, attempts: 2)
+
+      awaited = apply_while(first, rule: Service::Nchat::AccountCreated, meanwhile: -> { switch_nchat_off_elsewhere }) do
+        # The workers run their jobs with this cache.
+        ActiveRecord::Base.cache { NchatEventJob.perform_now(second.id) }
+      end
+
+      expect(awaited).to eq('advisory')
+      expect(first.reload.status).to eq('applied')
+      expect(second.reload).to have_attributes(status: 'pending', reason: nil, attempts: 2)
+      expect(Organization.where(idcaixa: '122')).to be_empty
     end
 
     it 'gets one organization if the event arrived twice' do

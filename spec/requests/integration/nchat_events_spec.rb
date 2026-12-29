@@ -14,6 +14,8 @@ RSpec.describe 'Integration NChat events', performs_jobs: true, type: :request d
     create(:nchat_event, kind: 'account_user_deleted', email:).tap { Service::Nchat::ApplyEvent.execute(event: it) }.reload
   end
 
+  before { Setting.set('nchat_integration', true) }
+
   def overview
     get "#{base}/events", as: :json
   end
@@ -186,7 +188,6 @@ RSpec.describe 'Integration NChat events', performs_jobs: true, type: :request d
       end
 
       it 'no longer accepts the old token' do
-        Setting.set('nchat_integration', true)
         post "#{base}/token", as: :json
         post base, params: { event: 'account_created', id: 122 }, headers: { 'X-NChat-Token' => old_token }, as: :json
 

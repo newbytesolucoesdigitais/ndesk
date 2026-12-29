@@ -130,6 +130,14 @@ RSpec.describe 'Integration NChat', performs_jobs: true, type: :request do
     end
   end
 
+  describe 'integration switched off by another process' do
+    let(:perform) { send_event }
+
+    before { switch_nchat_off_elsewhere }
+
+    it_behaves_like 'a refused request', :unprocessable_content, 'Feature is disabled, please contact your administrator!'
+  end
+
   describe 'body' do
     context 'with more than 64 KB' do
       let(:perform) do

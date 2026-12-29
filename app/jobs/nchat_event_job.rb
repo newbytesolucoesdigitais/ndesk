@@ -5,7 +5,7 @@ class NchatEventJob < ApplicationJob
 
   # The attempts are counted in the event. With retry_on, a second job of the same event would bring its own.
   def perform(event_id)
-    return if !Setting.get('nchat_integration')
+    return if !Nchat.enabled?
 
     event = Nchat::Event.find_by(id: event_id)
     return if !event

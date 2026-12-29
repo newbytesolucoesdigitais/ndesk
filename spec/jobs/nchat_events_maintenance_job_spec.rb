@@ -28,6 +28,12 @@ RSpec.describe NchatEventsMaintenanceJob, type: :job do
         expect { described_class.perform_now }.not_to have_enqueued_job(NchatEventJob)
       end
     end
+
+    it 'wait if another process turned the integration off' do
+      switch_nchat_off_elsewhere
+
+      expect { described_class.perform_now }.not_to have_enqueued_job(NchatEventJob)
+    end
   end
 
   describe 'expired events' do

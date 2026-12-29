@@ -29,7 +29,7 @@ class Integration::NchatController < ApplicationController
   end
 
   def verify_enabled
-    return if Setting.get('nchat_integration')
+    return if Nchat.enabled?
 
     raise Exceptions::UnprocessableContent, __('Feature is disabled, please contact your administrator!')
   end

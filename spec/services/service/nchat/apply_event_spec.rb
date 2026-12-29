@@ -6,6 +6,8 @@ RSpec.describe Service::Nchat::ApplyEvent do
   let(:email)        { 'maria@example.com' }
   let(:organization) { create(:organization, idcaixa: '122') }
 
+  before { Setting.set('nchat_integration', true) }
+
   def apply(event)
     described_class.execute(event:)
   end
@@ -84,6 +86,14 @@ RSpec.describe Service::Nchat::ApplyEvent do
         expect { apply(event) }.not_to change { event.reload.attributes }
         expect(person).to be_nil
       end
+    end
+
+    it 'leaves the event pending while the integration is turned off', :aggregate_failures do
+      event = added
+      switch_nchat_off_elsewhere
+
+      expect { apply(event) }.not_to change { event.reload.attributes }
+      expect(person).to be_nil
     end
 
     it 'ignores an event superseded by a newer one', :aggregate_failures do

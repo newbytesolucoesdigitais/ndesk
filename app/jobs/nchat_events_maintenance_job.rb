@@ -3,7 +3,7 @@
 class NchatEventsMaintenanceJob < ApplicationJob
   def perform
     Nchat::Event.expired.delete_all
-    return if !Setting.get('nchat_integration')
+    return if !Nchat.enabled?
 
     Nchat::Event.stalled.find_each { NchatEventJob.perform_later(it.id) }
   end

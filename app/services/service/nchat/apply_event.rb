@@ -20,9 +20,9 @@ class Service::Nchat::ApplyEvent < Service::Base
     UserInfo.with_user_id(1) do
       announce_after_commit do
         Nchat::Lock.synchronize do
-          # Another job may have applied it before the lock was free.
+          # Before the lock was free, another job may have applied it, or somebody turned the integration off.
           event.reload
-          apply! if event.status == 'pending'
+          apply! if event.status == 'pending' && Nchat.enabled?
         end
       end
     end

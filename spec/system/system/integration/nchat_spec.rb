@@ -43,6 +43,7 @@ RSpec.describe 'Manage > Integration > NChat', type: :system do
   end
 
   def review_event
+    Setting.set('nchat_integration', true)
     user
     event = create(:nchat_event, kind: 'account_user_deleted', email:)
     Service::Nchat::ApplyEvent.execute(event:)
