@@ -21,11 +21,12 @@ report     = lambda do |level, title, ids = nil|
   puts line
 end
 
-# Without spaces and leading zeros, which the integration does not ignore when it looks for an account ID.
+# Without spaces, invisible characters and leading zeros, which the integration does not ignore when it looks for an
+#   account ID.
 normalized_organizations = <<~SQL.squish
   SELECT id, raw, CASE WHEN stripped ~ '^0+$' THEN '0' ELSE ltrim(stripped, '0') END AS value
   FROM (
-    SELECT id, idcaixa::text AS raw, regexp_replace(idcaixa::text, E'[[:space:]\\u00a0\\u200b]', '', 'g') AS stripped
+    SELECT id, idcaixa::text AS raw, regexp_replace(idcaixa::text, E'[[:space:]\\u00a0\\u200b\\u200c\\u200d\\u2060\\ufeff]', '', 'g') AS stripped
     FROM organizations
     WHERE idcaixa IS NOT NULL
   ) AS organizations_with_value
@@ -58,10 +59,10 @@ ActiveRecord::Base.transaction do
     report.call(duplicated.any? ? 'IMPEDE' : 'OK', 'Organizações com o mesmo ID de conta', duplicated)
 
     disguised = ids_of.call("SELECT id FROM (#{normalized_organizations}) AS n WHERE value ~ '^[1-9][0-9]*$' AND raw <> value ORDER BY id")
-    report.call(disguised.any? ? 'IMPEDE' : 'OK', 'Organizações com zeros à esquerda ou espaços no ID (a integração criaria outra)', disguised)
+    report.call(disguised.any? ? 'IMPEDE' : 'OK', 'Organizações com zeros à esquerda, espaços ou caracteres invisíveis no ID (a integração criaria outra)', disguised)
 
     invalid = ids_of.call("SELECT id FROM (#{normalized_organizations}) AS n WHERE value <> '' AND value !~ '^[1-9][0-9]*$' ORDER BY id")
-    report.call(invalid.any? ? 'VERIFICAR' : 'OK', 'Organizações com ID que não é um número de conta', invalid)
+    report.call(invalid.any? ? 'VERIFICAR' : 'OK', 'Organizações com ID que não é um número de conta (a integração não reconhece esses valores)', invalid)
 
     empty = ids_of.call("SELECT id FROM (#{normalized_organizations}) AS n WHERE value = '' ORDER BY id")
     report.call(empty.any? ? 'VERIFICAR' : 'OK', 'Organizações com o ID vazio', empty)
@@ -70,7 +71,11 @@ ActiveRecord::Base.transaction do
     report.call(missing.any? ? 'VERIFICAR' : 'OK', 'Organizações sem ID (nenhuma delas pode ser uma conta do NChat)', missing)
 
     filled = connection.select_value("SELECT COUNT(*) FROM (#{normalized_organizations}) AS n WHERE value ~ '^[1-9][0-9]*$'")
-    puts "       Organizações com um número de conta: #{filled}"
+    if filled.zero?
+      report.call('IMPEDE', 'Nenhuma organização com número de conta; cada conta atual ganharia uma organização repetida')
+    else
+      report.call('OK', "Organizações com um número de conta: #{filled}")
+    end
   else
     report.call('IMPEDE', 'A coluna idcaixa não existe; a migration a criaria vazia, e cada conta atual ganharia uma organização repetida')
   end
@@ -115,6 +120,12 @@ ActiveRecord::Base.transaction do
   else
     report.call('VERIFICAR', "E-mails em mais de um usuário: #{repeated_emails} (#{repeated_users} usuários); os eventos dessas pessoas falham")
   end
+
+  # The integration looks for the exact text, trimmed and in lower case.
+  irregular = ids_of.call(<<~SQL.squish)
+    SELECT id FROM users WHERE email <> lower(btrim(email, E' \\t\\r\\n\\u00a0')) ORDER BY id
+  SQL
+  report.call(irregular.any? ? 'VERIFICAR' : 'OK', 'Usuários com maiúscula ou espaço no e-mail gravado (não são reconhecidos: a remoção fica Ignorada e a entrada pode criar outro usuário)', irregular)
 
   raise ActiveRecord::Rollback
 end

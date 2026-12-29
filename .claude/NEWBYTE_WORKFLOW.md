@@ -390,7 +390,8 @@ Arquivos novos:
 - Specs: `spec/models/nchat/`, `spec/services/service/nchat/`, `spec/jobs/nchat_*_spec.rb`,
   `spec/requests/integration/nchat*_spec.rb`, `spec/system/system/integration/nchat_spec.rb`,
   `spec/factories/nchat.rb`, `spec/db/migrate/{create_nchat_tables,add_nchat_integration}_spec.rb`,
-  `spec/db/seeds/nchat_spec.rb`, `spec/models/user/nchat_account_spec.rb`
+  `spec/db/seeds/nchat_spec.rb`, `spec/models/user/nchat_account_spec.rb`,
+  `spec/docs/plans/contas_nchat_conferencia_spec.rb`
 
 Arquivos modificados:
 
