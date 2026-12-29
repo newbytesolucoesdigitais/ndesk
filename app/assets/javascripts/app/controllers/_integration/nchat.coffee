@@ -38,12 +38,30 @@ class Nchat extends App.ControllerIntegrationBase
       id:    'nchat_events'
       type:  'GET'
       url:   "#{@apiPath}/integration/nchat/events"
+      # The page warns by itself, as the global error dialog would stack one on every refresh.
+      failResponseNoTrigger: true
       success: (overview) =>
+        @$('.js-state').empty()
         @update(overview)
         @scheduleRefresh()
       error: (xhr, status) =>
-        @scheduleRefresh() if status isnt 'abort'
+        return if status is 'abort'
+        @checkSession(xhr)
+        @showStale()
+        @scheduleRefresh()
     )
+
+  showStale: =>
+    return if @$('.js-stale').length
+
+    message = App.i18n.translatePlain('The list could not be updated and may be out of date. Trying again shortly.')
+    @$('.js-state').html($('<div class="js-stale alert alert--warning" role="alert">').text(message))
+
+  # Done by the global error handler, which these requests skip.
+  checkSession: (xhr) ->
+    return if xhr.status isnt 401 and xhr.status isnt 403
+
+    App.Event.trigger('auth:session_invalid') if xhr.status is 401 or xhr.responseJSON?.error is __('Authentication required')
 
   scheduleRefresh: =>
     @delay(@refresh, @refreshInterval, 'nchat_refresh')
@@ -62,6 +80,8 @@ class Nchat extends App.ControllerIntegrationBase
     unresolved = _.filter(overview.events, (event) -> event.stalled or event.status in ['failed', 'review'])
     total      = overview.counts.failed + overview.counts.review + overview.counts.stalled
 
+    focused = @focusedButton()
+
     @$('.js-list').html App.view('integration/nchat')(
       url:       overview.url
       events:    overview.events
@@ -74,6 +94,18 @@ class Nchat extends App.ControllerIntegrationBase
 
     # Set as a value, so that the token is in no attribute of the page.
     @$('[name=nchat_token]').val(overview.token)
+    @$(focused).trigger('focus') if focused
+
+  # The selector of the button which has the focus, to find the same one after drawing again.
+  focusedButton: ->
+    button = @$('.js-list button:focus')
+    action = button.attr('class')?.match(/js-(generate|retry|deactivate|keep)/)?[0]
+    return if !action
+
+    id = button.closest('tr').data('event-id')
+    return ".#{action}" if !id
+
+    "tr[data-event-id='#{id}'] .#{action}"
 
   confirmToken: (e) =>
     e.preventDefault()
@@ -83,7 +115,7 @@ class Nchat extends App.ControllerIntegrationBase
       message:      __('The current token stops working immediately. NChat is accepted again once the new token is configured there.')
       buttonSubmit: __('Generate another')
       callback:     =>
-        @send('token', {}, => @notify(type: 'success', msg: __('A new token was generated.')))
+        @send('token', {}, => @inform('success', App.i18n.translatePlain('A new token was generated.')))
     )
 
   confirmDeactivation: (e) =>
@@ -99,6 +131,9 @@ class Nchat extends App.ControllerIntegrationBase
     )
 
   confirm: (options) ->
+    # The dialog still takes clicks while it fades out.
+    options.callback = _.once(options.callback)
+
     new App.ControllerConfirm(_.extend(options,
       buttonClass: 'btn--danger'
       container:   @el.closest('.content')
@@ -109,7 +144,7 @@ class Nchat extends App.ControllerIntegrationBase
     id = @eventOf(e)?.id
     return if !id
 
-    @send("events/#{id}/retry", {}, (overview) => @notifyResult(overview, id))
+    @send("events/#{id}/retry", {}, (overview) => @notifyResult(overview, id, 'retry'))
 
   keep: (e) =>
     e.preventDefault()
@@ -139,6 +174,7 @@ class Nchat extends App.ControllerIntegrationBase
       url:         "#{@apiPath}/integration/nchat/#{path}"
       data:        JSON.stringify(data)
       processData: true
+      failResponseNoTrigger: true
       success: (overview) =>
         @busy = false
         @update(overview)
@@ -149,27 +185,48 @@ class Nchat extends App.ControllerIntegrationBase
         return if status is 'abort'
         @busy = false
         @$('.js-action').prop('disabled', false)
-        @notify(type: 'error', msg: xhr.responseJSON?.error || __('The action could not be completed.'))
+        @checkSession(xhr)
+        @notifyFailure(xhr)
         @load()
     )
 
-  notifyResult: (overview, id, decision) =>
+  notifyFailure: (xhr) =>
+    error = xhr.responseJSON?.error
+    return @inform('error', App.i18n.translatePlain(error)) if xhr.status is 422 and error
+    return @inform('error', App.i18n.translatePlain('The action could not be completed.')) if 400 <= xhr.status < 500
+
+    # The change may have been made before the answer was lost.
+    @inform('warning', App.i18n.translatePlain('The result could not be confirmed. Check the list before trying again.'), sticky: true)
+
+  notifyResult: (overview, id, action) =>
     event = _.findWhere(overview.events, id: id)
     return if !event
 
-    reason = App.i18n.translatePlain(event.reason)
+    subject = event.email or App.i18n.translatePlain('Account %s', event.account_id)
+    reason  = App.i18n.translatePlain(event.reason)
+
+    if action is 'deactivate'
+      return @inform('success', App.i18n.translatePlain('%s was deactivated.', subject)) if event.status is 'applied'
+
+      return @inform('warning', App.i18n.translatePlain('%s was not changed. %s', subject, reason), sticky: true)
 
     switch event.status
-      when 'applied'
-        @notify(type: 'success', msg: __('The event was applied.'))
       when 'pending'
-        @notify(type: 'info', msg: __('The event will be processed again.'))
+        if App.Setting.get('nchat_integration')
+          @inform('info', App.i18n.translatePlain('%s: the event will be processed again.', subject))
+        else
+          @inform('warning', App.i18n.translatePlain('%s: the event will be processed when the integration is turned on.', subject), sticky: true)
+      when 'applied'
+        @inform('success', App.i18n.translatePlain('%s: the event was applied.', subject))
       when 'ignored'
-        return @notify(type: 'info', msg: reason) if decision isnt 'deactivate'
-
-        @notify(type: 'warning', msg: App.i18n.translatePlain('Nothing was changed. %s', reason), sticky: true)
+        message = if action is 'keep' then App.i18n.translatePlain('%s was kept active.', subject) else "#{subject}: #{reason}"
+        @inform('info', message)
       else
-        @notify(type: 'warning', msg: reason, sticky: true)
+        @inform('warning', "#{subject}: #{reason}", sticky: true)
+
+  # Addresses and reasons come from outside, so App.Notify must not read markup in them.
+  inform: (type, message, options = {}) ->
+    @notify(_.extend(type: type, msg: message, literal: true, options))
 
 class State
   @current: ->

@@ -68,6 +68,33 @@ RSpec.describe 'Manage > Integration > NChat', type: :system do
       expect(page.evaluate_script("$('.js-nchat').parent().html()")).not_to include('f' * 64)
     end
 
+    it 'copies the whole token', :aggregate_failures do
+      open_page
+
+      find("[name='nchat_token'] ~ .js-copy").click
+
+      page.execute_script("$('<input id=\"pasted\" type=\"text\">').insertAfter('.js-nchat')")
+      pasted = find_by_id('pasted').send_keys('').click.send_keys([magic_key, 'v'])
+
+      expect(pasted.value).to eq('f' * 64)
+    end
+
+    it 'sends a single request for two clicks in the confirmation', :aggregate_failures do
+      open_page
+      count_requests
+      # Otherwise the dialog is gone before the second click, which a person can make while it fades.
+      page.execute_script('App.ControllerConfirm.prototype.close = function() {}')
+
+      find('.js-generate').click
+      modal_ready.find('.js-submit').click
+      expect(page).to contain_notification('A new token was generated.')
+
+      find('.modal .js-submit').click
+      let_pass(500)
+
+      expect(requests('POST').size).to eq(1)
+    end
+
     it 'turns the integration on' do
       open_page
       check 'setting-switch', allow_label_click: true
@@ -141,16 +168,42 @@ RSpec.describe 'Manage > Integration > NChat', type: :system do
     end
 
     it 'processes a failed one again, sending a single request for two clicks', :aggregate_failures do
+      Setting.set('nchat_integration', true)
       event = create(:nchat_event, status: 'failed', attempts: 5, reason: 'Boom')
       open_page
       count_requests
 
       page.execute_script("$('.js-retry').trigger('click').trigger('click')")
 
-      expect(page).to contain_notification('The event will be processed again.')
+      expect(page).to contain_notification('person@example.com: the event will be processed again.')
       expect(row(event)).to have_text('Pending').and(have_no_button)
       expect(requests('POST').size).to eq(1)
       expect(event.reload).to have_attributes(status: 'pending', attempts: 0)
+    end
+
+    it 'says that a retried event waits for the integration to be turned on' do
+      create(:nchat_event, :account, status: 'failed', reason: 'Boom')
+      open_page
+
+      find('.js-retry').click
+
+      expect(page).to contain_notification('Account 122: the event will be processed when the integration is turned on.')
+    end
+
+    it 'shows markup from outside literally in the dialog and in the notification', :aggregate_failures do
+      address = '<img src=x onerror=alert(1)>[x](y)_a_b_c@example.com'
+      event   = create(:nchat_event, kind: 'account_user_deleted', email: address, status: 'review', user: create(:customer))
+      open_page
+
+      row(event).find('.js-deactivate').click
+      in_modal do
+        expect(page).to have_text(address)
+        expect(page).to have_no_css('.modal-body img, .modal-body u, .modal-body a', visible: :all)
+        find('.js-submit').click
+      end
+
+      expect(page).to contain_notification("#{address} was not changed. The email address of this user has changed.")
+      expect(page).to have_no_css('.noty_text img, .noty_text u, .noty_text a', visible: :all)
     end
 
     it 'deactivates the person only after the confirmation', :aggregate_failures do
@@ -169,7 +222,7 @@ RSpec.describe 'Manage > Integration > NChat', type: :system do
         find('.js-submit.btn--danger', text: 'Deactivate').click
       end
 
-      expect(page).to contain_notification('The event was applied.')
+      expect(page).to contain_notification('maria@example.com was deactivated.')
       expect(row(event)).to have_text('Applied')
       expect(user.reload).not_to be_active
     end
@@ -182,7 +235,7 @@ RSpec.describe 'Manage > Integration > NChat', type: :system do
       row(event).find('.js-deactivate').click
       in_modal { find('.js-submit').click }
 
-      expect(page).to contain_notification('Nothing was changed. The email address of this user has changed.')
+      expect(page).to contain_notification('maria@example.com was not changed. The email address of this user has changed.')
       expect(row(event)).to have_text('Ignored').and(have_text('The email address of this user has changed.'))
       expect(user.reload).to be_active
     end
@@ -193,7 +246,7 @@ RSpec.describe 'Manage > Integration > NChat', type: :system do
 
       row(event).find('.js-keep').click
 
-      expect(page).to contain_notification('Kept active by decision.')
+      expect(page).to contain_notification('maria@example.com was kept active.')
       expect(page).to have_no_css('.modal')
       expect(row(event)).to have_text('Ignored').and(have_text('Decided by'))
       expect(user.reload).to be_active
@@ -225,7 +278,18 @@ RSpec.describe 'Manage > Integration > NChat', type: :system do
 
       in_modal { find('.js-submit').click }
 
-      expect(page).to contain_notification('The event was applied.')
+      expect(page).to contain_notification('maria@example.com was deactivated.')
+    end
+
+    it 'gives the focus back to the same button after drawing again', :aggregate_failures do
+      event = review_event
+      open_page_refreshing_every(300)
+      page.execute_script("$('tr[data-event-id=\"#{event.id}\"] .js-keep').trigger('focus')")
+
+      newer = create(:nchat_event, email: 'joao@example.com', status: 'failed', reason: 'Boom')
+
+      expect(page).to have_css("tr[data-event-id='#{newer.id}']")
+      expect(page).to have_css("tr[data-event-id='#{event.id}'] .js-keep:focus")
     end
 
     it 'does not draw again when nothing changed', :aggregate_failures do
@@ -267,6 +331,65 @@ RSpec.describe 'Manage > Integration > NChat', type: :system do
       let_pass(1500)
 
       expect(requests('GET').size).to eq(before_waiting)
+    end
+  end
+
+  describe 'failures' do
+    def fail_overview
+      allow_any_instance_of(Nchat::Overview).to receive(:as_json).and_raise(StandardError, 'boom')
+    end
+
+    def restore_overview
+      allow_any_instance_of(Nchat::Overview).to receive(:as_json).and_call_original
+    end
+
+    it 'warns once, without dialogs, while the list cannot be updated', :aggregate_failures do
+      create(:nchat_event, status: 'failed', reason: 'Boom')
+      open_page_refreshing_every(300)
+      count_requests
+      fail_overview
+
+      wait.until { requests('GET').size >= 4 }
+
+      expect(page).to have_css('.js-stale', text: 'The list could not be updated', count: 1)
+      expect(page).to have_no_css('.modal')
+      expect(page).to have_css('.js-nchat tr[data-event-id]', count: 1)
+
+      event = create(:nchat_event, email: 'joao@example.com', status: 'failed', reason: 'Boom')
+      restore_overview
+
+      expect(page).to have_css("tr[data-event-id='#{event.id}']")
+      expect(page).to have_no_css('.js-stale')
+    end
+
+    it 'warns when the list cannot be read at all, and shows it once it can', :aggregate_failures do
+      fail_overview
+      visit 'dashboard'
+      page.execute_script("App.Config.get('NavBarIntegrations').IntegrationNchat.controller.prototype.refreshInterval = 300")
+      count_requests
+      visit 'system/integration/nchat'
+
+      wait.until { requests('GET').size >= 3 }
+
+      expect(page).to have_css('.js-stale', count: 1)
+      expect(page).to have_no_css('.modal')
+
+      restore_overview
+
+      expect(page).to have_css('.js-nchat')
+      expect(page).to have_no_css('.js-stale')
+    end
+
+    it 'does not claim to know the result when the answer to a click is lost', :aggregate_failures do
+      event = review_event
+      open_page
+      allow_any_instance_of(Service::Nchat::ResolveReview).to receive(:execute).and_raise(StandardError, 'boom')
+
+      row(event).find('.js-keep').click
+
+      expect(page).to contain_notification('The result could not be confirmed. Check the list before trying again.')
+      expect(page).to have_no_css('.modal')
+      expect(row(event)).to have_text('Needs review')
     end
   end
 

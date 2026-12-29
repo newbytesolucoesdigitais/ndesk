@@ -75,7 +75,8 @@ class App.Notify extends App.Controller
     if data['removeAll']
       $.noty.closeAll()
 
-    translatedMessage = App.i18n.translateContent(data.msg)
+    # NDesk: a literal message is already translated and holds text which must not be read as markup.
+    translatedMessage = if data.literal then App.Utils.htmlEscape(data.msg) else App.i18n.translateContent(data.msg)
 
     link = if _.isFunction(data.link) then data.link() else data.link
 

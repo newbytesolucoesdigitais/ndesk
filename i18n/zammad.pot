@@ -466,11 +466,23 @@ msgstr ""
 msgid "%s video"
 msgstr ""
 
+#: app/assets/javascripts/app/controllers/_integration/nchat.coffee:209
+msgid "%s was deactivated."
+msgstr ""
+
+#: app/assets/javascripts/app/controllers/_integration/nchat.coffee:222
+msgid "%s was kept active."
+msgstr ""
+
+#: app/assets/javascripts/app/controllers/_integration/nchat.coffee:211
+msgid "%s was not changed. %s"
+msgstr ""
+
 #: app/frontend/shared/i18n/dates.ts:96
 msgid "%s weeks ago"
 msgstr ""
 
-#: app/assets/javascripts/app/controllers/_integration/nchat.coffee:96
+#: app/assets/javascripts/app/controllers/_integration/nchat.coffee:128
 msgid "%s will no longer be able to sign in. Nothing is deleted."
 msgstr ""
 
@@ -484,6 +496,18 @@ msgstr ""
 
 #: app/assets/javascripts/app/views/dashboard/stats/ticket_reopen.jst.eco:11
 msgid "%s% have been reopened"
+msgstr ""
+
+#: app/assets/javascripts/app/controllers/_integration/nchat.coffee:220
+msgid "%s: the event was applied."
+msgstr ""
+
+#: app/assets/javascripts/app/controllers/_integration/nchat.coffee:216
+msgid "%s: the event will be processed again."
+msgstr ""
+
+#: app/assets/javascripts/app/controllers/_integration/nchat.coffee:218
+msgid "%s: the event will be processed when the integration is turned on."
 msgstr ""
 
 #: app/models/concerns/has_group_relation_definition.rb:51
@@ -640,7 +664,7 @@ msgstr ""
 msgid "A new session was created with your account. This session will be stopped to prevent a conflict."
 msgstr ""
 
-#: app/assets/javascripts/app/controllers/_integration/nchat.coffee:86
+#: app/assets/javascripts/app/controllers/_integration/nchat.coffee:118
 msgid "A new token was generated."
 msgstr ""
 
@@ -1001,10 +1025,14 @@ msgid "Accessing your camera is forbidden. Please check your settings."
 msgstr ""
 
 #: app/assets/javascripts/app/views/channel/sms_account_overview.jst.eco:45
-#: app/assets/javascripts/app/views/integration/nchat.jst.eco:51
+#: app/assets/javascripts/app/views/integration/nchat.jst.eco:53
 #: app/frontend/apps/mobile/pages/account/routes.ts:8
 #: app/frontend/apps/mobile/pages/account/views/AccountOverview.vue:34
 msgid "Account"
+msgstr ""
+
+#: app/assets/javascripts/app/controllers/_integration/nchat.coffee:205
+msgid "Account %s"
 msgstr ""
 
 #: app/models/channel/driver/sms/twilio.rb:104
@@ -1128,7 +1156,7 @@ msgstr ""
 
 #: app/assets/javascripts/app/models/macro.coffee:7
 #: app/assets/javascripts/app/models/template.coffee:7
-#: app/assets/javascripts/app/views/integration/nchat.jst.eco:54
+#: app/assets/javascripts/app/views/integration/nchat.jst.eco:56
 #: app/assets/javascripts/app/views/integration/pgp_list.jst.eco:19
 #: app/assets/javascripts/app/views/integration/smime_list.jst.eco:15
 #: app/assets/javascripts/app/views/ssl_certificates_list.jst.eco:16
@@ -2562,6 +2590,7 @@ msgstr ""
 msgid "Authentication not possible (not offered by the service)"
 msgstr ""
 
+#: app/assets/javascripts/app/controllers/_integration/nchat.coffee:64
 #: app/controllers/application_controller/authenticates.rb:17
 #: app/graphql/gql/context/current_user_aware.rb:7
 #: app/policies/pundit_policy.rb:18
@@ -4543,7 +4572,7 @@ msgstr ""
 #: app/assets/javascripts/app/views/google/app_config.jst.eco:27
 #: app/assets/javascripts/app/views/integration/check_mk.jst.eco:21
 #: app/assets/javascripts/app/views/integration/cti.jst.eco:21
-#: app/assets/javascripts/app/views/integration/nchat.jst.eco:10
+#: app/assets/javascripts/app/views/integration/nchat.jst.eco:11
 #: app/assets/javascripts/app/views/integration/placetel.jst.eco:21
 #: app/assets/javascripts/app/views/integration/sipgate.jst.eco:21
 #: app/assets/javascripts/app/views/microsoft365/app_config.jst.eco:35
@@ -5269,8 +5298,8 @@ msgstr ""
 msgid "Days"
 msgstr ""
 
-#: app/assets/javascripts/app/controllers/_integration/nchat.coffee:95
-#: app/assets/javascripts/app/views/integration/nchat.jst.eco:72
+#: app/assets/javascripts/app/controllers/_integration/nchat.coffee:127
+#: app/assets/javascripts/app/views/integration/nchat.jst.eco:75
 msgid "Deactivate"
 msgstr ""
 
@@ -5284,7 +5313,7 @@ msgstr ""
 msgid "December"
 msgstr ""
 
-#: app/assets/javascripts/app/views/integration/nchat.jst.eco:67
+#: app/assets/javascripts/app/views/integration/nchat.jst.eco:69
 msgid "Decided by %s"
 msgstr ""
 
@@ -7187,7 +7216,7 @@ msgstr ""
 #: app/assets/javascripts/app/views/getting_started/email.jst.eco:6
 #: app/assets/javascripts/app/views/import/kayako.jst.eco:42
 #: app/assets/javascripts/app/views/import/zendesk.jst.eco:39
-#: app/assets/javascripts/app/views/integration/nchat.jst.eco:52
+#: app/assets/javascripts/app/views/integration/nchat.jst.eco:54
 #: app/frontend/apps/desktop/components/CommonHistoryFlyout/event-actions/notified.ts:18
 #: app/frontend/apps/desktop/composables/authentication/useSignupForm.ts:32
 #: app/frontend/apps/desktop/pages/guided-setup/components/GuidedSetupImport/GuidedSetupImportSource/GuidedSetupImportSourceKayako.vue:34
@@ -7961,7 +7990,7 @@ msgstr ""
 msgid "Escape pressed. No item selected."
 msgstr ""
 
-#: app/assets/javascripts/app/views/integration/nchat.jst.eco:50
+#: app/assets/javascripts/app/views/integration/nchat.jst.eco:52
 msgid "Event"
 msgstr ""
 
@@ -8244,7 +8273,7 @@ msgstr ""
 msgid "Failed to upload."
 msgstr ""
 
-#: app/assets/javascripts/app/views/integration/nchat.jst.eco:33
+#: app/assets/javascripts/app/views/integration/nchat.jst.eco:35
 msgid "Failed: %s · To review: %s · Stalled: %s"
 msgstr ""
 
@@ -8769,8 +8798,8 @@ msgstr ""
 msgid "Generate Token"
 msgstr ""
 
-#: app/assets/javascripts/app/controllers/_integration/nchat.coffee:82
-#: app/assets/javascripts/app/views/integration/nchat.jst.eco:28
+#: app/assets/javascripts/app/controllers/_integration/nchat.coffee:114
+#: app/assets/javascripts/app/views/integration/nchat.jst.eco:29
 msgid "Generate another"
 msgstr ""
 
@@ -10508,7 +10537,7 @@ msgstr ""
 msgid "Kayako"
 msgstr ""
 
-#: app/assets/javascripts/app/views/integration/nchat.jst.eco:73
+#: app/assets/javascripts/app/views/integration/nchat.jst.eco:76
 msgid "Keep"
 msgstr ""
 
@@ -12800,7 +12829,7 @@ msgstr ""
 #: app/assets/javascripts/app/views/generic/calender_preview.jst.eco:53
 #: app/assets/javascripts/app/views/integration/exchange.jst.eco:65
 #: app/assets/javascripts/app/views/integration/ldap.jst.eco:63
-#: app/assets/javascripts/app/views/integration/nchat.jst.eco:43
+#: app/assets/javascripts/app/views/integration/nchat.jst.eco:45
 #: app/assets/javascripts/app/views/integration/pgp_group.jst.eco:12
 #: app/assets/javascripts/app/views/integration/pgp_list.jst.eco:6
 #: app/assets/javascripts/app/views/integration/smime_group.jst.eco:12
@@ -13379,10 +13408,6 @@ msgstr ""
 
 #: app/assets/javascripts/app/views/generic/column_select.jst.eco:20
 msgid "Nothing selected"
-msgstr ""
-
-#: app/assets/javascripts/app/controllers/_integration/nchat.coffee:170
-msgid "Nothing was changed. %s"
 msgstr ""
 
 #: app/assets/javascripts/app/views/import/otrs.jst.eco:94
@@ -15038,7 +15063,7 @@ msgstr ""
 msgid "Proceed"
 msgstr ""
 
-#: app/assets/javascripts/app/views/integration/nchat.jst.eco:70
+#: app/assets/javascripts/app/views/integration/nchat.jst.eco:73
 msgid "Process again"
 msgstr ""
 
@@ -17985,7 +18010,7 @@ msgstr ""
 msgid "Split cells"
 msgstr ""
 
-#: app/assets/javascripts/app/views/integration/nchat.jst.eco:65
+#: app/assets/javascripts/app/views/integration/nchat.jst.eco:67
 msgid "Stalled"
 msgstr ""
 
@@ -18144,7 +18169,7 @@ msgstr ""
 
 #: app/assets/javascripts/app/views/cti/caller_log.jst.eco:24
 #: app/assets/javascripts/app/views/integration/idoit_object_result.jst.eco:10
-#: app/assets/javascripts/app/views/integration/nchat.jst.eco:53
+#: app/assets/javascripts/app/views/integration/nchat.jst.eco:55
 #: app/assets/javascripts/app/views/widget/http_log_show.jst.eco:14
 #: app/frontend/apps/desktop/pages/cti/components/CallerLogTable.vue:71
 #: app/frontend/apps/desktop/pages/ticket/components/TicketSidebar/TicketSidebarExternalReferences/TicketSidebarIdoit/IdoitFlyout/IdoitObjectList.vue:24
@@ -18943,7 +18968,7 @@ msgstr ""
 msgid "The account was deleted before."
 msgstr ""
 
-#: app/assets/javascripts/app/controllers/_integration/nchat.coffee:152
+#: app/assets/javascripts/app/controllers/_integration/nchat.coffee:196
 msgid "The action could not be completed."
 msgstr ""
 
@@ -19218,7 +19243,7 @@ msgstr ""
 msgid "The current password you provided is incorrect."
 msgstr ""
 
-#: app/assets/javascripts/app/controllers/_integration/nchat.coffee:83
+#: app/assets/javascripts/app/controllers/_integration/nchat.coffee:115
 msgid "The current token stops working immediately. NChat is accepted again once the new token is configured there."
 msgstr ""
 
@@ -19342,14 +19367,6 @@ msgstr ""
 
 #: lib/sessions/event.rb:61
 msgid "The event could not be processed."
-msgstr ""
-
-#: app/assets/javascripts/app/controllers/_integration/nchat.coffee:164
-msgid "The event was applied."
-msgstr ""
-
-#: app/assets/javascripts/app/controllers/_integration/nchat.coffee:166
-msgid "The event will be processed again."
 msgstr ""
 
 #: lib/telegram_helper.rb:696
@@ -19535,6 +19552,10 @@ msgstr ""
 
 #: app/services/service/user/remove_linked_account.rb:19
 msgid "The linked account could not be found."
+msgstr ""
+
+#: app/assets/javascripts/app/controllers/_integration/nchat.coffee:57
+msgid "The list could not be updated and may be out of date. Trying again shortly."
 msgstr ""
 
 #: app/services/service/content_translation/base.rb:14
@@ -19986,6 +20007,10 @@ msgstr ""
 
 #: lib/ai/provider/anthropic.rb:14
 msgid "The response was cut off because the request and the response together exceeded the context window of the model."
+msgstr ""
+
+#: app/assets/javascripts/app/controllers/_integration/nchat.coffee:199
+msgid "The result could not be confirmed. Check the list before trying again."
 msgstr ""
 
 #: app/controllers/ticket_articles_controller.rb:271
@@ -21828,7 +21853,7 @@ msgstr ""
 #: app/assets/javascripts/app/controllers/_ai/provider_connections.coffee:340
 #: app/assets/javascripts/app/controllers/api.coffee:9
 #: app/assets/javascripts/app/views/channel/sms_account_overview.jst.eco:48
-#: app/assets/javascripts/app/views/integration/nchat.jst.eco:17
+#: app/assets/javascripts/app/views/integration/nchat.jst.eco:18
 #: app/models/channel/driver/sms/massenversand.rb:44
 #: app/models/channel/driver/sms/message_bird.rb:91
 #: app/models/channel/driver/sms/twilio.rb:105
@@ -22243,7 +22268,7 @@ msgstr ""
 #: app/assets/javascripts/app/views/api/oauth.jst.eco:21
 #: app/assets/javascripts/app/views/integration/check_mk.jst.eco:12
 #: app/assets/javascripts/app/views/integration/cti.jst.eco:12
-#: app/assets/javascripts/app/views/integration/nchat.jst.eco:5
+#: app/assets/javascripts/app/views/integration/nchat.jst.eco:6
 #: app/assets/javascripts/app/views/integration/placetel.jst.eco:12
 #: app/assets/javascripts/app/views/integration/sipgate.jst.eco:12
 #: app/assets/javascripts/app/views/knowledge_base/public_menu_form_item.jst.eco:14
@@ -22389,7 +22414,7 @@ msgstr ""
 msgid "Unread notifications"
 msgstr ""
 
-#: app/assets/javascripts/app/views/integration/nchat.jst.eco:37
+#: app/assets/javascripts/app/views/integration/nchat.jst.eco:39
 msgid "Unresolved events not shown in this list: %s"
 msgstr ""
 
@@ -23496,7 +23521,7 @@ msgstr ""
 msgid "WhatsApp message"
 msgstr ""
 
-#: app/assets/javascripts/app/views/integration/nchat.jst.eco:49
+#: app/assets/javascripts/app/views/integration/nchat.jst.eco:51
 msgid "When"
 msgstr ""
 

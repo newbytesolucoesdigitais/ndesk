@@ -735,6 +735,18 @@ msgstr "%s via WhatsApp"
 msgid "%s video"
 msgstr "%s vídeo"
 
+#: app/assets/javascripts/app/controllers/_integration/nchat.coffee:209
+msgid "%s was deactivated."
+msgstr "O acesso de %s foi desativado."
+
+#: app/assets/javascripts/app/controllers/_integration/nchat.coffee:222
+msgid "%s was kept active."
+msgstr "O acesso de %s continua ativo."
+
+#: app/assets/javascripts/app/controllers/_integration/nchat.coffee:211
+msgid "%s was not changed. %s"
+msgstr "Nada foi alterado para %s. %s"
+
 #: app/frontend/shared/i18n/dates.ts:96
 msgid "%s weeks ago"
 msgstr "%s semanas atrás"
@@ -754,6 +766,18 @@ msgstr "%s% estão sendo processados"
 #: app/assets/javascripts/app/views/dashboard/stats/ticket_reopen.jst.eco:11
 msgid "%s% have been reopened"
 msgstr "%s% estão sendo reabertos"
+
+#: app/assets/javascripts/app/controllers/_integration/nchat.coffee:220
+msgid "%s: the event was applied."
+msgstr "%s: o evento foi aplicado."
+
+#: app/assets/javascripts/app/controllers/_integration/nchat.coffee:216
+msgid "%s: the event will be processed again."
+msgstr "%s: o evento será processado de novo."
+
+#: app/assets/javascripts/app/controllers/_integration/nchat.coffee:218
+msgid "%s: the event will be processed when the integration is turned on."
+msgstr "%s: o evento será processado quando a integração for ativada."
 
 #: app/models/concerns/has_group_relation_definition.rb:51
 msgid "%{model} can have full or granular access to group"
@@ -1403,6 +1427,10 @@ msgstr "Acesso à câmera não está permitido. Verifique suas configurações."
 #: app/frontend/apps/mobile/pages/account/views/AccountOverview.vue:34
 msgid "Account"
 msgstr "Conta"
+
+#: app/assets/javascripts/app/controllers/_integration/nchat.coffee:205
+msgid "Account %s"
+msgstr "Conta %s"
 
 #: app/models/channel/driver/sms/twilio.rb:104
 msgid "Account SID"
@@ -15076,10 +15104,6 @@ msgstr "Notas são visíveis apenas para os agentes, nunca para clientes."
 msgid "Nothing selected"
 msgstr "Nada selecionado"
 
-#: app/assets/javascripts/app/controllers/_integration/nchat.coffee:170
-msgid "Nothing was changed. %s"
-msgstr "Nada foi alterado. %s"
-
 #: app/assets/javascripts/app/views/import/otrs.jst.eco:94
 msgid "Notice"
 msgstr "Aviso"
@@ -21599,14 +21623,6 @@ msgstr "O valor informado não era uma data válida e foi apagado."
 msgid "The event could not be processed."
 msgstr "O evento não pôde ser processado."
 
-#: app/assets/javascripts/app/controllers/_integration/nchat.coffee:164
-msgid "The event was applied."
-msgstr "O evento foi aplicado."
-
-#: app/assets/javascripts/app/controllers/_integration/nchat.coffee:166
-msgid "The event will be processed again."
-msgstr "O evento será processado de novo."
-
 #: lib/telegram_helper.rb:696
 msgid "The file could not be retrieved from the bot."
 msgstr "O arquivo não pôde ser recuperado do bot."
@@ -21828,6 +21844,10 @@ msgstr ""
 #: app/services/service/user/remove_linked_account.rb:19
 msgid "The linked account could not be found."
 msgstr "A conta vinculada não pôde ser encontrada."
+
+#: app/assets/javascripts/app/controllers/_integration/nchat.coffee:57
+msgid "The list could not be updated and may be out of date. Trying again shortly."
+msgstr "Não foi possível atualizar a lista, que pode estar desatualizada. Uma nova tentativa será feita em instantes."
 
 #: app/services/service/content_translation/base.rb:14
 msgid "The locale '%s' is not active."
@@ -22312,6 +22332,10 @@ msgid ""
 msgstr ""
 "A resposta foi cortada porque a requisição e a resposta juntas excederam a "
 "janela de contexto do modelo."
+
+#: app/assets/javascripts/app/controllers/_integration/nchat.coffee:199
+msgid "The result could not be confirmed. Check the list before trying again."
+msgstr "Não foi possível confirmar o resultado. Confira a lista antes de tentar de novo."
 
 #: app/controllers/ticket_articles_controller.rb:271
 msgid "The retried attachment download failed."
