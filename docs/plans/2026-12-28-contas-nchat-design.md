@@ -316,3 +316,11 @@ Nenhum muda uma decisão sobre as regras; todos fecham um caso que o código ou 
 - Uma saída não é cancelada por evento Ignorado, e a exclusão de conta nunca é cancelada (§7).
 - A migration não cria mais o campo `idcaixa` na tela, só a coluna (§9).
 - O NChat envia o evento com e-mail também quando a pessoa é apagada (NCHATV4-1524): o risco saiu do §10.
+- A regra trava a linha da pessoa antes de decidir, como as telas de usuário já fazem. Uma edição feita ao mesmo tempo
+  termina primeiro, e a regra decide sobre o que ficou gravado.
+- ID de conta que não cabe inteiro no `idcaixa` faz o evento falhar sem criar nada, e a conferência acusa antes a coluna
+  com menos de 10 caracteres (§9).
+- Desligar vale também para o evento que já esperava a trava: a integração é conferida de novo, sem cache, logo antes de
+  aplicar, e o evento continua Pendente, sem contar tentativa (§7).
+- `User#merge`, usado só no console, é recusado antes de mover qualquer coisa quando os dois usuários têm perfil do NChat
+  ou vínculo com a mesma organização. Sem isso, os registros do NChat vão junto com os outros.
